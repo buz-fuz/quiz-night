@@ -4,6 +4,8 @@ An in-person pub-quiz web app. One shared TV screen, one phone per team, one qui
 
 Live at: **https://quiz.joshcunnington.com**
 
+Wireframes (front end and backend): https://claude.ai/artifact/CqgwRCdc994AH8GdkgU7dK — sign-off required before milestone 1.
+
 ## 1. Screens
 
 | Route | Device | Purpose |
