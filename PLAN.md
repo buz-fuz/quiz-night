@@ -2,113 +2,148 @@
 
 An in-person pub-quiz web app. One shared TV screen, one phone per team, one quiz master (QM) laptop/tablet.
 
+Live at: **https://quiz.joshcunnington.com**
+
 ## 1. Screens
 
 | Route | Device | Purpose |
 |---|---|---|
-| `/tv` | Venue TV (laptop on HDMI, browser full-screen) | Lobby with QR code + joined teams; "answers open" status; the reveal/marking display; scoreboard |
+| `/tv` | Venue TV (laptop on HDMI, browser full-screen) | Lobby with QR code + joined teams; round status; the reveal/marking display; scoreboard |
 | `/join/:quizCode` | Team phone (via QR) | Enter team name → redirects to team page |
-| `/team` | Team phone | Plain-text answer boxes for the current round; autosaves; locks when the QM closes the round; shows team's score after marking |
+| `/team` | Team phone | Plain-text answer boxes for the current round; editable until the QM locks the round; shows team's score after marking |
 | `/admin` | QM device (PIN-protected) | Set up quiz, control flow, view all stored answers, mark during reveal, dock points, override scores |
 
 ## 2. The evening, step by step
 
 1. **Setup (before the night)** — QM creates a quiz: rounds, number of questions per round, optional question text and expected answer (shown only on admin as a marking crib). Points per question default 1.
-2. **Lobby** — TV shows a large QR code (`https://<host>/join/ABCD`) plus a 4-letter code for anyone whose camera won't scan. Joined team names appear live on the TV.
+2. **Lobby** — TV shows a large QR code (`https://quiz.joshcunnington.com/join/ABCD`) plus the 4-letter code for anyone whose camera won't scan. Joined team names appear live on the TV.
 3. **Join** — Phone scans QR → enters team name (unique, max ~30 chars, trimmed) → server issues a team token stored in `localStorage`. If the phone locks or the browser closes, reopening the link restores the team automatically.
-4. **Answering** — QM opens Round N. Each team phone shows one text box per question. Answers autosave to the server on every keystroke pause (debounced ~500 ms) with a visible "Saved" tick. Teams can change answers freely while the round is open.
-5. **Lock** — QM closes the round. Phones go read-only. Every answer is already in the database; nothing relies on the phone. Late submissions are rejected server-side.
-6. **Reveal & mark** — QM steps through the round question by question:
-   - QM presses **Reveal Q3**. The TV shows every team's answer to Q3 at once, in a grid of cards (same moment for all; nothing visible to anyone beforehand).
-   - On the admin screen the QM sees the same cards, each with ✓ / ✗ / ½ and a **Dock** button.
-   - QM taps ✓ → that team's card on the TV immediately turns green with a tick (and optional sound). ✗ → red with a cross. Change of mind → tap again; the TV updates.
-   - **Dock** → QM enters points to deduct (e.g. −1, −2) and an optional reason. The TV flashes a "−1" penalty badge on that card. Docks are recorded separately from the answer's mark, so a team can be both wrong and docked.
-   - Optional "Show correct answer" button puts the expected answer on the TV.
-   - Next question.
-7. **Scoreboard** — After the round, QM shows the leaderboard on the TV (running totals, with docks included). Team phones show their own total.
-8. Repeat for subsequent rounds; final scoreboard at the end.
+4. **Answering (whole round)** — QM opens Round N and reads out all its questions. Each team phone shows one text box per question for the whole round. Answers autosave to the server (debounced ~500 ms) with a visible "Saved" tick. **Teams can change any answer, as often as they like, until the round is locked.** The QM's admin table updates live as answers come in.
+5. **Lock** — When all questions in the round have been asked and teams have had their time, the QM locks the round. Phones go read-only; late edits are rejected server-side. Every answer is already stored; nothing relies on the phone. QM can **reopen** a round if locked by mistake.
+6. **Reveal & mark (end of round, question by question)**:
+   - QM presses **Reveal Q1**. The TV shows every team's answer to Q1 at once in a grid of cards. Nothing is visible to anyone beforehand.
+   - On the admin screen the QM sees the same cards, each with ✓ / ✗ / ½, **Dock** and **Hide** buttons.
+   - ✓ → that team's card on the TV immediately turns green with a tick (optional sound). ✗ → red with a cross. Tap again to change.
+   - **Dock** → QM enters points to deduct and an optional reason. The TV flashes a penalty badge on that card. Docks are separate from the mark, so a team can be wrong *and* docked.
+   - Optional **Show correct answer** puts the crib answer on the TV.
+   - Next question, until the round is done.
+7. **Scoreboard** — QM shows the leaderboard on the TV (running totals including docks). Team phones show their own total.
+8. Repeat for each round; final scoreboard at the end.
 
 ## 3. Key design decisions
 
-- **Real-time push is essential** (simultaneous reveal, instant tick/cross). Use WebSockets (Socket.IO) rather than polling. The server is the single source of truth; every screen just renders state it is sent.
-- **Simultaneous reveal is enforced server-side**: the TV never receives a question's answers until the QM reveals it, and team phones never receive other teams' answers at all.
-- **Answers are stored on the server as typed**, never "submitted" by a button — avoids the classic "we forgot to press submit" dispute. Optional explicit "Final answer" toggle can be added later if wanted.
-- **Marks and docks are separate records.** Score = Σ(marks) − Σ(docks) + manual adjustments. Gives a clean audit trail if a team disputes their score.
-- **Answer display on the TV**: team name, answer text in large type, auto-fitting grid (handles ~4–30 teams). Blank answers shown as "—".
-- **Profanity / offensive answers**: QM has a "hide on TV" toggle per answer card (pre-reveal preview on admin) — needed in a venue setting. Docking handles the scoring side.
-- **No accounts.** Teams identified by a random token; QM by a PIN set via environment variable.
+- **Real-time push is essential** (simultaneous reveal, instant tick/cross): WebSockets. The server is the single source of truth; every screen renders state it is sent.
+- **Simultaneous reveal is enforced server-side**: the TV never receives a question's answers until the QM reveals it; team phones never receive other teams' answers.
+- **Answers are saved as typed**, not "submitted" — no "we forgot to press submit" disputes. The locked state is the final answer.
+- **Marks and docks are separate records.** Score = Σ(marks) − Σ(docks) + manual adjustments. Clean audit trail for disputes.
+- **TV layout**: team name + answer in large type, auto-fitting grid for ~4–30 teams. Blank answers shown as "—".
+- **Offensive answers**: QM previews answers on admin before revealing and can hide individual ones from the TV. Docking handles the scoring side.
+- **No accounts.** Teams identified by a random token; QM by a PIN stored as a Cloudflare secret.
 
-## 4. Tech stack (recommended)
+## 4. Hosting: Cloudflare (free) + GitHub
 
-- **Server**: Node.js + Express + Socket.IO
-- **Database**: SQLite (via `better-sqlite3`) — a single file, zero config, more than adequate for one venue. Easy to back up/export.
-- **Front end**: plain HTML/CSS/JS or a light framework (Svelte/Vite). Three small pages; no need for React.
-- **QR code**: `qrcode` npm package, generated server-side.
-- **Hosting**: a small cloud host (Fly.io / Render / Railway, ~£0–5/month) so phones can connect over mobile data — venue Wi-Fi is the single biggest failure risk. Local-laptop mode (phones on the same Wi-Fi) supported as a fallback.
+A normal Node/Socket.IO server can't run on Cloudflare, and GitHub Pages is static-only, so the app is built natively for Cloudflare:
 
-## 5. Data model
-
-```
-quiz        (id, code, title, state, current_round_id, current_question_id, created_at)
-round       (id, quiz_id, number, title, status: pending|open|locked|marking|done)
-question    (id, round_id, number, text?, expected_answer?, points DEFAULT 1)
-team        (id, quiz_id, name UNIQUE per quiz, token, created_at)
-answer      (id, team_id, question_id, text, updated_at, mark: null|correct|wrong|half,
-             points_awarded, hidden_on_tv BOOLEAN)
-deduction   (id, team_id, question_id?, points, reason, created_at)
-adjustment  (id, team_id, points, reason, created_at)   -- manual QM overrides
-```
-
-## 6. Real-time events (Socket.IO)
-
-Rooms: `tv:<quiz>`, `admin:<quiz>`, `team:<teamId>`.
-
-| Event | From → To | Payload |
+| Piece | Service | Free-tier position |
 |---|---|---|
-| `team:joined` | server → tv, admin | team list |
-| `round:opened` / `round:locked` | server → all | round, questions |
-| `answer:save` | team → server | questionId, text |
-| `answer:saved` | server → team, admin | ack / live answer feed for QM |
-| `reveal:question` | admin → server → tv, admin | all teams' answers for that question |
-| `mark:set` | admin → server → tv, admin, that team | answerId, mark |
-| `deduction:add` | admin → server → tv, admin, that team | teamId, points, reason |
-| `scoreboard:show` | admin → server → tv, teams | standings |
-| `state:sync` | server → any client on (re)connect | full current state for that role |
+| Source code, issues | GitHub repo | Free |
+| CI/CD | GitHub Actions → `wrangler deploy` on push to `main` | Free (2,000 min/month on private repos; ample) |
+| Static pages (TV, team, admin HTML/JS/CSS) | Cloudflare Workers static assets | Free; asset requests don't count towards limits |
+| API + WebSockets | Cloudflare Worker | Free: 100k requests/day |
+| Live quiz state + storage | **Durable Object** (one per quiz) with built-in SQLite storage and the WebSocket Hibernation API | Free plan includes SQLite-backed Durable Objects: 100k requests/day, 5 GB storage. Incoming WebSocket messages are billed at 20:1, so a 30-team night uses a tiny fraction |
+| Domain | `quiz.joshcunnington.com` as a Worker Custom Domain | Free; Cloudflare issues the TLS certificate automatically |
 
-`state:sync` on reconnect is what makes the app robust to dropped connections and phone screen locks.
+Why a Durable Object: it is a single stateful instance per quiz that every phone, the TV and admin connect to, which is exactly the shape of this app — one authoritative copy of the quiz state, broadcasting changes to all connected sockets. Hibernation means it costs nothing while idle between events.
 
-## 7. Admin page features
+**Domain prerequisite**: Worker Custom Domains require `joshcunnington.com`'s DNS to be managed by Cloudflare (free plan; change nameservers at your registrar). If the domain must stay with another DNS provider, the fallback is Cloudflare Pages for the front end (supports a CNAME from external DNS) calling the Worker on its `*.workers.dev` URL — workable but messier. Recommend moving DNS to Cloudflare.
+
+**Secrets**: `ADMIN_PIN` set via `wrangler secret put` (and a `CLOUDFLARE_API_TOKEN` in GitHub Actions secrets for deploys). Nothing sensitive in the repo.
+
+**Free-tier caveats**: Worker CPU is capped at 10 ms per request on the free plan — fine for this workload (no heavy processing). Limits reset daily; a quiz night is nowhere near them.
+
+## 5. Tech stack
+
+- **Language**: TypeScript throughout.
+- **Back end**: Cloudflare Worker (routing, auth, static assets) + `QuizRoom` Durable Object (state, SQLite, WebSockets).
+- **Real-time**: raw WebSockets via the Hibernation API (Socket.IO doesn't run on Workers). Small client wrapper handles auto-reconnect and resync.
+- **Front end**: Svelte + Vite (three small pages), or plain TS if preferred. Built to static assets served by the Worker.
+- **QR code**: generated in the browser on the TV page (`qrcode` package).
+- **Local dev**: `wrangler dev` runs Worker + Durable Object + SQLite locally; phones on the same Wi-Fi can hit the dev server for testing.
+
+## 6. Data model (SQLite inside each quiz's Durable Object)
+
+The Durable Object is addressed by quiz code (`idFromName(code)`), so each quiz has its own isolated database.
+
+```
+quiz        (code, title, state, current_round_id, current_question_id, created_at)
+round       (id, number, title, status: pending|open|locked|revealing|done)
+question    (id, round_id, number, text?, expected_answer?, points DEFAULT 1)
+team        (id, name UNIQUE, token, created_at)
+answer      (id, team_id, question_id, text, updated_at,
+             mark: null|correct|wrong|half, points_awarded, hidden_on_tv BOOLEAN)
+deduction   (id, team_id, question_id?, points, reason, created_at)
+adjustment  (id, team_id, points, reason, created_at)    -- manual QM overrides
+```
+
+A small registry (Workers KV or a single registry Durable Object) lists quiz codes so the admin can find past quizzes.
+
+## 7. Real-time messages (WebSocket, JSON)
+
+Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the Durable Object filters broadcasts by tag.
+
+| Message | From → To | Payload |
+|---|---|---|
+| `team.joined` | server → tv, admin | team list |
+| `round.opened` / `round.locked` / `round.reopened` | server → all | round, questions |
+| `answer.save` | team → server | questionId, text (rejected if round not open) |
+| `answer.saved` | server → that team, admin | ack / live feed for QM |
+| `reveal.question` | admin → server → tv, admin | all teams' answers for that question |
+| `mark.set` | admin → server → tv, admin, that team | answerId, mark |
+| `deduction.add` | admin → server → tv, admin, that team | teamId, points, reason |
+| `answer.hide` | admin → server → tv | answerId |
+| `scoreboard.show` | admin → server → tv, teams | standings |
+| `state.sync` | server → any client on (re)connect | full current state for that role |
+
+`state.sync` on reconnect makes the app robust to dropped connections and phone screen locks.
+
+## 8. Admin page features
 
 - Quiz setup: rounds, questions, crib answers, points per question.
-- Control bar: Open round · Lock round · Reveal next question · Show correct answer · Show scoreboard.
-- **All answers view**: table of teams × questions, live-updating while the round is open; filter by round. This is the "store and see all answers" requirement.
-- Marking panel (during reveal): answer cards with ✓ / ✗ / ½ / Dock / Hide.
-- Fuzzy-match hint: highlight answers that closely match the crib answer (case/spacing/typo-tolerant) — a suggestion only; the QM always decides.
-- Team management: rename, remove, merge duplicates (a team that joined twice).
+- Control bar: Open round · Lock round · Reopen round · Reveal next question · Show correct answer · Show scoreboard.
+- **All answers view**: teams × questions table, live-updating while the round is open; filter by round.
+- Marking panel: answer cards with ✓ / ✗ / ½ / Dock / Hide.
+- Fuzzy-match hint against the crib answer (case/spacing/typo-tolerant) — suggestion only; QM decides.
+- Team management: rename, remove, merge duplicates.
 - Score adjustments with reason.
-- Export all answers and scores to CSV at the end.
+- CSV export of all answers and scores.
 
-## 8. Build milestones
+## 9. Build milestones
 
-1. **Skeleton** — Express + Socket.IO server, SQLite schema, three empty pages, PIN auth on admin.
-2. **Join flow** — quiz code, QR on TV, team name entry, token persistence and reconnect.
-3. **Answering** — round open/lock, autosaving answer boxes, admin live answers table.
-4. **Reveal & marking** — reveal per question to TV, ✓/✗/½ with instant TV feedback, docks with TV penalty badge, hide-on-TV.
-5. **Scoring** — scoreboard on TV and phones, adjustments, CSV export.
-6. **Polish** — TV animations/sounds, large-type layout tested on a real TV, mobile layout tested on iOS Safari and Android Chrome, fuzzy-match hints.
-7. **Deploy & dry run** — deploy to cloud host; full rehearsal with 5+ phones including deliberate disconnects.
+1. **Skeleton** — Wrangler project, Worker routing, `QuizRoom` Durable Object with SQLite schema, three empty pages, PIN auth on admin. GitHub Actions deploy to `*.workers.dev`.
+2. **Domain** — DNS on Cloudflare, Custom Domain `quiz.joshcunnington.com` bound to the Worker.
+3. **Join flow** — quiz code, QR on TV, team name entry, token persistence and reconnect.
+4. **Answering** — round open/lock/reopen, autosaving editable answer boxes, admin live answers table.
+5. **Reveal & marking** — per-question reveal to TV, ✓/✗/½ with instant TV feedback, docks with penalty badge, hide-on-TV.
+6. **Scoring** — scoreboard on TV and phones, adjustments, CSV export.
+7. **Polish** — TV animations/sounds, large-type layout tested on a real TV, mobile layout tested on iOS Safari and Android Chrome, fuzzy-match hints.
+8. **Dry run** — full rehearsal with 5+ phones including deliberate disconnects and a mid-round lock/reopen.
 
-## 9. Testing
+## 10. Testing
 
 - Unit tests for scoring (marks, half marks, docks, adjustments).
-- Integration tests for socket flows (join, save, lock rejects late edits, reveal only after QM action).
-- Playwright end-to-end: one TV, one admin and several team browser contexts running a full round.
+- Durable Object integration tests with `@cloudflare/vitest-pool-workers` (join, save, lock rejects late edits, reveal only after QM action).
+- Playwright end-to-end against `wrangler dev`: one TV, one admin and several team browser contexts running a full round.
 
-## 10. Open questions for the QM
+## 11. Decisions
 
-1. **Answer per round or per question?** Plan assumes per round (classic answer sheet: all questions open together, locked together). Per-question timing is possible but adds QM workload.
-2. **Half marks** — wanted? (Plan includes them; easy to drop.)
-3. **One phone per team, or several?** Plan assumes one; multiple devices per team (shared via a team code) is a modest addition, but simultaneous edits need conflict handling.
-4. **Picture/audio rounds** — needed? Would require the TV to display media per question.
-5. **Hosting** — cloud (recommended) or run from the QM's laptop on venue Wi-Fi?
-6. **Docks visible to the room?** Plan shows a penalty badge on the TV (it's part of the fun); could be admin-only instead.
+Settled:
+- Answers are entered for the whole round and revealed/marked at the end of the round, question by question.
+- Teams can change answers freely until the QM locks the round.
+- Hosting on Cloudflare free tier, code and CI on GitHub, served at `quiz.joshcunnington.com`.
+
+Still open:
+1. Is `joshcunnington.com`'s DNS already on Cloudflare? (Determines Custom Domain vs Pages fallback.)
+2. Half marks — keep or drop?
+3. One phone per team, or several sharing a team?
+4. Picture/audio rounds needed?
+5. Docks shown on the TV, or admin-only?
