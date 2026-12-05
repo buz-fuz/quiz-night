@@ -10,6 +10,8 @@
   let name = $state("");
   let error = $state("");
   let busy = $state(false);
+  let mode = $state<"name" | "rejoin">("name");
+  let rejoinCode = $state("");
 
   $effect(() => {
     if (teamCredential.get(code)) {
@@ -20,6 +22,24 @@
       .then((r) => (title = r.quiz.title))
       .catch((e: ApiError) => (loadError = e.status === 404 ? `There's no quiz with the code ${code}.` : e.message));
   });
+
+  async function rejoin(e: SubmitEvent) {
+    e.preventDefault();
+    error = "";
+    busy = true;
+    try {
+      const r = await api<{ team: { id: string; name: string }; token: string }>(`/api/quizzes/${code}/rejoin`, {
+        method: "POST",
+        body: JSON.stringify({ rejoinCode }),
+      });
+      teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+      navigate(`/team/${code}`, true);
+    } catch (err) {
+      error = (err as ApiError).message;
+    } finally {
+      busy = false;
+    }
+  }
 
   async function join(e: SubmitEvent) {
     e.preventDefault();
@@ -55,6 +75,14 @@
       <p class="error" role="alert">{loadError}</p>
       <a href="/">Enter a different code</a>
     </div>
+  {:else if mode === "rejoin"}
+    <form class="card stack" onsubmit={rejoin}>
+      <label for="rejoin">Rejoin code from the quiz master</label>
+      <input id="rejoin" type="text" inputmode="numeric" autocomplete="one-time-code" bind:value={rejoinCode} maxlength="7" placeholder="123 456" />
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+      <button class="primary" type="submit" disabled={busy}>{busy ? "Checking…" : "Rejoin my team"}</button>
+      <button type="button" onclick={() => ((mode = "name"), (error = ""))}>Back to joining as a new team</button>
+    </form>
   {:else}
     <form class="card stack" onsubmit={join}>
       <label for="team">Team name</label>
@@ -63,7 +91,9 @@
       <button class="primary" type="submit" disabled={busy || title === null}>{busy ? "Joining…" : "Join quiz"}</button>
     </form>
     <p class="card" style="background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; margin: 0">
-      One phone per team. This phone becomes your team's answer sheet. If it runs out of battery, ask the quiz master for help.
+      One phone per team. This phone becomes your team's answer sheet. If it runs out of battery, ask the quiz master for a
+      rejoin code and use it on another phone.
     </p>
+    <button type="button" onclick={() => ((mode = "rejoin"), (error = ""))}>Got a rejoin code?</button>
   {/if}
 </main>
