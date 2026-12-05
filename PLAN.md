@@ -51,10 +51,13 @@ The night has two phases: **all rounds are asked first**, then **all answers are
 
 ## 4. Picture rounds
 
-- **Setup**: QM uploads one image per question (or a single composite image for the whole round) in admin. Images are resized and compressed in the browser before upload (max ~1600 px, WebP/JPEG, target < 500 KB).
-- **During the round**: the team phone shows each image above its answer box, tap to view full-screen and pinch-zoom. Optionally the QM can also put the images on the TV (single image or grid), for rooms where phones are small.
+- **Setup**: QM uploads one image per question in admin. The browser produces two versions before upload: a **TV version** (max 1920 px, WebP/JPEG, target < 800 KB) and a **phone thumbnail** (~240 px, < 30 KB).
+- **TV — big pictures**: while a picture round is open, the TV shows the pictures large. Two layouts, QM's choice per round:
+  - **Grid** — all pictures at once, numbered, sized to fill the screen (good for up to ~10).
+  - **One at a time** — a single full-screen picture with its number; QM steps through with ← / →, or sets it to auto-cycle (e.g. every 15 s).
+- **Phone — small thumbnails**: each answer box has the matching small thumbnail beside it with its number, so teams know which picture they are answering. The phone is for reference only; the TV is where teams look at the detail.
 - **Security**: images are served only to authenticated teams, TV and admin, and only once that round is opened — no peeking at the round in advance by guessing URLs.
-- **During answers**: the TV shows the image next to the teams' answers for that question.
+- **During answers**: the TV shows the picture (large) next to the teams' answers for that question.
 - **Storage**: images are stored inside the quiz's Durable Object (SQLite blob, ≤ 2 MB per value, hence the compression). No extra service needed. If larger or many images are needed later, move to Cloudflare R2 (free tier 10 GB, but may require a payment card on the Cloudflare account).
 
 ## 5. Key design decisions
@@ -83,7 +86,7 @@ A normal Node/Socket.IO server can't run on Cloudflare, and GitHub Pages is stat
 
 A Durable Object is a single stateful instance per quiz that every phone, the TV and admin connect to — one authoritative copy of the quiz, broadcasting changes. Hibernation means it costs nothing while idle.
 
-**Domain prerequisite**: Worker Custom Domains require `joshcunnington.com`'s DNS to be on Cloudflare (free; change nameservers at the registrar). Fallback if DNS must stay elsewhere: Cloudflare Pages front end (CNAME from external DNS) calling the Worker on `*.workers.dev`.
+**Domain**: `joshcunnington.com` is already on Cloudflare, so `quiz.joshcunnington.com` is attached directly to the Worker as a Custom Domain (declared in `wrangler.toml`; Cloudflare creates the DNS record and TLS certificate). No changes to the rest of the domain.
 
 **Secrets**: `ADMIN_PIN` via `wrangler secret put`; `CLOUDFLARE_API_TOKEN` in GitHub Actions secrets. Nothing sensitive in the repo. Quiz content (questions, images) lives only in Cloudflare storage, never in the repo, so it can't leak via GitHub.
 
@@ -109,7 +112,7 @@ round       (id, number, title, type: standard|picture,
              status: pending|open|locked|revealing|done)
 question    (id, round_id, number, text?, expected_answer?, max_marks REAL DEFAULT 1,
              image_id?)
-image       (id, mime, bytes BLOB, width, height)
+image       (id, question_id, variant: tv|thumb, mime, bytes BLOB, width, height)
 team        (id, name UNIQUE, token, rejoin_code?, created_at)
 answer      (id, team_id, question_id, text, updated_at,
              marks_awarded REAL NULL, hidden_on_tv BOOLEAN)
@@ -129,7 +132,7 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 | `round.opened` / `round.locked` / `round.reopened` | server → all | round, questions, image URLs |
 | `answer.save` | team → server | questionId, text (rejected if round not open) |
 | `answer.saved` | server → that team, admin | ack / live feed for QM |
-| `tv.showPicture` | admin → server → tv | imageId(s) |
+| `tv.pictures` | admin → server → tv | layout (grid / single / auto-cycle), current picture |
 | `phase.answers` | admin → server → all | start of answers phase |
 | `reveal.question` | admin → server → tv, admin | all teams' answers for that question |
 | `mark.set` | admin → server → tv, admin, that team | answerId, marks |
@@ -143,7 +146,7 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 ## 10. Admin page features
 
 - Quiz setup: rounds (standard/picture), questions, crib answers, marks per question, image upload.
-- Control bar: Open round · Lock round · Lock all · Reopen round · Show pictures on TV · Start answers · Reveal next · Show correct answer · Show scoreboard.
+- Control bar: Open round · Lock round · Lock all · Reopen round · Pictures on TV (grid / one at a time / auto-cycle) · Start answers · Reveal next · Show correct answer · Show scoreboard.
 - **All answers view**: teams × questions table, live-updating; filter by round.
 - Marking panel: cards with ✓ / ½ / ✗ (or 0–max stepper) / Dock / Hide; keyboard shortcuts.
 - Team management: rename, remove, issue rejoin code.
@@ -153,10 +156,10 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 ## 11. Build milestones
 
 1. **Skeleton** — Wrangler project, Worker routing, `QuizRoom` Durable Object with SQLite schema, three empty pages, PIN auth on admin. GitHub Actions deploy to `*.workers.dev`.
-2. **Domain** — DNS on Cloudflare, Custom Domain `quiz.joshcunnington.com` bound to the Worker.
+2. **Domain** — Custom Domain `quiz.joshcunnington.com` bound to the Worker.
 3. **Setup & join** — quiz/round/question editor, QR on TV, team name entry, one-phone binding, rejoin codes.
 4. **Asking phase** — open/lock/lock all/reopen, round tabs on phone, autosaving editable answers, admin live answers table.
-5. **Picture rounds** — browser-side resize, upload, protected serving, phone zoom view, TV picture display.
+5. **Picture rounds** — browser-side TV + thumbnail versions, upload, protected serving, phone thumbnails, TV grid / single / auto-cycle display.
 6. **Answers phase** — sequential reveal across all rounds, ½ and multi-mark marking with instant green/amber/red TV feedback, docks with TV penalty badge, hide-on-TV, show correct answer.
 7. **Scoring** — scoreboards (per round and final), adjustments, CSV export.
 8. **Polish** — TV animations/sounds, keyboard shortcuts, fuzzy-match hints, testing on a real TV, iOS Safari and Android Chrome.
@@ -176,9 +179,7 @@ Settled:
 - Half marks and multi-mark questions supported.
 - One phone per team (QM can move a team to a new phone with a rejoin code).
 - Docked points shown on the TV.
-- Picture rounds supported.
-- Cloudflare free tier hosting, GitHub for code and CI, served at `quiz.joshcunnington.com`.
+- Picture rounds: big pictures on the TV, small thumbnails on the phone.
+- Cloudflare free tier hosting (domain already on Cloudflare), GitHub for code and CI, served at `quiz.joshcunnington.com`.
 
-Still open:
-1. Is `joshcunnington.com`'s DNS already on Cloudflare?
-2. Picture rounds: images on phones only, or also on the TV during the round? (Plan supports both; QM chooses per round.)
+Nothing open. Next step: create the GitHub repo and start milestone 1.
