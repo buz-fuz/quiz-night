@@ -1,16 +1,30 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
-  import type { StateSync } from "../../shared/protocol";
+  import { onDestroy, untrack } from "svelte";
+  import type { AdminMessage, StateSync } from "../../shared/protocol";
+  import EditableText from "../components/EditableText.svelte";
+  import SetupEditor from "../components/SetupEditor.svelte";
+  import TeamsPanel from "../components/TeamsPanel.svelte";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { adminToken } from "../lib/storage";
 
-  const { code }: { code: string } = $props();
+  const props: { code: string } = $props();
+  // The page is remounted when the code changes (see App.svelte), so read it once.
+  const code = untrack(() => props.code);
 
   const token = adminToken.get();
   let sync = $state<StateSync | null>(null);
   let socket = $state<QuizSocket | null>(null);
+  let tab = $state<"setup" | "teams">("setup");
+  let notice = $state("");
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showNotice(text: string) {
+    notice = text;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => (notice = ""), 6000);
+  }
 
   if (!token) {
     navigate("/admin", true);
@@ -20,49 +34,76 @@
       .then(() => {
         socket = new QuizSocket(code, "admin", token, (msg) => {
           if (msg.type === "state.sync") sync = msg;
+          else if (msg.type === "error") showNotice(msg.message);
         });
       })
       .catch((e: ApiError) => {
         if (e.status === 401) {
           adminToken.set(null);
           navigate("/admin", true);
-        }
+        } else showNotice(e.message);
       });
   }
-  onDestroy(() => socket?.close());
+  onDestroy(() => {
+    socket?.close();
+    clearTimeout(noticeTimer);
+  });
+
+  function send(m: AdminMessage) {
+    if (!socket?.send(m)) showNotice("Not connected, so that change wasn't saved. Reconnecting…");
+  }
 </script>
 
-<main class="page" style="max-width: 960px">
+<main class="wrap">
   <div class="row" style="justify-content: space-between">
-    <div class="stack" style="gap: 4px">
-      <h1>{sync?.quiz.title ?? "Quiz"}</h1>
-      <p class="muted">Code {code} · Phase: {sync?.quiz.phase ?? "…"}</p>
+    <div class="stack" style="gap: 4px; flex: 1; min-width: 260px">
+      {#if sync}
+        <div class="title">
+          <EditableText label="Quiz title" value={sync.quiz.title} maxlength={80} onsave={(v) => send({ type: "quiz.update", title: v })} />
+        </div>
+      {:else}
+        <h1>Quiz</h1>
+      {/if}
+      <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
     </div>
-    <span class="muted row" style="gap: 6px; font-size: 14px">
-      <span class="status-dot" class:on={socket?.status === "open"}></span>
-      {socket?.status === "open" ? "Live" : "Connecting…"}
-    </span>
+    <div class="row">
+      <span class="muted row" style="gap: 6px; font-size: 14px">
+        <span class="status-dot" class:on={socket?.status === "open"}></span>
+        {socket?.status === "open" ? "Live" : "Connecting…"}
+      </span>
+      <a class="btn" href={`/tv/${code}`} target="_blank" rel="noopener">Open TV screen</a>
+    </div>
   </div>
 
-  <div class="row">
-    <a href={`/tv/${code}`} target="_blank" rel="noopener">Open TV screen</a>
-    <span class="muted">Join link: {location.origin}/join/{code}</span>
-    <a href="/admin">All quizzes</a>
+  {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected={tab === "setup"} class:on={tab === "setup"} onclick={() => (tab = "setup")}>
+      Questions ({sync?.setup?.rounds.length ?? 0} rounds)
+    </button>
+    <button role="tab" aria-selected={tab === "teams"} class:on={tab === "teams"} onclick={() => (tab = "teams")}>
+      Teams ({sync?.teams.length ?? 0})
+    </button>
   </div>
 
-  <section class="card stack">
-    <h2 style="font-size: 18px">Teams ({sync?.teams.length ?? 0})</h2>
-    {#if sync && sync.teams.length === 0}
-      <p class="muted">No teams yet. Put the TV screen up so teams can scan the QR code.</p>
-    {/if}
-    {#each sync?.teams ?? [] as t (t.id)}
-      <div class="row" style="gap: 8px">
-        <span class="status-dot" class:on={t.connected}></span>
-        {t.name}
-        {#if !t.connected}<span class="muted" style="font-size: 13px">offline</span>{/if}
-      </div>
-    {/each}
-  </section>
+  {#if !sync}
+    <p class="muted">Connecting…</p>
+  {:else if tab === "setup"}
+    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} />
+  {:else}
+    <TeamsPanel teams={sync.teams} {send} />
+  {/if}
 
-  <p class="muted">Quiz setup, rounds, live answers and marking are built in the next milestones.</p>
+  <p class="muted">Running the quiz (opening rounds, live answers, marking) is built in the next stages.</p>
 </main>
+
+<style>
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+  .title :global(input) { font-size: 24px; font-weight: 700; border-color: transparent; background: transparent; padding-left: 0; }
+  .title :global(input:hover), .title :global(input:focus) { border-color: var(--line); background: var(--card); padding-left: 10px; }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+  .notice { padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: var(--bad); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); }
+  .tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+</style>
