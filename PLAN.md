@@ -83,6 +83,7 @@ A normal Node/Socket.IO server can't run on Cloudflare, and GitHub Pages is stat
 | CI/CD | GitHub Actions → `wrangler deploy` on push to `main` | Free (2,000 min/month on private repos) |
 | Static pages (TV, team, admin) | Cloudflare Workers static assets | Free; asset requests don't count towards limits |
 | API + WebSockets | Cloudflare Worker | Free: 100k requests/day |
+| Quiz registry | `Registry` Durable Object (single instance) | Same free allowance |
 | Live quiz state, answers, images | **Durable Object** (one per quiz) with built-in SQLite storage and the WebSocket Hibernation API | Free plan: 100k requests/day, 5 GB storage. Incoming WebSocket messages billed at 20:1 |
 | Domain | `quiz.joshcunnington.com` as a Worker Custom Domain | Free; TLS automatic |
 
@@ -122,7 +123,7 @@ deduction   (id, team_id, question_id?, points REAL, reason?, created_at)
 adjustment  (id, team_id, points REAL, reason?, created_at)
 ```
 
-A small registry (Workers KV or a registry Durable Object) lists quiz codes so the admin can find past quizzes.
+A small `Registry` Durable Object (single instance) lists quiz codes so the admin can find past quizzes, and throttles admin PIN guessing (5 wrong PINs → 10-minute lockout). No KV namespace needed.
 
 ## 9. Real-time messages (WebSocket, JSON)
 

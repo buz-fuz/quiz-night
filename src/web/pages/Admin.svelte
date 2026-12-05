@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { api, ApiError } from "../lib/api";
+  import { adminToken } from "../lib/storage";
+
+  interface Quiz { code: string; title: string; createdAt: number }
+
+  let token = $state(adminToken.get());
+  let pin = $state("");
+  let loginError = $state("");
+  let quizzes = $state<Quiz[] | null>(null);
+  let newTitle = $state("");
+  let createError = $state("");
+  let busy = $state(false);
+
+  async function load() {
+    try {
+      quizzes = (await api<{ quizzes: Quiz[] }>("/api/quizzes", { token })).quizzes;
+    } catch (e) {
+      if ((e as ApiError).status === 401) logout();
+      else loginError = (e as ApiError).message;
+    }
+  }
+
+  $effect(() => {
+    if (token) load();
+  });
+
+  async function login(e: SubmitEvent) {
+    e.preventDefault();
+    loginError = "";
+    busy = true;
+    try {
+      const r = await api<{ token: string }>("/api/admin/login", { method: "POST", body: JSON.stringify({ pin }) });
+      adminToken.set(r.token);
+      token = r.token;
+      pin = "";
+    } catch (err) {
+      loginError = (err as ApiError).message;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function logout() {
+    adminToken.set(null);
+    token = null;
+    quizzes = null;
+  }
+
+  async function create(e: SubmitEvent) {
+    e.preventDefault();
+    createError = "";
+    busy = true;
+    try {
+      await api("/api/quizzes", { method: "POST", token, body: JSON.stringify({ title: newTitle }) });
+      newTitle = "";
+      await load();
+    } catch (err) {
+      createError = (err as ApiError).message;
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<main class="page" style="max-width: 760px">
+  <div class="row" style="justify-content: space-between">
+    <h1>Quiz master</h1>
+    {#if token}<button onclick={logout}>Log out</button>{/if}
+  </div>
+
+  {#if !token}
+    <form class="card stack" onsubmit={login}>
+      <label for="pin">PIN</label>
+      <input id="pin" type="password" bind:value={pin} autocomplete="current-password" inputmode="numeric" />
+      {#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
+      <button class="primary" type="submit" disabled={busy}>Log in</button>
+    </form>
+  {:else}
+    <form class="card stack" onsubmit={create}>
+      <label for="title">New quiz</label>
+      <div class="row">
+        <input id="title" type="text" bind:value={newTitle} maxlength="80" placeholder="e.g. Christmas Quiz 2026" style="flex: 1; min-width: 200px" />
+        <button class="primary" type="submit" disabled={busy}>Create</button>
+      </div>
+      {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+    </form>
+
+    <section class="stack">
+      <h2 style="font-size: 18px">Quizzes</h2>
+      {#if quizzes === null}
+        <p class="muted">Loading…</p>
+      {:else if quizzes.length === 0}
+        <p class="muted">No quizzes yet.</p>
+      {:else}
+        {#each quizzes as q (q.code)}
+          <div class="card row" style="justify-content: space-between; padding: 14px 16px">
+            <div>
+              <b>{q.title}</b>
+              <div class="muted" style="font-size: 14px">
+                Code {q.code} · created {new Date(q.createdAt).toLocaleDateString("en-GB")}
+              </div>
+            </div>
+            <div class="row">
+              <a href={`/tv/${q.code}`} target="_blank" rel="noopener">Open TV</a>
+              <a href={`/admin/${q.code}`}>Manage</a>
+            </div>
+          </div>
+        {/each}
+      {/if}
+    </section>
+  {/if}
+</main>
