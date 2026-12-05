@@ -62,6 +62,20 @@ The night has two phases: **all rounds are asked first**, then **all answers are
 - **During answers**: the TV shows the picture (large) next to the teams' answers for that question.
 - **Storage**: images are stored inside the quiz's Durable Object (SQLite blob, ≤ 2 MB per value, hence the compression). No extra service needed. If larger or many images are needed later, move to Cloudflare R2 (free tier 10 GB, but may require a payment card on the Cloudflare account).
 
+## 4a. Leaving the quiz page ("away" tracking)
+
+Deters teams from looking answers up on the answering phone. It is evidence, not proof, and never deducts points by itself.
+
+- **What counts**: while any round is open, the team's answer page is not on screen — tab or app switch, home screen, closing the browser, or the screen locking (the browser cannot tell these apart). Absences under **5 seconds** are ignored.
+- **How it is measured**: server-side, using server time, so a phone cannot under-report:
+  - the page reports `away.start` when it is hidden and `away.end` when it is visible again (Page Visibility API);
+  - if the phone's connection drops instead (common when a phone locks), the disconnect and reconnect times are used.
+  - An absence still running when the round locks is closed at the lock time.
+- **Teams are told up front**: the join screen and answer sheet say "Leaving this page during a round is logged and shown on the TV."
+- **TV**: during the asking phase, a strip along the bottom lists teams that have left the page in the current round, e.g. "Away from the quiz page: [Team 3] 2× · [Team 5] 1×", updating live. During the answers phase, each team's answer card shows a phone-off badge with that round's count.
+- **Admin**: a marker beside the team in the live answers table with count and total time per round; tap it for each absence's start time and length. The QM decides whether to dock points.
+- **Limit**: only the answering phone is watched. Other phones at the table are not.
+
 ## 5. Key design decisions
 
 - **Real-time push is essential** (simultaneous reveal, instant feedback): WebSockets. The server is the single source of truth; every screen renders state it is sent.
@@ -121,6 +135,8 @@ answer      (id, team_id, question_id, text, updated_at,
              marks_awarded REAL NULL, hidden_on_tv BOOLEAN)
 deduction   (id, team_id, question_id?, points REAL, reason?, created_at)
 adjustment  (id, team_id, points REAL, reason?, created_at)
+absence     (id, team_id, round_id, started_at, ended_at?, source: hidden|disconnected)
+            -- only absences ≥ 5 s are counted or shown
 ```
 
 A small `Registry` Durable Object (single instance) lists quiz codes so the admin can find past quizzes, and throttles admin PIN guessing (5 wrong PINs → 10-minute lockout). No KV namespace needed.
@@ -142,6 +158,8 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 | `deduction.add` / `deduction.remove` | admin → server → tv, admin, that team | teamId, points, reason |
 | `answer.hide` | admin → server → tv | answerId |
 | `scoreboard.show` | admin → server → tv, teams | standings |
+| `away.start` / `away.end` | team → server | page hidden / visible again (server timestamps them) |
+| `away.updated` | server → tv, admin | per-team absence count and total time for the current round |
 | `state.sync` | server → any client on (re)connect | full current state for that role |
 
 `state.sync` on reconnect makes the app robust to dropped connections and phone screen locks.
@@ -161,7 +179,7 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 1. **Skeleton** — Wrangler project, Worker routing, `QuizRoom` Durable Object with SQLite schema, three empty pages, PIN auth on admin. GitHub Actions deploy to `*.workers.dev`.
 2. **Domain** — Custom Domain `quiz.joshcunnington.com` bound to the Worker.
 3. **Setup & join** — quiz/round/question editor, QR on TV, team name entry, one-phone binding, rejoin codes.
-4. **Asking phase** — open/lock/lock all/reopen, round tabs on phone, autosaving editable answers, admin live answers table.
+4. **Asking phase** — open/lock/lock all/reopen, round tabs on phone, autosaving editable answers, admin live answers table, away tracking (TV strip + admin marker).
 5. **Picture rounds** — browser-side TV + thumbnail versions, upload, protected serving, phone thumbnails, TV grid / single / auto-cycle display.
 6. **Answers phase** — sequential reveal across all rounds, ½ and multi-mark marking with instant green/amber/red TV feedback, docks with TV penalty badge, hide-on-TV, show correct answer.
 7. **Scoring** — scoreboards (per round and final), adjustments, CSV export.
@@ -171,6 +189,7 @@ Each socket is tagged on connect with its role (`tv`, `admin`, `team:<id>`); the
 ## 12. Testing
 
 - Unit tests for scoring (½ marks, multi-marks, docks, adjustments, ties).
+- Away tracking: under-5-second absences ignored, disconnect gaps counted, open absences closed at lock, only counted while a round is open.
 - Durable Object integration tests with `@cloudflare/vitest-pool-workers` (join, one-phone binding, save, lock rejects late edits, reveal only after QM action, image access control).
 - Playwright end-to-end against `wrangler dev`: one TV, one admin and several team browser contexts running a full quiz.
 
@@ -183,6 +202,7 @@ Settled:
 - One phone per team (QM can move a team to a new phone with a rejoin code).
 - Docked points shown on the TV.
 - Picture rounds: big pictures on the TV, small thumbnails on the phone.
+- Away tracking: teams leaving the quiz page during an open round are shown on the TV and admin; absences under 5 seconds ignored; no automatic penalty.
 - Cloudflare free tier hosting (domain already on Cloudflare), GitHub for code and CI, served at `quiz.joshcunnington.com`.
 
 Nothing open. Next step: create the GitHub repo and start milestone 1.
