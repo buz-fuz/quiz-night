@@ -1,0 +1,90 @@
+// Schema for each quiz's own SQLite database (inside its QuizRoom Durable Object).
+// Append new migrations to the end; never edit one that has shipped.
+
+export const MIGRATIONS: string[] = [
+  /* 1: initial schema */ `
+  CREATE TABLE quiz (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    phase TEXT NOT NULL DEFAULT 'setup'
+      CHECK (phase IN ('setup','lobby','asking','answers','finished')),
+    current_round_id INTEGER,
+    current_question_id INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE round (
+    id INTEGER PRIMARY KEY,
+    number INTEGER NOT NULL UNIQUE,
+    title TEXT NOT NULL DEFAULT '',
+    type TEXT NOT NULL DEFAULT 'standard' CHECK (type IN ('standard','picture')),
+    status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending','open','locked','revealing','done')),
+    tv_layout TEXT NOT NULL DEFAULT 'grid' CHECK (tv_layout IN ('grid','single','cycle'))
+  );
+  CREATE TABLE question (
+    id INTEGER PRIMARY KEY,
+    round_id INTEGER NOT NULL REFERENCES round(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL,
+    text TEXT NOT NULL DEFAULT '',
+    expected_answer TEXT NOT NULL DEFAULT '',
+    max_marks REAL NOT NULL DEFAULT 1 CHECK (max_marks > 0 AND max_marks * 2 = CAST(max_marks * 2 AS INTEGER)),
+    UNIQUE (round_id, number)
+  );
+  CREATE TABLE image (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+    variant TEXT NOT NULL CHECK (variant IN ('tv','thumb')),
+    mime TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    UNIQUE (question_id, variant)
+  );
+  CREATE TABLE team (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    token TEXT NOT NULL UNIQUE,
+    rejoin_code TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE answer (
+    id INTEGER PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    question_id INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+    text TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL,
+    marks_awarded REAL,
+    hidden_on_tv INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (team_id, question_id)
+  );
+  CREATE TABLE deduction (
+    id INTEGER PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    question_id INTEGER REFERENCES question(id) ON DELETE SET NULL,
+    points REAL NOT NULL CHECK (points > 0),
+    reason TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE adjustment (
+    id INTEGER PRIMARY KEY,
+    team_id TEXT NOT NULL REFERENCES team(id) ON DELETE CASCADE,
+    points REAL NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  `,
+];
+
+export function migrate(sql: SqlStorage): void {
+  sql.exec("CREATE TABLE IF NOT EXISTS _schema (version INTEGER NOT NULL)");
+  const row = sql.exec<{ version: number }>("SELECT version FROM _schema").toArray()[0];
+  let version = row?.version ?? 0;
+  if (!row) sql.exec("INSERT INTO _schema (version) VALUES (0)");
+  while (version < MIGRATIONS.length) {
+    sql.exec(MIGRATIONS[version]!);
+    version++;
+    sql.exec("UPDATE _schema SET version = ?", version);
+  }
+}
