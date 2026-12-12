@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import type { AdminMessage, StateSync } from "../../shared/protocol";
   import EditableText from "../components/EditableText.svelte";
+  import RunPanel from "../components/RunPanel.svelte";
   import SetupEditor from "../components/SetupEditor.svelte";
   import TeamsPanel from "../components/TeamsPanel.svelte";
   import { api, ApiError } from "../lib/api";
@@ -16,7 +17,7 @@
   const token = adminToken.get();
   let sync = $state<StateSync | null>(null);
   let socket = $state<QuizSocket | null>(null);
-  let tab = $state<"setup" | "teams">("setup");
+  let tab = $state<"setup" | "run" | "teams">("setup");
   let notice = $state("");
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,8 +34,23 @@
     api("/api/quizzes", { token })
       .then(() => {
         socket = new QuizSocket(code, "admin", token, (msg) => {
-          if (msg.type === "state.sync") sync = msg;
-          else if (msg.type === "error") showNotice(msg.message);
+          if (msg.type === "state.sync") {
+            // Once the quiz is under way, start on the Run tab.
+            if (!sync && msg.current) tab = "run";
+            sync = msg;
+          } else if (msg.type === "error") showNotice(msg.message);
+          else if (!sync) return;
+          else if (msg.type === "teams.updated") sync.teams = msg.teams;
+          else if (msg.type === "away.updated") {
+            sync.away = msg.away;
+            if (msg.absences) sync.absences = msg.absences;
+          } else if (msg.type === "answer.updated") {
+            const a = msg.answer;
+            const list = sync.answers ?? (sync.answers = []);
+            const i = list.findIndex((x) => x.teamId === a.teamId && x.questionId === a.questionId);
+            if (i >= 0) list[i] = a;
+            else list.push(a);
+          }
         });
       })
       .catch((e: ApiError) => {
@@ -81,6 +97,9 @@
     <button role="tab" aria-selected={tab === "setup"} class:on={tab === "setup"} onclick={() => (tab = "setup")}>
       Questions ({sync?.setup?.rounds.length ?? 0} rounds)
     </button>
+    <button role="tab" aria-selected={tab === "run"} class:on={tab === "run"} onclick={() => (tab = "run")}>
+      Run{sync?.current?.status === "open" ? " ●" : ""}
+    </button>
     <button role="tab" aria-selected={tab === "teams"} class:on={tab === "teams"} onclick={() => (tab = "teams")}>
       Teams ({sync?.teams.length ?? 0})
     </button>
@@ -90,11 +109,12 @@
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
     <SetupEditor rounds={sync.setup?.rounds ?? []} {send} />
+  {:else if tab === "run"}
+    <RunPanel {sync} {send} />
   {:else}
     <TeamsPanel teams={sync.teams} {send} />
   {/if}
 
-  <p class="muted">Running the quiz (opening rounds, live answers, marking) is built in the next stages.</p>
 </main>
 
 <style>

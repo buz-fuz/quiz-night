@@ -72,8 +72,15 @@ export async function openSocket(code: string, query: string) {
       if (m.type === "state.sync") return m;
     }
   };
+  /** Waits for the next message of the given type, skipping others. */
+  const nextOf = async <T extends ServerMessage["type"]>(type: T): Promise<Extract<ServerMessage, { type: T }>> => {
+    for (;;) {
+      const m = await next();
+      if (m.type === type) return m as Extract<ServerMessage, { type: T }>;
+    }
+  };
   const send = (msg: unknown) => ws.send(JSON.stringify(msg));
-  return { res, ws, next, nextState, send, closed };
+  return { res, ws, next, nextState, nextOf, send, closed };
 }
 
 

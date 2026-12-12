@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import type { StateSync } from "../../shared/protocol";
+  import { LIMITS, formatMarks, type StateSync, type TeamRound } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { teamCredential } from "../lib/storage";
@@ -8,22 +8,122 @@
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
   const code = untrack(() => props.code);
+  const SAVE_DELAY_MS = 500;
 
   const cred = teamCredential.get(code);
   let sync = $state<StateSync | null>(null);
   let socket = $state<QuizSocket | null>(null);
+  /** What the team has typed, by question id. */
+  let drafts = $state<Record<number, string>>({});
+  /** What the server last confirmed, by question id. */
+  let saved = $state<Record<number, string>>({});
+  let selectedRoundId = $state<number | null>(null);
+  let lastError = $state<string | null>(null);
+  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  // ---- away reporting ----
+  let hiddenAt: number | null = null;
+  let pendingAwayEnd: number | null = null;
+
+  const rounds = $derived<TeamRound[]>(sync?.rounds ?? []);
+  const anyOpen = $derived(rounds.some((r) => r.status === "open"));
+  const selected = $derived(rounds.find((r) => r.id === selectedRoundId) ?? null);
+  const unsaved = $derived(
+    rounds
+      .filter((r) => r.status === "open")
+      .flatMap((r) => r.questions)
+      .filter((q) => (drafts[q.id] ?? "") !== (saved[q.id] ?? "")).length,
+  );
 
   if (!cred) {
     navigate(`/join/${code}`, true);
   } else {
     socket = new QuizSocket(code, "team", cred.token, (msg) => {
-      if (msg.type !== "state.sync") return;
-      sync = msg;
-      // Keep the stored name in step if the quiz master renames the team.
-      if (msg.you && msg.you.name !== cred.name) teamCredential.set(code, { ...cred, name: msg.you.name });
+      if (msg.type === "state.sync") onState(msg);
+      else if (msg.type === "answer.saved") {
+        saved[msg.questionId] = msg.text;
+        // If they typed nothing new meanwhile, take the server's version (it may have been trimmed).
+        if (!timers.has(msg.questionId) && drafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) {
+          drafts[msg.questionId] = msg.text;
+        }
+      } else if (msg.type === "error") {
+        lastError = msg.message;
+      }
     });
   }
-  onDestroy(() => socket?.close());
+
+  function onState(msg: StateSync) {
+    const firstSync = sync === null;
+    const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
+    sync = msg;
+    lastError = null;
+    if (msg.you && msg.you.name !== cred!.name) teamCredential.set(code, { ...cred!, name: msg.you.name });
+
+    const server = msg.myAnswers ?? {};
+    const openIds = new Set((msg.rounds ?? []).filter((r) => r.status === "open").flatMap((r) => r.questions.map((q) => q.id)));
+    for (const r of msg.rounds ?? []) {
+      for (const q of r.questions) {
+        const serverText = server[q.id] ?? "";
+        const dirty = (drafts[q.id] ?? "") !== (saved[q.id] ?? "");
+        saved[q.id] = serverText;
+        if (!dirty || !openIds.has(q.id)) drafts[q.id] = serverText;
+        else if (!timers.has(q.id)) sendAnswer(q.id); // unsaved edit from before a reconnect
+      }
+    }
+
+    // Jump to a newly opened round; otherwise keep the team where they are.
+    const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
+    const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
+    if (newlyOpened.length && !firstSync) selectedRoundId = newlyOpened[newlyOpened.length - 1]!.id;
+    else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
+
+    if (pendingAwayEnd !== null && socket?.send({ type: "away.end", hiddenMs: pendingAwayEnd })) pendingAwayEnd = null;
+  }
+
+  function onInput(questionId: number, text: string) {
+    drafts[questionId] = text;
+    clearTimeout(timers.get(questionId));
+    timers.set(
+      questionId,
+      setTimeout(() => {
+        timers.delete(questionId);
+        sendAnswer(questionId);
+      }, SAVE_DELAY_MS),
+    );
+  }
+
+  function flush(questionId: number) {
+    if (!timers.has(questionId)) return;
+    clearTimeout(timers.get(questionId));
+    timers.delete(questionId);
+    sendAnswer(questionId);
+  }
+
+  function sendAnswer(questionId: number) {
+    const text = (drafts[questionId] ?? "").slice(0, LIMITS.answer);
+    if (text === (saved[questionId] ?? "")) return;
+    socket?.send({ type: "answer.save", questionId, text }); // if offline, resent on the next state.sync
+  }
+
+  function onVisibility() {
+    if (!socket || socket.status === "rejected") return;
+    if (document.visibilityState === "hidden") {
+      hiddenAt = Date.now();
+      for (const id of [...timers.keys()]) flush(id);
+      if (anyOpen) socket.send({ type: "away.start" });
+    } else if (hiddenAt !== null) {
+      const hiddenMs = Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (!socket.send({ type: "away.end", hiddenMs })) pendingAwayEnd = hiddenMs;
+    }
+  }
+  document.addEventListener("visibilitychange", onVisibility);
+
+  onDestroy(() => {
+    document.removeEventListener("visibilitychange", onVisibility);
+    for (const id of [...timers.keys()]) flush(id);
+    socket?.close();
+  });
 
   function rejoin() {
     teamCredential.set(code, null);
@@ -31,13 +131,23 @@
   }
 </script>
 
-<main class="page">
+<main class="page team">
   <div class="row" style="justify-content: space-between">
     <h1 style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
     {#if socket}
-      <span class="muted row" style="gap: 6px; font-size: 14px">
+      <span class="muted row" style="gap: 6px; font-size: 14px" data-testid="save-status">
         <span class="status-dot" class:on={socket.status === "open"}></span>
-        {socket.status === "open" ? "Connected" : socket.status === "rejected" ? "Not registered" : "Reconnecting…"}
+        {#if socket.status === "rejected"}
+          Not registered
+        {:else if socket.status !== "open"}
+          Offline — reconnecting…
+        {:else if unsaved > 0}
+          Saving…
+        {:else if anyOpen}
+          ✓ All saved
+        {:else}
+          Connected
+        {/if}
       </span>
     {/if}
   </div>
@@ -47,12 +157,120 @@
       <p class="error" role="alert">This phone is no longer registered for quiz {code}.</p>
       <button class="primary" onclick={rejoin}>Join again</button>
     </div>
-  {:else if sync}
+  {:else if sync && rounds.length === 0}
     <div class="card stack">
       <p>You're in as <b>{sync.you?.name}</b> for <b>{sync.quiz.title}</b>.</p>
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
+  {:else if sync}
+    {#if rounds.length > 1}
+      <div class="round-tabs" role="tablist">
+        {#each rounds as r (r.id)}
+          <button
+            role="tab"
+            aria-selected={r.id === selectedRoundId}
+            class:active={r.id === selectedRoundId}
+            onclick={() => (selectedRoundId = r.id)}
+          >
+            R{r.number}{r.status === "locked" ? " 🔒" : ""}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if selected}
+      <section class="stack">
+        <div>
+          <h2 style="font-size: 18px">Round {selected.number}{selected.title ? ` · ${selected.title}` : ""}</h2>
+          {#if selected.status === "locked"}
+            <p class="muted" data-testid="locked-note">Locked — answers final.</p>
+          {:else}
+            <p class="muted" style="font-size: 14px">Answers save as you type. You can change them until the round is locked.</p>
+          {/if}
+        </div>
+
+        {#each selected.questions as q (q.id)}
+          <label class="answer">
+            <span class="answer-head">
+              <b>Q{q.number}</b>
+              {#if selected.type === "picture"}<span class="thumb" aria-hidden="true">{q.number}</span>{/if}
+              <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
+              {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
+                <span class="muted pending">saving…</span>
+              {/if}
+            </span>
+            <input
+              type="text"
+              autocomplete="off"
+              autocapitalize="sentences"
+              maxlength={LIMITS.answer}
+              value={drafts[q.id] ?? ""}
+              disabled={selected.status !== "open"}
+              oninput={(e) => onInput(q.id, e.currentTarget.value)}
+              onblur={() => flush(q.id)}
+              data-testid="answer-{q.number}"
+            />
+          </label>
+        {/each}
+      </section>
+    {/if}
+
+    {#if lastError}<p class="error" role="alert">{lastError}</p>{/if}
+    {#if anyOpen}
+      <p class="muted away-note">Leaving this page during a round is logged and shown on the TV.</p>
+    {/if}
   {:else}
     <p class="muted">Connecting…</p>
   {/if}
 </main>
+
+<style>
+  .round-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+  }
+  .round-tabs button {
+    flex: none;
+  }
+  .round-tabs button.active {
+    background: var(--accent, #2563eb);
+    color: #fff;
+    border-color: transparent;
+  }
+  .answer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .answer-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .answer input {
+    font-size: 17px;
+    padding: 10px 12px;
+  }
+  .answer input:disabled {
+    opacity: 0.75;
+  }
+  .pending {
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .thumb {
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 30px;
+    border-radius: 4px;
+    background: #e5e7eb;
+    font-size: 12px;
+    color: #6b7280;
+  }
+  .away-note {
+    font-size: 13px;
+  }
+</style>

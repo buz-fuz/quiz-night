@@ -1,0 +1,262 @@
+// The asking phase: opening and locking rounds, saving answers, and "away" tracking.
+// Pure functions over the quiz's SQLite database.
+
+import {
+  AWAY_THRESHOLD_MS,
+  LIMITS,
+  type Absence,
+  type AnswerAdmin,
+  type AwaySummary,
+  type CurrentRound,
+  type QuizPhase,
+  type RoundStatus,
+  type RoundType,
+  type TeamRound,
+} from "../shared/protocol";
+
+type Result = string | null;
+
+type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus };
+
+function phase(sql: SqlStorage): QuizPhase {
+  return sql.exec<{ phase: QuizPhase }>("SELECT phase FROM quiz WHERE id = 1").one().phase;
+}
+
+function roundById(sql: SqlStorage, id: unknown): RoundRow | undefined {
+  if (typeof id !== "number") return undefined;
+  return sql
+    .exec<RoundRow>("SELECT id, number, title, type, status FROM round WHERE id = ?", id)
+    .toArray()[0];
+}
+
+export function anyRoundOpen(sql: SqlStorage): boolean {
+  return sql.exec("SELECT 1 FROM round WHERE status = 'open' LIMIT 1").toArray().length > 0;
+}
+
+// ---- rounds ----
+
+/** Opens a round that hasn't started, or reopens a locked one. */
+export function openRound(sql: SqlStorage, roundId: unknown): Result {
+  const r = roundById(sql, roundId);
+  if (!r) return "That round no longer exists";
+  const p = phase(sql);
+  if (p === "answers" || p === "finished") return "Rounds can't be opened once the answers have started";
+  if (r.status === "open") return null;
+  if (r.status !== "pending" && r.status !== "locked") return "That round can't be opened now";
+  const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
+  if (n === 0) return "Add at least one question before opening the round";
+  sql.exec("UPDATE round SET status = 'open' WHERE id = ?", r.id);
+  sql.exec("UPDATE quiz SET phase = 'asking', current_round_id = ? WHERE id = 1", r.id);
+  return null;
+}
+
+export function lockRound(sql: SqlStorage, roundId: unknown, now = Date.now()): Result {
+  const r = roundById(sql, roundId);
+  if (!r) return "That round no longer exists";
+  if (r.status !== "open") return null;
+  sql.exec("UPDATE round SET status = 'locked' WHERE id = ?", r.id);
+  if (!anyRoundOpen(sql)) closeAllAbsences(sql, now);
+  return null;
+}
+
+export function lockAllRounds(sql: SqlStorage, now = Date.now()): Result {
+  sql.exec("UPDATE round SET status = 'locked' WHERE status = 'open'");
+  closeAllAbsences(sql, now);
+  return null;
+}
+
+export function currentRound(sql: SqlStorage): CurrentRound | null {
+  const r = sql
+    .exec<RoundRow>(
+      "SELECT r.id, r.number, r.title, r.type, r.status FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
+    )
+    .toArray()[0];
+  return r ? { id: r.id, number: r.number, title: r.title, type: r.type, status: r.status } : null;
+}
+
+/** Rounds a team can see: only those that have been opened, without question text. */
+export function teamRounds(sql: SqlStorage): TeamRound[] {
+  const rounds = sql
+    .exec<RoundRow>("SELECT id, number, title, type, status FROM round WHERE status != 'pending' ORDER BY number")
+    .toArray();
+  const qs = sql
+    .exec<{ id: number; round_id: number; number: number; max_marks: number }>(
+      "SELECT q.id, q.round_id, q.number, q.max_marks FROM question q JOIN round r ON r.id = q.round_id WHERE r.status != 'pending' ORDER BY q.round_id, q.number",
+    )
+    .toArray();
+  return rounds.map((r) => ({
+    id: r.id,
+    number: r.number,
+    title: r.title,
+    type: r.type,
+    status: r.status,
+    questions: qs.filter((q) => q.round_id === r.id).map((q) => ({ id: q.id, number: q.number, maxMarks: q.max_marks })),
+  }));
+}
+
+// ---- answers ----
+
+export type SaveResult = { ok: true; answer: AnswerAdmin } | { ok: false; error: string };
+
+export function saveAnswer(sql: SqlStorage, teamId: string, questionId: unknown, text: unknown, now = Date.now()): SaveResult {
+  if (typeof questionId !== "number" || typeof text !== "string") return { ok: false, error: "Bad answer" };
+  const q = sql
+    .exec<{ status: RoundStatus }>(
+      "SELECT r.status FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?",
+      questionId,
+    )
+    .toArray()[0];
+  if (!q) return { ok: false, error: "That question no longer exists" };
+  if (q.status !== "open") return { ok: false, error: "This round is locked, so answers can't be changed" };
+  const clean = text.slice(0, LIMITS.answer);
+  sql.exec(
+    `INSERT INTO answer (team_id, question_id, text, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (team_id, question_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at`,
+    teamId,
+    questionId,
+    clean,
+    now,
+  );
+  return { ok: true, answer: { teamId, questionId, text: clean, updatedAt: now } };
+}
+
+export function teamAnswers(sql: SqlStorage, teamId: string): Record<number, string> {
+  const out: Record<number, string> = {};
+  for (const a of sql
+    .exec<{ question_id: number; text: string }>("SELECT question_id, text FROM answer WHERE team_id = ?", teamId)
+    .toArray()) {
+    out[a.question_id] = a.text;
+  }
+  return out;
+}
+
+export function allAnswers(sql: SqlStorage): AnswerAdmin[] {
+  return sql
+    .exec<{ team_id: string; question_id: number; text: string; updated_at: number }>(
+      "SELECT team_id, question_id, text, updated_at FROM answer",
+    )
+    .toArray()
+    .map((a) => ({ teamId: a.team_id, questionId: a.question_id, text: a.text, updatedAt: a.updated_at }));
+}
+
+// ---- away tracking ----
+
+function openAbsence(sql: SqlStorage, teamId: string) {
+  return sql
+    .exec<{ id: number; started_at: number; source: string }>(
+      "SELECT id, started_at, source FROM absence WHERE team_id = ? AND ended_at IS NULL",
+      teamId,
+    )
+    .toArray()[0];
+}
+
+/**
+ * The team's page stopped being visible, or its connection dropped. Starts an absence
+ * against the current round if a round is open and the team isn't already away.
+ * Returns true if an absence was started.
+ */
+export function startAbsence(
+  sql: SqlStorage,
+  teamId: string,
+  source: "hidden" | "disconnected",
+  now = Date.now(),
+): boolean {
+  if (!anyRoundOpen(sql) || openAbsence(sql, teamId)) return false;
+  const current = currentRound(sql);
+  if (!current) return false;
+  sql.exec(
+    "INSERT INTO absence (team_id, round_id, started_at, source) VALUES (?, ?, ?, ?)",
+    teamId,
+    current.id,
+    now,
+    source,
+  );
+  return true;
+}
+
+/**
+ * The team is back. Closes its open absence. If the start was never received (a phone can be
+ * suspended before it sends), the phone's own measure of how long it was hidden is used instead.
+ * Returns true if anything changed.
+ */
+export function endAbsence(sql: SqlStorage, teamId: string, hiddenMs?: unknown, now = Date.now()): boolean {
+  const open = openAbsence(sql, teamId);
+  if (open) {
+    sql.exec("UPDATE absence SET ended_at = ? WHERE id = ?", now, open.id);
+    return true;
+  }
+  if (typeof hiddenMs === "number" && Number.isFinite(hiddenMs) && hiddenMs >= AWAY_THRESHOLD_MS && anyRoundOpen(sql)) {
+    const current = currentRound(sql);
+    if (!current) return false;
+    // Cap at 2 hours in case the phone's clock jumped.
+    const ms = Math.min(hiddenMs, 2 * 60 * 60 * 1000);
+    // Already recorded server-side (e.g. the connection dropped and has just reconnected)?
+    const overlap = sql
+      .exec("SELECT 1 FROM absence WHERE team_id = ? AND ended_at >= ?", teamId, now - ms)
+      .toArray().length;
+    if (overlap) return false;
+    sql.exec(
+      "INSERT INTO absence (team_id, round_id, started_at, ended_at, source) VALUES (?, ?, ?, ?, 'hidden')",
+      teamId,
+      current.id,
+      now - ms,
+      now,
+    );
+    return true;
+  }
+  return false;
+}
+
+export function closeAllAbsences(sql: SqlStorage, now = Date.now()): void {
+  sql.exec("UPDATE absence SET ended_at = ? WHERE ended_at IS NULL", now);
+}
+
+/** Counted absences (5 s or more, including ones still running) summarised per team per round. */
+export function awaySummary(sql: SqlStorage, now = Date.now()): AwaySummary[] {
+  return sql
+    .exec<{ team_id: string; round_id: number; n: number; total: number; away_now: number }>(
+      `SELECT team_id, round_id, COUNT(*) AS n,
+              SUM(COALESCE(ended_at, ?) - started_at) AS total,
+              MAX(ended_at IS NULL) AS away_now
+       FROM absence
+       WHERE COALESCE(ended_at, ?) - started_at >= ?
+       GROUP BY team_id, round_id`,
+      now,
+      now,
+      AWAY_THRESHOLD_MS,
+    )
+    .toArray()
+    .map((r) => ({ teamId: r.team_id, roundId: r.round_id, count: r.n, totalMs: r.total, awayNow: r.away_now === 1 }));
+}
+
+export function absences(sql: SqlStorage, now = Date.now()): Absence[] {
+  return sql
+    .exec<{ id: number; team_id: string; round_id: number; started_at: number; ended_at: number | null; source: "hidden" | "disconnected" }>(
+      `SELECT id, team_id, round_id, started_at, ended_at, source FROM absence
+       WHERE COALESCE(ended_at, ?) - started_at >= ? ORDER BY started_at`,
+      now,
+      AWAY_THRESHOLD_MS,
+    )
+    .toArray()
+    .map((a) => ({
+      id: a.id,
+      teamId: a.team_id,
+      roundId: a.round_id,
+      startedAt: a.started_at,
+      endedAt: a.ended_at,
+      source: a.source,
+    }));
+}
+
+/** Earliest moment a still-running absence will cross the 5 s threshold, if any is pending. */
+export function nextAwayThreshold(sql: SqlStorage, now = Date.now()): number | null {
+  const r = sql
+    .exec<{ t: number | null }>(
+      "SELECT MIN(started_at) + ? AS t FROM absence WHERE ended_at IS NULL AND started_at + ? > ?",
+      AWAY_THRESHOLD_MS,
+      AWAY_THRESHOLD_MS,
+      now,
+    )
+    .one();
+  return r.t;
+}

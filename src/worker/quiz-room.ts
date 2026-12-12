@@ -3,6 +3,7 @@ import {
   CLOSE_UNKNOWN_TEAM,
   type AdminMessage,
   type ClientMessage,
+  type TeamMessage,
   type QuizPhase,
   type Role,
   type ServerMessage,
@@ -11,6 +12,7 @@ import {
 } from "../shared/protocol";
 import type { Env } from "./env";
 import { migrate } from "./schema";
+import * as asking from "./asking";
 import * as setup from "./setup";
 import * as teams from "./teams";
 
@@ -107,8 +109,12 @@ export class QuizRoom extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment(info);
 
+    if (role === "team") {
+      // Back on the page: close any absence started when the phone dropped off.
+      if (asking.endAbsence(this.sql, info.teamId!)) this.broadcastAway();
+      this.broadcastTeams();
+    }
     this.send(server, this.stateFor(info));
-    if (role === "team") this.broadcastState(["tv", "admin"]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -126,7 +132,11 @@ export class QuizRoom extends DurableObject<Env> {
       return;
     }
     const info = ws.deserializeAttachment() as SocketInfo;
-    if (info.role !== "admin") {
+    if (info.role === "team" && isTeamMessage(msg)) {
+      this.handleTeam(ws, info.teamId!, msg);
+      return;
+    }
+    if (info.role !== "admin" || isTeamMessage(msg)) {
       this.send(ws, { type: "error", code: "forbidden", message: "Only the quiz master can do that" });
       return;
     }
@@ -153,7 +163,49 @@ export class QuizRoom extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    if (info?.role === "team") this.broadcastState(["tv", "admin"]);
+    if (info?.role === "team" && info.teamId) {
+      const stillConnected = this.ctx
+        .getWebSockets(`team:${info.teamId}`)
+        .some((other) => other !== ws && other.readyState === WebSocket.OPEN);
+      // A team that was removed or moved has no row any more; don't log it as away.
+      const exists = this.sql.exec("SELECT 1 FROM team WHERE id = ?", info.teamId).toArray().length > 0;
+      if (!stillConnected && exists && asking.startAbsence(this.sql, info.teamId, "disconnected")) {
+        await this.scheduleAwayCheck();
+      }
+      this.broadcastTeams(ws);
+    }
+  }
+
+  /** Fires when a running absence reaches 5 s, so the TV and admin see it without waiting for it to end. */
+  async alarm(): Promise<void> {
+    this.broadcastAway();
+    await this.scheduleAwayCheck();
+  }
+
+  // ---- team actions ----
+
+  private handleTeam(ws: WebSocket, teamId: string, msg: TeamMessage): void {
+    switch (msg.type) {
+      case "answer.save": {
+        const r = asking.saveAnswer(this.sql, teamId, msg.questionId, msg.text);
+        if (!r.ok) {
+          this.send(ws, { type: "error", code: "rejected", message: r.error });
+          this.send(ws, this.stateFor(ws.deserializeAttachment() as SocketInfo));
+          return;
+        }
+        for (const sock of this.ctx.getWebSockets(`team:${teamId}`)) {
+          this.send(sock, { type: "answer.saved", questionId: r.answer.questionId, text: r.answer.text });
+        }
+        for (const sock of this.ctx.getWebSockets("admin")) this.send(sock, { type: "answer.updated", answer: r.answer });
+        return;
+      }
+      case "away.start":
+        if (asking.startAbsence(this.sql, teamId, "hidden")) void this.scheduleAwayCheck();
+        return;
+      case "away.end":
+        if (asking.endAbsence(this.sql, teamId, msg.hiddenMs)) this.broadcastAway();
+        return;
+    }
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
@@ -187,6 +239,12 @@ export class QuizRoom extends DurableObject<Env> {
         if (!err) this.disconnectTeam(msg.teamId);
         return err;
       }
+      case "round.open":
+        return asking.openRound(this.sql, msg.roundId);
+      case "round.lock":
+        return asking.lockRound(this.sql, msg.roundId);
+      case "round.lockAll":
+        return asking.lockAllRounds(this.sql);
       case "team.rejoinCode": {
         const r = teams.issueRejoinCode(this.sql, msg.teamId);
         return typeof r === "string" ? null : r.error;
@@ -204,11 +262,11 @@ export class QuizRoom extends DurableObject<Env> {
       .toArray()[0];
   }
 
-  private teams(includeRejoin: boolean): TeamSummary[] {
+  private teams(includeRejoin: boolean, closing?: WebSocket): TeamSummary[] {
     const connected = new Set(
       this.ctx
         .getWebSockets("team")
-        .filter((ws) => ws.readyState === WebSocket.OPEN)
+        .filter((ws) => ws !== closing && ws.readyState === WebSocket.OPEN)
         .map((ws) => (ws.deserializeAttachment() as SocketInfo).teamId),
     );
     const now = Date.now();
@@ -229,11 +287,24 @@ export class QuizRoom extends DurableObject<Env> {
   private stateFor(info: SocketInfo): StateSync {
     const quiz = this.quizRow()!;
     const isAdmin = info.role === "admin";
-    const state: StateSync = { type: "state.sync", role: info.role, quiz, teams: this.teams(isAdmin) };
-    if (isAdmin) state.setup = { rounds: setup.loadRounds(this.sql) };
+    const state: StateSync = {
+      type: "state.sync",
+      role: info.role,
+      quiz,
+      teams: this.teams(isAdmin),
+      current: asking.currentRound(this.sql),
+    };
+    if (isAdmin) {
+      state.setup = { rounds: setup.loadRounds(this.sql) };
+      state.answers = asking.allAnswers(this.sql);
+      state.absences = asking.absences(this.sql);
+    }
+    if (info.role !== "team") state.away = asking.awaySummary(this.sql);
     if (info.role === "team" && info.teamId) {
       const t = this.sql.exec<{ name: string }>("SELECT name FROM team WHERE id = ?", info.teamId).toArray()[0];
       if (t) state.you = { teamId: info.teamId, name: t.name };
+      state.rounds = asking.teamRounds(this.sql);
+      state.myAnswers = asking.teamAnswers(this.sql, info.teamId);
     }
     return state;
   }
@@ -244,6 +315,37 @@ export class QuizRoom extends DurableObject<Env> {
       const info = ws.deserializeAttachment() as SocketInfo;
       if (roles.includes(info.role)) this.send(ws, this.stateFor(info));
     }
+  }
+
+  /** Connection dots changed: a small update rather than full state. */
+  private broadcastTeams(closing?: WebSocket): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === closing) continue;
+      const info = ws.deserializeAttachment() as SocketInfo;
+      if (info.role === "tv" || info.role === "admin") {
+        this.send(ws, { type: "teams.updated", teams: this.teams(info.role === "admin", closing) });
+      }
+    }
+  }
+
+  private broadcastAway(): void {
+    const away = asking.awaySummary(this.sql);
+    let absences: ReturnType<typeof asking.absences> | undefined;
+    for (const ws of this.ctx.getWebSockets()) {
+      const info = ws.deserializeAttachment() as SocketInfo;
+      if (info.role === "tv") this.send(ws, { type: "away.updated", away });
+      if (info.role === "admin") {
+        absences ??= asking.absences(this.sql);
+        this.send(ws, { type: "away.updated", away, absences });
+      }
+    }
+  }
+
+  private async scheduleAwayCheck(): Promise<void> {
+    const at = asking.nextAwayThreshold(this.sql);
+    if (at === null) return;
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || existing > at) await this.ctx.storage.setAlarm(at + 50);
   }
 
   /** Closes every socket belonging to a team (removed, or moved to another phone). */
@@ -265,4 +367,10 @@ export class QuizRoom extends DurableObject<Env> {
       // socket closing; the client resyncs on reconnect
     }
   }
+}
+
+const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end"]);
+
+function isTeamMessage(msg: ClientMessage): msg is TeamMessage {
+  return TEAM_MESSAGES.has(msg.type);
 }
