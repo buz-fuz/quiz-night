@@ -51,7 +51,7 @@
             {:else}
               <div class="missing">No picture</div>
             {/if}
-            <figcaption>{p.number}</figcaption>
+            <span class="badge">{p.number}</span>
           </div>
         </figure>
       {/each}
@@ -65,7 +65,7 @@
           {:else}
             <div class="missing">No picture</div>
           {/if}
-          <figcaption>{shown.number}<span class="of"> / {pictures.length}</span></figcaption>
+          <span class="badge">{shown.number}<span class="of"> / {pictures.length}</span></span>
         </div>
       </figure>
     {/key}
@@ -84,7 +84,7 @@
   .frame { position: relative; display: inline-block; line-height: 0; }
   .frame.empty { width: 100cqw; height: 100cqh; }
   img { max-width: 100cqw; max-height: 100cqh; object-fit: contain; border-radius: 8px; display: block; }
-  figcaption {
+  .badge {
     position: absolute;
     top: 0.8vh;
     left: 0.8vh;
@@ -100,7 +100,7 @@
     text-align: center;
   }
   .single { position: absolute; inset: 0; }
-  .single figcaption { font-size: clamp(2rem, 5vh, 4rem); }
+  .single .badge { font-size: clamp(2rem, 5vh, 4rem); }
   .of { font-weight: 400; color: #d1d5db; font-size: 0.6em; }
   .missing { width: 100%; height: 100%; display: grid; place-items: center; border: 2px dashed #4b5563; border-radius: 8px; color: #6b7280; font-size: 1.4rem; }
 </style>
