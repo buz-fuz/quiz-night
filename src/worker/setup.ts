@@ -1,6 +1,7 @@
 // Quiz setup: rounds and questions. Pure functions over the quiz's SQLite database.
 // Each returns null on success or a user-facing error message.
 
+import { imageKeys } from "./images";
 import {
   cleanText,
   isValidMaxMarks,
@@ -35,10 +36,14 @@ export function loadRounds(sql: SqlStorage): RoundAdmin[] {
       "SELECT id, round_id, number, text, expected_answer, max_marks FROM question ORDER BY round_id, number",
     )
     .toArray();
+  const keys = imageKeys(sql);
   const byRound = new Map<number, QuestionAdmin[]>();
   for (const q of questions) {
     const list = byRound.get(q.round_id) ?? [];
-    list.push({ id: q.id, number: q.number, text: q.text, expectedAnswer: q.expected_answer, maxMarks: q.max_marks });
+    const item: QuestionAdmin = { id: q.id, number: q.number, text: q.text, expectedAnswer: q.expected_answer, maxMarks: q.max_marks };
+    const key = keys.get(q.id);
+    if (key) item.image = key;
+    list.push(item);
     byRound.set(q.round_id, list);
   }
   return rounds.map((r) => ({

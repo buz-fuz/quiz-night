@@ -108,7 +108,7 @@
   {#if !sync}
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
-    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} />
+    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "run"}
     <RunPanel {sync} {send} />
   {:else}

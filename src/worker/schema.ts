@@ -90,6 +90,12 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX absence_team ON absence (team_id, ended_at);
   `,
+  /* 4: pictures are fetched by an unguessable key; TV picture position */ `
+  ALTER TABLE image ADD COLUMN key TEXT NOT NULL DEFAULT '';
+  ALTER TABLE image ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX image_key ON image (key);
+  ALTER TABLE quiz ADD COLUMN tv_picture INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

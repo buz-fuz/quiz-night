@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
   import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import TvPictures from "../components/TvPictures.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
 
@@ -27,6 +28,9 @@
   onDestroy(() => socket?.close());
 
   const current = $derived(sync?.current ?? null);
+  const pictureMode = $derived(
+    !!current && current.type === "picture" && current.status === "open" && !!current.pictures?.length,
+  );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
   /** Away counts for the round on screen, most absences first. */
   const awayRows = $derived(
@@ -56,7 +60,21 @@
     </form>
   </main>
 {:else}
-  <main class="tv">
+  {#snippet awayStrip()}
+    <footer class="away" data-testid="tv-away">
+      <span class="away-label">Away from the quiz page:</span>
+      {#if awayRows.length === 0}
+        <span class="muted-tv">nobody</span>
+      {:else}
+        {#each awayRows as a (a.teamId)}
+          <span class="away-chip" class:now={a.awayNow} title={formatDuration(a.totalMs)}>
+            {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · away now" : ""}
+          </span>
+        {/each}
+      {/if}
+    </footer>
+  {/snippet}
+  <main class="tv" class:pictures={pictureMode}>
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
@@ -66,7 +84,19 @@
       </div>
     </header>
 
-    {#if current}
+    {#if current && pictureMode}
+      <section class="picture-round">
+        <div class="pic-head">
+          <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""} — write your answers on your phones</span>
+          <span class="late">
+            Late? Join at {location.host} · code <b>{code}</b>
+            <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
+          </span>
+        </div>
+        <TvPictures code={code!} {current} />
+      </section>
+      {@render awayStrip()}
+    {:else if current}
       <section class="asking">
         <div class="round-no">Round {current.number}</div>
         {#if current.title}<div class="round-title">{current.title}</div>{/if}
@@ -80,18 +110,7 @@
           <div>Late? Scan to join<br /><b>{code}</b></div>
         </div>
       </section>
-      <footer class="away" data-testid="tv-away">
-        <span class="away-label">Away from the quiz page:</span>
-        {#if awayRows.length === 0}
-          <span class="muted-tv">nobody</span>
-        {:else}
-          {#each awayRows as a (a.teamId)}
-            <span class="away-chip" class:now={a.awayNow} title={formatDuration(a.totalMs)}>
-              {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · away now" : ""}
-            </span>
-          {/each}
-        {/if}
-      </footer>
+      {@render awayStrip()}
     {:else}
       <section class="body">
         <div class="join">
@@ -140,6 +159,11 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .team { padding: 16px 20px; background: #1f2937; border: 1px solid #374151; border-radius: 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
   .team.offline { opacity: 0.55; }
+  .tv.pictures { height: 100vh; overflow: hidden; padding: 2vh 2.5vw; gap: 1.5vh; }
+  .tv.pictures header { display: none; }
+  .picture-round { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
+  .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: #e5e7eb; }
+  .pic-head .late { font-size: 1.1rem; color: #9ca3af; }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
   .round-no { font-size: 7rem; font-weight: 800; line-height: 1; }
   .round-title { font-size: 3rem; color: #e5e7eb; }

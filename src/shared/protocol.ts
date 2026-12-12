@@ -22,6 +22,8 @@ export interface QuestionAdmin {
   text: string;
   expectedAnswer: string;
   maxMarks: number;
+  /** Picture key, if one has been uploaded (see imageUrl). */
+  image?: string;
 }
 
 export interface RoundAdmin {
@@ -41,7 +43,8 @@ export interface TeamRound {
   title: string;
   type: RoundType;
   status: RoundStatus;
-  questions: { id: number; number: number; maxMarks: number }[];
+  /** image: picture key for picture rounds (only once the round is opened). */
+  questions: { id: number; number: number; maxMarks: number; image?: string }[];
 }
 
 /** The round most recently opened, shown on the TV and phones. */
@@ -51,6 +54,10 @@ export interface CurrentRound {
   title: string;
   type: RoundType;
   status: RoundStatus;
+  /** Picture rounds: how the TV shows the pictures, and which one is up in "single" layout (0-based). */
+  tvLayout: TvLayout;
+  tvPicture: number;
+  pictures?: { questionId: number; number: number; image: string | null }[];
 }
 
 /** Admin only: one team's answer to one question. */
@@ -163,7 +170,9 @@ export type AdminMessage =
   | { type: "team.rejoinCode"; teamId: string }
   | { type: "round.open"; roundId: number }
   | { type: "round.lock"; roundId: number }
-  | { type: "round.lockAll" };
+  | { type: "round.lockAll" }
+  /** Which picture the TV shows in "single" layout: an absolute index (0-based) or a step of ±1. Wraps. */
+  | { type: "tv.picture"; index?: number; step?: number };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
@@ -202,6 +211,25 @@ export function normaliseQuizCode(input: string): string {
 /** Rejoin codes: 6 digits, single use, valid for 15 minutes. */
 export const REJOIN_CODE_PATTERN = /^\d{6}$/;
 export const REJOIN_CODE_TTL_MS = 15 * 60 * 1000;
+
+/** Pictures: the browser resizes before upload; the server enforces the byte limits. */
+export const IMAGE = {
+  tvMaxPx: 1920,
+  tvTargetBytes: 800_000,
+  tvMaxBytes: 1_500_000,
+  thumbMaxPx: 320,
+  thumbTargetBytes: 30_000,
+  thumbMaxBytes: 100_000,
+  types: ["image/webp", "image/jpeg", "image/png"] as readonly string[],
+  /** Seconds per picture when the TV auto-cycles. */
+  cycleSeconds: 15,
+} as const;
+export const IMAGE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+export type ImageVariant = "tv" | "thumb";
+
+export function imageUrl(code: string, key: string, variant: ImageVariant): string {
+  return `/api/quizzes/${code}/images/${key}/${variant}`;
+}
 
 /** Absences shorter than this are ignored. */
 export const AWAY_THRESHOLD_MS = 5000;
