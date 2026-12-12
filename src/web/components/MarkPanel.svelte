@@ -1,0 +1,245 @@
+<script lang="ts">
+  import { isTyping } from "../lib/keys";
+  import { formatMarks, imageUrl, LIMITS, type AdminMessage, type RevealCard, type StateSync } from "../../shared/protocol";
+
+  const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
+
+  const view = $derived(sync.answersView!);
+  const q = $derived(view.question);
+  const cards = $derived(view.cards ?? []);
+  const revealedSet = $derived(new Set(sync.revealed ?? []));
+  const teamCount = $derived(sync.teams.length);
+
+  /** Asked rounds and their questions, for the jump list. */
+  const asked = $derived((sync.setup?.rounds ?? []).filter((r) => r.status === "locked"));
+  const markedCount = $derived.by(() => {
+    const m = new Map<number, number>();
+    for (const a of sync.answers ?? []) if (a.marks !== null) m.set(a.questionId, (m.get(a.questionId) ?? 0) + 1);
+    return m;
+  });
+  const unmarked = $derived(cards.filter((c) => c.marks === null).length);
+  const blanksUnmarked = $derived(cards.filter((c) => c.marks === null && !(c.text ?? "").trim()));
+
+  let dockFor = $state<string | null>(null);
+  let dockPoints = $state("1");
+  let dockReason = $state("");
+
+  const halfSteps = $derived(Array.from({ length: q.maxMarks * 2 + 1 }, (_, i) => i / 2));
+
+  function mark(teamId: string, marks: number | null) {
+    send({ type: "mark.set", teamId, questionId: q.id, marks });
+  }
+
+  function markBlanksWrong() {
+    for (const c of blanksUnmarked) mark(c.teamId, 0);
+  }
+
+  function openDock(teamId: string) {
+    dockFor = dockFor === teamId ? null : teamId;
+    dockPoints = "1";
+    dockReason = "";
+  }
+
+  function submitDock(e: SubmitEvent, teamId: string) {
+    e.preventDefault();
+    send({ type: "deduction.add", teamId, questionId: q.id, points: Number(dockPoints), reason: dockReason });
+    dockFor = null;
+  }
+
+  function cardStatus(c: RevealCard): "none" | "right" | "part" | "wrong" {
+    if (c.marks === null) return "none";
+    if (c.marks === 0) return "wrong";
+    return c.marks >= q.maxMarks ? "right" : "part";
+  }
+
+  function stop() {
+    if (confirm("Go back to the asking phase? Marks are kept. Use this to reopen a round.")) send({ type: "answers.stop" });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") send({ type: "answers.step", step: 1 });
+    else if (e.key === "ArrowLeft") send({ type: "answers.step", step: -1 });
+    else if ((e.key === "r" || e.key === "R") && !view.revealed) send({ type: "answers.reveal" });
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="mark">
+  <aside class="jump" aria-label="Questions">
+    {#each asked as r (r.id)}
+      <div class="jr">
+        <div class="jr-title">R{r.number}{r.title ? ` · ${r.title}` : ""}</div>
+        <div class="jq">
+          {#each r.questions as qq (qq.id)}
+            {@const done = (markedCount.get(qq.id) ?? 0) >= teamCount && teamCount > 0}
+            <button
+              class:cur={qq.id === q.id}
+              class:rev={revealedSet.has(qq.id)}
+              class:done
+              title={`${revealedSet.has(qq.id) ? "Revealed" : "Not revealed"}${done ? " · all marked" : ""}`}
+              onclick={() => send({ type: "answers.goto", questionId: qq.id })}>{qq.number}</button
+            >
+          {/each}
+        </div>
+      </div>
+    {/each}
+    <p class="muted key">Grey: not revealed · blue: revealed · green: all marked. Keys: ← → move, R reveal.</p>
+    <button class="back" onclick={stop}>Back to asking phase</button>
+  </aside>
+
+  <section class="main">
+    <div class="bar">
+      <button onclick={() => send({ type: "answers.step", step: -1 })} disabled={view.index === 0} aria-label="Previous question">◀</button>
+      <div class="pos">
+        <b>Round {view.round.number} · Question {q.number}</b>
+        <span class="muted">{view.index + 1} of {view.total}</span>
+      </div>
+      <button onclick={() => send({ type: "answers.step", step: 1 })} disabled={view.index === view.total - 1} aria-label="Next question">▶</button>
+      <span class="spacer"></span>
+      {#if view.revealed}
+        <span class="on-tv" data-testid="revealed">✓ Answers on the TV</span>
+      {:else}
+        <button class="primary reveal" onclick={() => send({ type: "answers.reveal" })} data-testid="reveal">Reveal on TV</button>
+      {/if}
+      <label class="toggle">
+        <input type="checkbox" checked={view.showCorrect} onchange={(e) => send({ type: "answers.showCorrect", show: e.currentTarget.checked })} />
+        Show correct answer on TV
+      </label>
+    </div>
+
+    <div class="qbox">
+      {#if q.image}<img class="qimg" src={imageUrl(sync.quiz.code, q.image, "thumb")} alt="" />{/if}
+      <div class="stack" style="gap: 4px">
+        <div>{q.text || "(no question text)"}</div>
+        <div><span class="muted">Correct answer:</span> <b>{q.correct || "—"}</b> <span class="muted">· {formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="muted">{unmarked === 0 ? "All marked" : `${unmarked} to mark`}{view.revealed ? "" : " · check answers, hide anything you don't want on the TV, then reveal"}</span>
+      {#if blanksUnmarked.length}
+        <button class="small" onclick={markBlanksWrong}>Mark {blanksUnmarked.length} blank{blanksUnmarked.length === 1 ? "" : "s"} ✗</button>
+      {/if}
+    </div>
+
+    <div class="cards">
+      {#each cards as c (c.teamId)}
+        <div class="card {cardStatus(c)}" data-testid="card-{c.teamName}">
+          <div class="chead">
+            <b>{c.teamName}</b>
+            {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}×</span>{/if}
+            <span class="spacer"></span>
+            <button
+              class="small ghost"
+              class:active={c.hidden}
+              title={c.hidden ? "Hidden from the TV" : "Hide this answer from the TV"}
+              onclick={() => send({ type: "answer.hide", teamId: c.teamId, questionId: q.id, hidden: !c.hidden })}
+              >{c.hidden ? "Hidden" : "Hide"}</button
+            >
+          </div>
+          <div class="text" class:blank={!(c.text ?? "").trim()} class:hidden-text={c.hidden}>{(c.text ?? "").trim() || "—"}</div>
+
+          {#if q.maxMarks === 1}
+            <div class="marks">
+              <button class="m right" class:sel={c.marks === 1} onclick={() => mark(c.teamId, 1)} aria-label="Right">✓</button>
+              <button class="m part" class:sel={c.marks === 0.5} onclick={() => mark(c.teamId, 0.5)} aria-label="Half">½</button>
+              <button class="m wrong" class:sel={c.marks === 0} onclick={() => mark(c.teamId, 0)} aria-label="Wrong">✗</button>
+              {#if c.marks !== null}<button class="small ghost" onclick={() => mark(c.teamId, null)}>Clear</button>{/if}
+            </div>
+          {:else if q.maxMarks <= 5}
+            <div class="marks wrap">
+              {#each halfSteps as m}
+                <button class="m chip" class:sel={c.marks === m} onclick={() => mark(c.teamId, m)}>{formatMarks(m)}</button>
+              {/each}
+              {#if c.marks !== null}<button class="small ghost" onclick={() => mark(c.teamId, null)}>Clear</button>{/if}
+            </div>
+          {:else}
+            <div class="marks">
+              <button class="m wrong" class:sel={c.marks === 0} onclick={() => mark(c.teamId, 0)}>✗</button>
+              <button class="m" disabled={(c.marks ?? 0) <= 0} onclick={() => mark(c.teamId, Math.max(0, (c.marks ?? 0) - 0.5))}>−</button>
+              <span class="val">{c.marks === null ? "–" : formatMarks(c.marks)} / {formatMarks(q.maxMarks)}</span>
+              <button class="m" disabled={(c.marks ?? 0) >= q.maxMarks} onclick={() => mark(c.teamId, Math.min(q.maxMarks, (c.marks ?? 0) + 0.5))}>+</button>
+              <button class="m right" class:sel={c.marks === q.maxMarks} onclick={() => mark(c.teamId, q.maxMarks)}>✓</button>
+            </div>
+          {/if}
+
+          <div class="docks">
+            {#each c.deductions as d (d.id)}
+              <span class="dock">
+                −{formatMarks(d.points)}{d.reason ? ` · ${d.reason}` : ""}
+                <button class="x" aria-label="Remove deduction" onclick={() => send({ type: "deduction.remove", id: d.id })}>✕</button>
+              </span>
+            {/each}
+            <button class="small ghost dock-btn" onclick={() => openDock(c.teamId)}>Dock…</button>
+          </div>
+          {#if dockFor === c.teamId}
+            <form class="dock-form" onsubmit={(e) => submitDock(e, c.teamId)}>
+              <select bind:value={dockPoints} aria-label="Points to dock">
+                {#each Array.from({ length: LIMITS.maxDeduction * 2 }, (_, i) => (i + 1) / 2) as p}
+                  <option value={String(p)}>−{formatMarks(p)}</option>
+                {/each}
+              </select>
+              <input type="text" bind:value={dockReason} maxlength={LIMITS.deductionReason} placeholder="Reason (optional, shown on TV)" />
+              <button class="primary small" type="submit">Dock</button>
+            </form>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted">No teams.</p>
+      {/each}
+    </div>
+  </section>
+</div>
+
+<style>
+  .mark { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 800px) { .mark { grid-template-columns: 1fr; } }
+  .jump { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 12px; }
+  .jr-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .jq { display: flex; flex-wrap: wrap; gap: 4px; }
+  .jq button { min-height: 30px; min-width: 32px; padding: 0 6px; font-size: 13px; background: #f3f4f6; }
+  .jq button.rev { background: #dbeafe; border-color: #93c5fd; }
+  .jq button.done { background: #dcfce7; border-color: #86efac; }
+  .jq button.cur { outline: 3px solid var(--accent); outline-offset: 1px; font-weight: 700; }
+  .key { font-size: 12px; margin: 0; }
+  .back { font-size: 13px; min-height: 36px; color: var(--muted); }
+  .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .pos { display: flex; flex-direction: column; line-height: 1.2; }
+  .spacer { flex: 1; }
+  .reveal { min-height: 48px; padding: 0 22px; font-size: 17px; }
+  .on-tv { color: var(--good); font-weight: 600; }
+  .toggle { display: flex; gap: 6px; align-items: center; font-weight: 400; font-size: 14px; }
+  .qbox { display: flex; gap: 14px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .qimg { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
+  .small { min-height: 30px; padding: 0 10px; font-size: 13px; }
+  .ghost { background: transparent; }
+  .ghost.active { background: #fee2e2; border-color: #fca5a5; color: var(--bad); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
+  .card.right { border-color: #22c55e; background: #f0fdf4; }
+  .card.part { border-color: #f59e0b; background: #fffbeb; }
+  .card.wrong { border-color: #ef4444; background: #fef2f2; }
+  .chead { display: flex; gap: 8px; align-items: center; }
+  .away { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; }
+  .text { font-size: 18px; overflow-wrap: anywhere; min-height: 1.4em; }
+  .text.blank { color: var(--muted); }
+  .text.hidden-text { text-decoration: line-through; color: var(--muted); }
+  .marks { display: flex; gap: 6px; align-items: center; }
+  .marks.wrap { flex-wrap: wrap; }
+  .m { min-width: 48px; min-height: 44px; padding: 0 10px; font-size: 18px; font-weight: 600; }
+  .m.chip { min-width: 42px; font-size: 15px; }
+  .m.right.sel, .m.chip.sel { background: #16a34a; color: #fff; border-color: #16a34a; }
+  .m.part.sel { background: #d97706; color: #fff; border-color: #d97706; }
+  .m.wrong.sel { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .val { min-width: 64px; text-align: center; font-weight: 600; }
+  .docks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .dock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 13px; font-weight: 600; }
+  .dock .x { min-height: 22px; min-width: 22px; padding: 0; border: none; background: transparent; color: #fff; font-size: 12px; }
+  .dock-btn { margin-left: auto; }
+  .dock-form { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dock-form select { min-height: 36px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .dock-form input { flex: 1; min-width: 120px; min-height: 36px !important; padding: 6px 8px !important; }
+</style>

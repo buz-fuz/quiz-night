@@ -12,6 +12,7 @@ import {
 } from "../shared/protocol";
 import type { Env } from "./env";
 import { migrate } from "./schema";
+import * as answers from "./answers";
 import * as asking from "./asking";
 import * as images from "./images";
 import * as setup from "./setup";
@@ -266,6 +267,26 @@ export class QuizRoom extends DurableObject<Env> {
         return asking.lockAllRounds(this.sql);
       case "tv.picture":
         return asking.setTvPicture(this.sql, msg.index, msg.step);
+      case "answers.start":
+        return answers.startAnswers(this.sql);
+      case "answers.stop":
+        return answers.stopAnswers(this.sql);
+      case "answers.goto":
+        return answers.gotoQuestion(this.sql, msg.questionId);
+      case "answers.step":
+        return answers.stepQuestion(this.sql, msg.step);
+      case "answers.reveal":
+        return answers.reveal(this.sql);
+      case "answers.showCorrect":
+        return answers.showCorrect(this.sql, msg.show);
+      case "mark.set":
+        return answers.setMark(this.sql, msg.teamId, msg.questionId, msg.marks);
+      case "answer.hide":
+        return answers.hideAnswer(this.sql, msg.teamId, msg.questionId, msg.hidden);
+      case "deduction.add":
+        return answers.addDeduction(this.sql, msg.teamId, msg.questionId, msg.points, msg.reason);
+      case "deduction.remove":
+        return answers.removeDeduction(this.sql, msg.id);
       case "team.rejoinCode": {
         const r = teams.issueRejoinCode(this.sql, msg.teamId);
         return typeof r === "string" ? null : r.error;
@@ -319,6 +340,12 @@ export class QuizRoom extends DurableObject<Env> {
       state.setup = { rounds: setup.loadRounds(this.sql) };
       state.answers = asking.allAnswers(this.sql);
       state.absences = asking.absences(this.sql);
+      state.revealed = answers.revealedIds(this.sql);
+      state.deductions = answers.deductions(this.sql);
+    }
+    if (info.role !== "team") {
+      const view = answers.answersView(this.sql, isAdmin);
+      if (view) state.answersView = view;
     }
     if (info.role !== "team") state.away = asking.awaySummary(this.sql);
     if (info.role === "team" && info.teamId) {
@@ -326,6 +353,11 @@ export class QuizRoom extends DurableObject<Env> {
       if (t) state.you = { teamId: info.teamId, name: t.name };
       state.rounds = asking.teamRounds(this.sql);
       state.myAnswers = asking.teamAnswers(this.sql, info.teamId);
+      if (quiz.phase === "answers" || quiz.phase === "finished") {
+        state.myMarks = answers.teamMarks(this.sql, info.teamId);
+        state.myDeductions = answers.deductions(this.sql, info.teamId);
+        state.myScore = answers.teamScore(this.sql, info.teamId);
+      }
     }
     return state;
   }

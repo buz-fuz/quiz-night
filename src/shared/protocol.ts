@@ -66,6 +66,53 @@ export interface AnswerAdmin {
   questionId: number;
   text: string;
   updatedAt: number;
+  /** Marks awarded in the answers phase (null = not marked yet). */
+  marks: number | null;
+  /** Hidden from the TV by the quiz master (e.g. offensive). */
+  hidden: boolean;
+}
+
+/** Points docked from a team, optionally against a question. */
+export interface Deduction {
+  id: number;
+  teamId: string;
+  questionId: number | null;
+  points: number;
+  reason: string;
+}
+
+/** One team's card for the question on screen in the answers phase. */
+export interface RevealCard {
+  teamId: string;
+  teamName: string;
+  /** null on the TV when the quiz master has hidden it. */
+  text: string | null;
+  hidden: boolean;
+  marks: number | null;
+  deductions: { id: number; points: number; reason: string }[];
+  /** Times this team left the quiz page during this question's round. */
+  away: number;
+}
+
+/** What the TV and admin show in the answers phase. */
+export interface AnswersView {
+  /** Position of this question among all asked questions (0-based). */
+  index: number;
+  total: number;
+  round: { id: number; number: number; title: string; type: RoundType };
+  question: {
+    id: number;
+    number: number;
+    text: string;
+    maxMarks: number;
+    image?: string;
+    /** The correct answer: always for admin; for the TV only while showCorrect is on. */
+    correct?: string;
+  };
+  revealed: boolean;
+  showCorrect: boolean;
+  /** TV: only once revealed. Admin: always, so answers can be checked before revealing. */
+  cards?: RevealCard[];
 }
 
 /** Times a team left the quiz page during a round (absences under 5 s are not counted). */
@@ -109,6 +156,15 @@ export interface StateSync {
   away?: AwaySummary[];
   /** Admin only: every counted absence. */
   absences?: Absence[];
+  /** TV and admin, answers phase: the question on screen. */
+  answersView?: AnswersView;
+  /** Admin only: ids of questions already revealed, and every deduction. */
+  revealed?: number[];
+  deductions?: Deduction[];
+  /** Team only, answers phase: own marks for revealed questions, own deductions, and running score. */
+  myMarks?: Record<number, number>;
+  myDeductions?: Deduction[];
+  myScore?: number;
 }
 
 /** Team: the server stored this answer. */
@@ -172,7 +228,18 @@ export type AdminMessage =
   | { type: "round.lock"; roundId: number }
   | { type: "round.lockAll" }
   /** Which picture the TV shows in "single" layout: an absolute index (0-based) or a step of ±1. Wraps. */
-  | { type: "tv.picture"; index?: number; step?: number };
+  | { type: "tv.picture"; index?: number; step?: number }
+  // ---- answers phase ----
+  | { type: "answers.start" }
+  | { type: "answers.stop" }
+  | { type: "answers.goto"; questionId: number }
+  | { type: "answers.step"; step: number }
+  | { type: "answers.reveal" }
+  | { type: "answers.showCorrect"; show: boolean }
+  | { type: "mark.set"; teamId: string; questionId: number; marks: number | null }
+  | { type: "answer.hide"; teamId: string; questionId: number; hidden: boolean }
+  | { type: "deduction.add"; teamId: string; questionId?: number | null; points: number; reason?: string }
+  | { type: "deduction.remove"; id: number };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
@@ -195,6 +262,8 @@ export const LIMITS = {
   maxMarks: 20,
   maxRounds: 20,
   maxQuestionsPerRound: 50,
+  deductionReason: 100,
+  maxDeduction: 20,
 } as const;
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */

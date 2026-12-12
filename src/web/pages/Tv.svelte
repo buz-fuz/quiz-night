@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
   import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import TvAnswers from "../components/TvAnswers.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -74,7 +75,7 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode}>
+  <main class="tv" class:pictures={pictureMode || !!sync?.answersView}>
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
@@ -84,7 +85,9 @@
       </div>
     </header>
 
-    {#if current && pictureMode}
+    {#if sync?.answersView}
+      <TvAnswers code={code!} view={sync.answersView} />
+    {:else if current && pictureMode}
       <section class="picture-round">
         <div class="pic-head">
           <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""} — write your answers on your phones</span>

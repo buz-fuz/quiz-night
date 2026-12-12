@@ -164,7 +164,14 @@ export function saveAnswer(sql: SqlStorage, teamId: string, questionId: unknown,
     clean,
     now,
   );
-  return { ok: true, answer: { teamId, questionId, text: clean, updatedAt: now } };
+  const row = sql
+    .exec<{ marks: number | null; hidden: number }>(
+      "SELECT marks_awarded AS marks, hidden_on_tv AS hidden FROM answer WHERE team_id = ? AND question_id = ?",
+      teamId,
+      questionId,
+    )
+    .one();
+  return { ok: true, answer: { teamId, questionId, text: clean, updatedAt: now, marks: row.marks, hidden: row.hidden === 1 } };
 }
 
 export function teamAnswers(sql: SqlStorage, teamId: string): Record<number, string> {
@@ -179,11 +186,18 @@ export function teamAnswers(sql: SqlStorage, teamId: string): Record<number, str
 
 export function allAnswers(sql: SqlStorage): AnswerAdmin[] {
   return sql
-    .exec<{ team_id: string; question_id: number; text: string; updated_at: number }>(
-      "SELECT team_id, question_id, text, updated_at FROM answer",
+    .exec<{ team_id: string; question_id: number; text: string; updated_at: number; marks: number | null; hidden: number }>(
+      "SELECT team_id, question_id, text, updated_at, marks_awarded AS marks, hidden_on_tv AS hidden FROM answer",
     )
     .toArray()
-    .map((a) => ({ teamId: a.team_id, questionId: a.question_id, text: a.text, updatedAt: a.updated_at }));
+    .map((a) => ({
+      teamId: a.team_id,
+      questionId: a.question_id,
+      text: a.text,
+      updatedAt: a.updated_at,
+      marks: a.marks,
+      hidden: a.hidden === 1,
+    }));
 }
 
 // ---- away tracking ----
