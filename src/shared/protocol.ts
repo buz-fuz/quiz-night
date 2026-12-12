@@ -34,6 +34,53 @@ export interface RoundAdmin {
   questions: QuestionAdmin[];
 }
 
+/** A round as a team phone sees it: no question text or answers, only what's needed to answer. */
+export interface TeamRound {
+  id: number;
+  number: number;
+  title: string;
+  type: RoundType;
+  status: RoundStatus;
+  questions: { id: number; number: number; maxMarks: number }[];
+}
+
+/** The round most recently opened, shown on the TV and phones. */
+export interface CurrentRound {
+  id: number;
+  number: number;
+  title: string;
+  type: RoundType;
+  status: RoundStatus;
+}
+
+/** Admin only: one team's answer to one question. */
+export interface AnswerAdmin {
+  teamId: string;
+  questionId: number;
+  text: string;
+  updatedAt: number;
+}
+
+/** Times a team left the quiz page during a round (absences under 5 s are not counted). */
+export interface AwaySummary {
+  teamId: string;
+  roundId: number;
+  count: number;
+  totalMs: number;
+  /** True while the team is away right now (and has been for 5 s or more). */
+  awayNow: boolean;
+}
+
+/** Admin only: one absence in detail. */
+export interface Absence {
+  id: number;
+  teamId: string;
+  roundId: number;
+  startedAt: number;
+  endedAt: number | null;
+  source: "hidden" | "disconnected";
+}
+
 /** State sent to a client when it connects and whenever it changes. Filtered by role. */
 export interface StateSync {
   type: "state.sync";
@@ -44,6 +91,43 @@ export interface StateSync {
   you?: { teamId: string; name: string };
   /** Present only for the admin role. Never sent to TV or teams. */
   setup?: { rounds: RoundAdmin[] };
+  /** The round most recently opened (all roles). */
+  current: CurrentRound | null;
+  /** Team only: rounds that have been opened, and this team's own answers by question id. */
+  rounds?: TeamRound[];
+  myAnswers?: Record<number, string>;
+  /** Admin only: every team's answers. */
+  answers?: AnswerAdmin[];
+  /** TV and admin: away counts per team per round. */
+  away?: AwaySummary[];
+  /** Admin only: every counted absence. */
+  absences?: Absence[];
+}
+
+/** Team: the server stored this answer. */
+export interface AnswerSaved {
+  type: "answer.saved";
+  questionId: number;
+  text: string;
+}
+
+/** Admin: a team changed an answer. */
+export interface AnswerUpdated {
+  type: "answer.updated";
+  answer: AnswerAdmin;
+}
+
+/** TV and admin: away counts changed. */
+export interface AwayUpdated {
+  type: "away.updated";
+  away: AwaySummary[];
+  absences?: Absence[];
+}
+
+/** TV and admin: a team's phone connected or disconnected. */
+export interface TeamsUpdated {
+  type: "teams.updated";
+  teams: TeamSummary[];
 }
 
 export interface ErrorMessage {
@@ -56,7 +140,7 @@ export interface Pong {
   type: "pong";
 }
 
-export type ServerMessage = StateSync | ErrorMessage | Pong;
+export type ServerMessage = StateSync | ErrorMessage | Pong | AnswerSaved | AnswerUpdated | AwayUpdated | TeamsUpdated;
 
 // ---- client → server ----
 
@@ -76,9 +160,19 @@ export type AdminMessage =
   | { type: "question.delete"; questionId: number }
   | { type: "team.rename"; teamId: string; name: string }
   | { type: "team.remove"; teamId: string }
-  | { type: "team.rejoinCode"; teamId: string };
+  | { type: "team.rejoinCode"; teamId: string }
+  | { type: "round.open"; roundId: number }
+  | { type: "round.lock"; roundId: number }
+  | { type: "round.lockAll" };
 
-export type ClientMessage = Ping | AdminMessage;
+/** Messages only a team phone may send. */
+export type TeamMessage =
+  | { type: "answer.save"; questionId: number; text: string }
+  | { type: "away.start" }
+  /** hiddenMs: how long the page was hidden, as measured by the phone (used only if away.start was lost). */
+  | { type: "away.end"; hiddenMs?: number };
+
+export type ClientMessage = Ping | AdminMessage | TeamMessage;
 
 // ---- limits and codes ----
 
@@ -88,6 +182,7 @@ export const LIMITS = {
   questionText: 500,
   expectedAnswer: 200,
   teamName: 30,
+  answer: 200,
   maxMarks: 20,
   maxRounds: 20,
   maxQuestionsPerRound: 50,
@@ -108,6 +203,9 @@ export function normaliseQuizCode(input: string): string {
 export const REJOIN_CODE_PATTERN = /^\d{6}$/;
 export const REJOIN_CODE_TTL_MS = 15 * 60 * 1000;
 
+/** Absences shorter than this are ignored. */
+export const AWAY_THRESHOLD_MS = 5000;
+
 /** True for 0.5, 1, 1.5 … up to LIMITS.maxMarks. */
 export function isValidMaxMarks(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n > 0 && n <= LIMITS.maxMarks && Number.isInteger(n * 2);
@@ -119,6 +217,15 @@ export function formatMarks(n: number): string {
   const half = Math.abs(n - whole) === 0.5;
   if (!half) return String(n);
   return `${whole === 0 ? (n < 0 ? "−" : "") : whole}½`;
+}
+
+/** "1 min 10 s", "45 s". */
+export function formatDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r ? `${m} min ${r} s` : `${m} min`;
 }
 
 export function cleanText(s: unknown, max: number): string | null {

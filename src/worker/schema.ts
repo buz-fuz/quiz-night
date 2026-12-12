@@ -79,6 +79,17 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE team ADD COLUMN rejoin_expires_at INTEGER;
   CREATE TABLE rejoin_failure (at INTEGER NOT NULL);
   `,
+  /* 3: leaving the quiz page during a round */ `
+  CREATE TABLE absence (
+    id INTEGER PRIMARY KEY,
+    team_id TEXT NOT NULL,
+    round_id INTEGER NOT NULL,
+    started_at INTEGER NOT NULL,
+    ended_at INTEGER,
+    source TEXT NOT NULL CHECK (source IN ('hidden','disconnected'))
+  );
+  CREATE INDEX absence_team ON absence (team_id, ended_at);
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

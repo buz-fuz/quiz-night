@@ -125,7 +125,7 @@ describe("team management", () => {
     const { code, teamId, token, admin } = await setupTeam();
     const oldPhone = await openSocket(code, `role=team&token=${token}`);
     await oldPhone.nextState();
-    await admin.nextState(); // team connected
+    await admin.nextOf("teams.updated"); // team connected
 
     admin.send({ type: "team.rejoinCode", teamId });
     const s = await admin.nextState();
@@ -169,7 +169,7 @@ describe("team management", () => {
     await admin.nextState();
     const phone = await openSocket(code, `role=team&token=${token}`);
     await phone.nextState();
-    await admin.nextState();
+    await admin.nextOf("teams.updated");
 
     admin.send({ type: "team.rename", teamId, name: "other" });
     expect(await admin.next()).toMatchObject({ type: "error" });

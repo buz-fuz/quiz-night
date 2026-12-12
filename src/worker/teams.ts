@@ -62,7 +62,7 @@ export function renameTeam(sql: SqlStorage, teamId: unknown, rawName: unknown): 
 
 export function removeTeam(sql: SqlStorage, teamId: unknown): string | null {
   if (typeof teamId !== "string" || !teamExists(sql, teamId)) return "That team no longer exists";
-  for (const table of ["answer", "deduction", "adjustment"]) {
+  for (const table of ["answer", "deduction", "adjustment", "absence"]) {
     sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
   }
   sql.exec("DELETE FROM team WHERE id = ?", teamId);

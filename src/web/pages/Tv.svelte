@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
-  import { normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
 
@@ -19,10 +19,21 @@
   if (code) {
     socket = new QuizSocket(code, "tv", null, (msg) => {
       if (msg.type === "state.sync") sync = msg;
+      else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
+      else if (msg.type === "away.updated" && sync) sync.away = msg.away;
     });
     QRCode.toString(joinUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((svg) => (qrSvg = svg));
   }
   onDestroy(() => socket?.close());
+
+  const current = $derived(sync?.current ?? null);
+  const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
+  /** Away counts for the round on screen, most absences first. */
+  const awayRows = $derived(
+    (sync?.away ?? [])
+      .filter((a) => a.roundId === current?.id && teamName.has(a.teamId))
+      .sort((a, b) => b.count - a.count || b.totalMs - a.totalMs),
+  );
 
   function pick(e: SubmitEvent) {
     e.preventDefault();
@@ -49,29 +60,57 @@
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
-        {sync?.quiz.title ?? ""} · Lobby
+        {sync?.quiz.title ?? ""} · {current ? `Round ${current.number}` : "Lobby"}
         <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
         <button class="fs" onclick={fullscreen}>Full screen</button>
       </div>
     </header>
 
-    <section class="body">
-      <div class="join">
-        <div class="qr" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
-        <div class="url">Scan to join, or go to<br /><b>{location.host}</b></div>
-        <div class="code">Quiz code <b>{code}</b></div>
-      </div>
-      <div class="teams">
-        <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
-        <div class="grid">
-          {#each sync?.teams ?? [] as t (t.id)}
-            <div class="team" class:offline={!t.connected}>{t.name}</div>
-          {/each}
+    {#if current}
+      <section class="asking">
+        <div class="round-no">Round {current.number}</div>
+        {#if current.title}<div class="round-title">{current.title}</div>{/if}
+        {#if current.status === "open"}
+          <div class="round-state open" data-testid="tv-round-state">Answers open on your phones</div>
+        {:else}
+          <div class="round-state" data-testid="tv-round-state">Round {current.number} locked — answers are in</div>
+        {/if}
+        <div class="mini-join">
+          <div class="qr small" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
+          <div>Late? Scan to join<br /><b>{code}</b></div>
         </div>
-      </div>
-    </section>
+      </section>
+      <footer class="away" data-testid="tv-away">
+        <span class="away-label">Away from the quiz page:</span>
+        {#if awayRows.length === 0}
+          <span class="muted-tv">nobody</span>
+        {:else}
+          {#each awayRows as a (a.teamId)}
+            <span class="away-chip" class:now={a.awayNow} title={formatDuration(a.totalMs)}>
+              {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · away now" : ""}
+            </span>
+          {/each}
+        {/if}
+      </footer>
+    {:else}
+      <section class="body">
+        <div class="join">
+          <div class="qr" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
+          <div class="url">Scan to join, or go to<br /><b>{location.host}</b></div>
+          <div class="code">Quiz code <b>{code}</b></div>
+        </div>
+        <div class="teams">
+          <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
+          <div class="grid">
+            {#each sync?.teams ?? [] as t (t.id)}
+              <div class="team" class:offline={!t.connected}>{t.name}</div>
+            {/each}
+          </div>
+        </div>
+      </section>
 
-    <footer>Waiting for the quiz master to open Round 1</footer>
+      <footer>Waiting for the quiz master to open Round 1</footer>
+    {/if}
   </main>
 {/if}
 
@@ -101,5 +140,18 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .team { padding: 16px 20px; background: #1f2937; border: 1px solid #374151; border-radius: 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
   .team.offline { opacity: 0.55; }
+  .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
+  .round-no { font-size: 7rem; font-weight: 800; line-height: 1; }
+  .round-title { font-size: 3rem; color: #e5e7eb; }
+  .round-state { font-size: 2rem; color: #9ca3af; margin-top: 2vh; }
+  .round-state.open { color: #86efac; }
+  .mini-join { position: absolute; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; font-size: 1.1rem; color: #d1d5db; text-align: left; }
+  .mini-join b { font-size: 1.6rem; letter-spacing: 0.2em; color: #f9fafb; }
+  .qr.small { width: 14vh; padding: 6px; border-radius: 8px; }
+  .away { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .away-label { color: #9ca3af; }
+  .muted-tv { color: #6b7280; }
+  .away-chip { padding: 4px 12px; border-radius: 999px; background: #422006; border: 1px solid #a16207; color: #fde68a; }
+  .away-chip.now { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
   footer { font-size: 1.3rem; color: #d1d5db; border-top: 1px solid #374151; padding-top: 14px; }
 </style>
