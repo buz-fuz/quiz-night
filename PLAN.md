@@ -58,7 +58,7 @@ The night has two phases: **all rounds are asked first**, then **all answers are
   - **Grid** — all pictures at once, numbered, sized to fill the screen (good for up to ~10).
   - **One at a time** — a single full-screen picture with its number; QM steps through with ← / →, or sets it to auto-cycle (e.g. every 15 s).
 - **Phone — small thumbnails**: each answer box has the matching small thumbnail beside it with its number, so teams know which picture they are answering. The phone is for reference only; the TV is where teams look at the detail.
-- **Security**: images are served only to authenticated teams, TV and admin, and only once that round is opened — no peeking at the round in advance by guessing URLs.
+- **Security**: each picture is fetched by a random 128-bit key. Admin sees keys at once; the TV and phones are only sent them once that round is opened, so nobody can peek in advance by guessing URLs. Replacing a picture issues a new key. The server checks file type by its bytes (JPEG/PNG/WebP only) and caps sizes (TV ≤ 1.5 MB, thumbnail ≤ 100 KB).
 - **During answers**: the TV shows the picture (large) next to the teams' answers for that question.
 - **Storage**: images are stored inside the quiz's Durable Object (SQLite blob, ≤ 2 MB per value, hence the compression). No extra service needed. If larger or many images are needed later, move to Cloudflare R2 (free tier 10 GB, but may require a payment card on the Cloudflare account).
 

@@ -13,6 +13,7 @@ import {
 import type { Env } from "./env";
 import { migrate } from "./schema";
 import * as asking from "./asking";
+import * as images from "./images";
 import * as setup from "./setup";
 import * as teams from "./teams";
 
@@ -74,6 +75,24 @@ export class QuizRoom extends DurableObject<Env> {
       this.broadcastState();
     }
     return result;
+  }
+
+  /** Admin upload (the Worker has checked the login). */
+  putImage(questionId: number, tv: images.ImageUpload, thumb: images.ImageUpload): images.ImageResult {
+    if (!this.quizRow()) return { ok: false, error: "No quiz with that code" };
+    const result = this.ctx.storage.transactionSync(() => images.putImage(this.sql, questionId, tv, thumb));
+    if (result.ok) this.broadcastState();
+    return result;
+  }
+
+  deleteImage(questionId: number): string | null {
+    const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId));
+    if (!err) this.broadcastState();
+    return err;
+  }
+
+  getImage(key: string, variant: "tv" | "thumb"): { mime: string; bytes: ArrayBuffer } | null {
+    return images.getImage(this.sql, key, variant);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -245,6 +264,8 @@ export class QuizRoom extends DurableObject<Env> {
         return asking.lockRound(this.sql, msg.roundId);
       case "round.lockAll":
         return asking.lockAllRounds(this.sql);
+      case "tv.picture":
+        return asking.setTvPicture(this.sql, msg.index, msg.step);
       case "team.rejoinCode": {
         const r = teams.issueRejoinCode(this.sql, msg.teamId);
         return typeof r === "string" ? null : r.error;
@@ -292,7 +313,7 @@ export class QuizRoom extends DurableObject<Env> {
       role: info.role,
       quiz,
       teams: this.teams(isAdmin),
-      current: asking.currentRound(this.sql),
+      current: asking.currentRound(this.sql, info.role !== "team"),
     };
     if (isAdmin) {
       state.setup = { rounds: setup.loadRounds(this.sql) };

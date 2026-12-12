@@ -2,12 +2,27 @@
   import { untrack } from "svelte";
   import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin } from "../../shared/protocol";
   import EditableText from "./EditableText.svelte";
+  import PictureCell from "./PictureCell.svelte";
 
-  let { rounds, send }: { rounds: RoundAdmin[]; send: (m: AdminMessage) => void } = $props();
+  let {
+    rounds,
+    send,
+    code,
+    token,
+    onerror,
+  }: {
+    rounds: RoundAdmin[];
+    send: (m: AdminMessage) => void;
+    code: string;
+    token: string;
+    onerror: (message: string) => void;
+  } = $props();
 
   let selectedId = $state<number | null>(null);
   const selected = $derived(rounds.find((r) => r.id === selectedId) ?? rounds[0] ?? null);
   const locked = $derived(selected ? selected.status !== "pending" : false);
+  const isPicture = $derived(selected?.type === "picture");
+  const missingPictures = $derived(isPicture ? selected!.questions.filter((q) => !q.image).length : 0);
   const totalMarks = $derived(selected ? selected.questions.reduce((a, q) => a + q.maxMarks, 0) : 0);
 
   let pendingAddCount = untrack(() => rounds.length);
@@ -95,6 +110,7 @@
         <thead>
           <tr>
             <th class="num">#</th>
+            {#if isPicture}<th class="pic">Picture</th>{/if}
             <th>Question (optional; shown on the TV at the answers stage)</th>
             <th class="ans">Correct answer (admin only)</th>
             <th class="marks">Marks</th>
@@ -105,6 +121,9 @@
           {#each selected.questions as q (q.id)}
             <tr>
               <td class="num">{q.number}</td>
+              {#if isPicture}
+                <td class="pic"><PictureCell {code} {token} question={q} {onerror} /></td>
+              {/if}
               <td>
                 <EditableText
                   label={`Question ${q.number}`}
@@ -157,10 +176,12 @@
         <button class="danger" disabled={locked} onclick={() => deleteRound(selected)}>Delete round</button>
       </div>
 
-      {#if selected.type === "picture"}
+      {#if isPicture}
         <div class="note">
-          <b>Picture round.</b> Uploading a picture for each question (big on the TV, thumbnails on phones) arrives in the
-          picture-rounds stage. The TV layout (grid, one at a time, or auto-cycle) is chosen then too.
+          <b>Picture round.</b> Upload one picture per question: click Upload, or drag a file onto the cell. Pictures are
+          shrunk in your browser first (TV version up to 1920 px, small thumbnail for phones). Nobody but you can see
+          them until the round is opened.
+          {#if missingPictures > 0}<br /><b class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture yet.</b>{/if}
         </div>
       {/if}
     {/if}
@@ -189,6 +210,8 @@
   .num { width: 36px; padding-top: 14px; }
   .ans { width: 30%; }
   .marks { width: 84px; }
+  .pic { width: 140px; }
+  .warn { color: var(--bad); }
   .marks select { min-height: 40px; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: inherit; }
   .del { width: 48px; }
   .del button { min-width: 40px; padding: 0; }

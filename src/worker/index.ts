@@ -1,4 +1,5 @@
-import { normaliseQuizCode, QUIZ_CODE_PATTERN } from "../shared/protocol";
+import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "../shared/protocol";
+import type { ImageUpload } from "./images";
 import { bearerToken, issueAdminToken, safeEqual, verifyAdminToken } from "./auth";
 import type { Env } from "./env";
 import { ROLE_HEADER, TEAM_TOKEN_HEADER } from "./quiz-room";
@@ -103,6 +104,61 @@ export default {
       const result = await room(env, code).rejoinTeam(typeof body?.rejoinCode === "string" ? body.rejoinCode : "");
       if (!result.ok) return error(result.code === "too_many_attempts" ? 429 : 400, result.code, result.message);
       return json({ team: { id: result.teamId, name: result.name }, token: result.token });
+    }
+
+    // ---- pictures ----
+    const imageMatch = path.match(/^\/api\/quizzes\/([^/]+)\/images\/([^/]+)\/(tv|thumb)$/);
+    if (imageMatch && request.method === "GET") {
+      // Anyone with the key: keys are random and only sent out once the round is opened.
+      const code = normaliseQuizCode(decodeURIComponent(imageMatch[1]!));
+      if (!QUIZ_CODE_PATTERN.test(code)) return error(404, "not_found", "Not found");
+      const img = await room(env, code).getImage(imageMatch[2]!, imageMatch[3] as ImageVariant);
+      if (!img) return error(404, "not_found", "Not found");
+      return new Response(img.bytes, {
+        headers: {
+          "Content-Type": img.mime,
+          // A replaced picture gets a new key, so these never change.
+          "Cache-Control": "private, max-age=86400, immutable",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
+
+    const uploadMatch = path.match(/^\/api\/quizzes\/([^/]+)\/questions\/(\d+)\/image$/);
+    if (uploadMatch && (request.method === "PUT" || request.method === "DELETE")) {
+      if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
+      const code = normaliseQuizCode(decodeURIComponent(uploadMatch[1]!));
+      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
+        return error(404, "no_quiz", "No quiz with that code");
+      }
+      const questionId = Number(uploadMatch[2]);
+      if (request.method === "DELETE") {
+        const err = await room(env, code).deleteImage(questionId);
+        return err ? error(400, "rejected", err) : json({ ok: true });
+      }
+      const length = Number(request.headers.get("Content-Length") ?? 0);
+      if (length > IMAGE.tvMaxBytes + IMAGE.thumbMaxBytes + 10_000) return error(413, "too_large", "Picture is too large");
+      let form: FormData;
+      try {
+        form = await request.formData();
+      } catch {
+        return error(400, "bad_upload", "Upload was not understood");
+      }
+      const part = async (name: string): Promise<ImageUpload | null> => {
+        const file = form.get(name);
+        if (!file || typeof file === "string") return null;
+        return {
+          mime: file.type,
+          bytes: await file.arrayBuffer(),
+          width: Number(form.get(`${name}Width`)),
+          height: Number(form.get(`${name}Height`)),
+        };
+      };
+      const tv = await part("tv");
+      const thumb = await part("thumb");
+      if (!tv || !thumb) return error(400, "bad_upload", "Upload needs a picture and a thumbnail");
+      const result = await room(env, code).putImage(questionId, tv, thumb);
+      return result.ok ? json({ key: result.key }, 201) : error(400, "rejected", result.error);
     }
 
     // ---- WebSocket into a quiz room ----

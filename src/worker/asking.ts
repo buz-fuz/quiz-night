@@ -12,7 +12,9 @@ import {
   type RoundStatus,
   type RoundType,
   type TeamRound,
+  type TvLayout,
 } from "../shared/protocol";
+import { imageKeys } from "./images";
 
 type Result = string | null;
 
@@ -46,7 +48,11 @@ export function openRound(sql: SqlStorage, roundId: unknown): Result {
   const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (n === 0) return "Add at least one question before opening the round";
   sql.exec("UPDATE round SET status = 'open' WHERE id = ?", r.id);
-  sql.exec("UPDATE quiz SET phase = 'asking', current_round_id = ? WHERE id = 1", r.id);
+  sql.exec(
+    "UPDATE quiz SET phase = 'asking', tv_picture = CASE WHEN current_round_id = ? THEN tv_picture ELSE 0 END, current_round_id = ? WHERE id = 1",
+    r.id,
+    r.id,
+  );
   return null;
 }
 
@@ -65,13 +71,46 @@ export function lockAllRounds(sql: SqlStorage, now = Date.now()): Result {
   return null;
 }
 
-export function currentRound(sql: SqlStorage): CurrentRound | null {
+/** The round most recently opened. With pictures, also what the TV should show. */
+export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
-    .exec<RoundRow>(
-      "SELECT r.id, r.number, r.title, r.type, r.status FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
+    .exec<RoundRow & { tv_layout: TvLayout; tv_picture: number }>(
+      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
     )
     .toArray()[0];
-  return r ? { id: r.id, number: r.number, title: r.title, type: r.type, status: r.status } : null;
+  if (!r) return null;
+  const current: CurrentRound = {
+    id: r.id,
+    number: r.number,
+    title: r.title,
+    type: r.type,
+    status: r.status,
+    tvLayout: r.tv_layout,
+    tvPicture: r.tv_picture,
+  };
+  if (withPictures && r.type === "picture") {
+    const keys = imageKeys(sql);
+    current.pictures = sql
+      .exec<{ id: number; number: number }>("SELECT id, number FROM question WHERE round_id = ? ORDER BY number", r.id)
+      .toArray()
+      .map((q) => ({ questionId: q.id, number: q.number, image: keys.get(q.id) ?? null }));
+  }
+  return current;
+}
+
+/** Steps the TV to a picture in "single" layout; wraps at either end. */
+export function setTvPicture(sql: SqlStorage, index: unknown, step?: unknown): Result {
+  const current = currentRound(sql);
+  if (step !== undefined) {
+    if (step !== 1 && step !== -1) return "Bad picture step";
+    index = (current?.tvPicture ?? 0) + step;
+  }
+  if (typeof index !== "number" || !Number.isInteger(index)) return "Bad picture number";
+  if (!current || current.type !== "picture") return "No picture round is on the TV";
+  const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", current.id).one().n;
+  if (n === 0) return null;
+  sql.exec("UPDATE quiz SET tv_picture = ? WHERE id = 1", ((index % n) + n) % n);
+  return null;
 }
 
 /** Rounds a team can see: only those that have been opened, without question text. */
@@ -79,6 +118,7 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
   const rounds = sql
     .exec<RoundRow>("SELECT id, number, title, type, status FROM round WHERE status != 'pending' ORDER BY number")
     .toArray();
+  const keys = imageKeys(sql);
   const qs = sql
     .exec<{ id: number; round_id: number; number: number; max_marks: number }>(
       "SELECT q.id, q.round_id, q.number, q.max_marks FROM question q JOIN round r ON r.id = q.round_id WHERE r.status != 'pending' ORDER BY q.round_id, q.number",
@@ -90,7 +130,14 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
     title: r.title,
     type: r.type,
     status: r.status,
-    questions: qs.filter((q) => q.round_id === r.id).map((q) => ({ id: q.id, number: q.number, maxMarks: q.max_marks })),
+    questions: qs
+      .filter((q) => q.round_id === r.id)
+      .map((q) => {
+        const item: TeamRound["questions"][number] = { id: q.id, number: q.number, maxMarks: q.max_marks };
+        const key = r.type === "picture" ? keys.get(q.id) : undefined;
+        if (key) item.image = key;
+        return item;
+      }),
   }));
 }
 

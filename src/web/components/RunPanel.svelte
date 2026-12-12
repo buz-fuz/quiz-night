@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { formatDuration, type AdminMessage, type StateSync } from "../../shared/protocol";
+  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -40,6 +40,29 @@
     }, 1500);
   });
 
+  const isCurrent = $derived(!!selected && sync.current?.id === selected.id);
+  const missingPictures = $derived(
+    selected?.type === "picture" ? selected.questions.filter((q) => !q.image).length : 0,
+  );
+  const tvIndex = $derived(isCurrent ? (sync.current?.tvPicture ?? 0) : 0);
+
+  function step(delta: number) {
+    if (isCurrent && selected?.tvLayout === "single") send({ type: "tv.picture", step: delta });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+  }
+
+  const layouts: { value: TvLayout; label: string }[] = [
+    { value: "grid", label: "All at once" },
+    { value: "single", label: "One at a time" },
+    { value: "cycle", label: `Auto-cycle (${IMAGE.cycleSeconds} s)` },
+  ];
+
   function answeredCount(teamId: string): number {
     return (selected?.questions ?? []).filter((q) => (answerMap.get(`${teamId}:${q.id}`)?.text ?? "") !== "").length;
   }
@@ -54,6 +77,8 @@
     return new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   }
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <div class="run">
   <aside class="stack" style="gap: 8px">
@@ -83,6 +108,30 @@
 
   <section class="stack" style="gap: 10px; min-width: 0">
     {#if selected}
+      {#if selected.type === "picture"}
+        <div class="pic-controls" data-testid="tv-controls">
+          <span class="muted">Pictures on the TV:</span>
+          <div class="seg" role="group" aria-label="TV picture layout">
+            {#each layouts as l (l.value)}
+              <button
+                class:on={selected.tvLayout === l.value}
+                onclick={() => send({ type: "round.update", roundId: selected.id, tvLayout: l.value })}>{l.label}</button
+              >
+            {/each}
+          </div>
+          {#if selected.tvLayout === "single"}
+            <button disabled={!isCurrent} onclick={() => step(-1)} aria-label="Previous picture">◀</button>
+            <span data-testid="tv-picture-pos">
+              {isCurrent ? `Picture ${tvIndex + 1} of ${selected.questions.length}` : "Open this round to step through"}
+            </span>
+            <button disabled={!isCurrent} onclick={() => step(1)} aria-label="Next picture">▶</button>
+            <span class="muted" style="font-size: 13px">or ← / → keys</span>
+          {/if}
+        </div>
+        {#if missingPictures > 0}
+          <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
+        {/if}
+      {/if}
       <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — answers</h3>
       {#if sync.teams.length === 0}
         <p class="muted">No teams yet.</p>
@@ -93,7 +142,12 @@
               <tr>
                 <th>Team</th>
                 {#each selected.questions as q (q.id)}
-                  <th title={q.text}>Q{q.number}</th>
+                  <th title={q.text}>
+                    {#if selected.type === "picture" && q.image}
+                      <img class="hthumb" src={imageUrl(sync.quiz.code, q.image, "thumb")} alt="" />
+                    {/if}
+                    Q{q.number}
+                  </th>
                 {/each}
                 <th>Done</th>
                 <th>Away</th>
@@ -161,6 +215,16 @@
   .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--muted); }
   .chip.open { background: #dcfce7; color: var(--good); }
   .chip.locked { background: #e0e7ff; color: #3730a3; }
+  .pic-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pic-controls > button { min-height: 36px; }
+  .seg { display: flex; }
+  .seg button { border-radius: 0; min-height: 36px; font-size: 14px; }
+  .seg button:first-child { border-radius: 8px 0 0 8px; }
+  .seg button:last-child { border-radius: 0 8px 8px 0; }
+  .seg button + button { border-left: none; }
+  .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .warn { color: var(--bad); margin: 0; font-size: 14px; }
+  .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { LIMITS, formatMarks, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { LIMITS, formatMarks, imageUrl, type StateSync, type TeamRound } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { teamCredential } from "../lib/storage";
@@ -19,6 +19,8 @@
   let saved = $state<Record<number, string>>({});
   let selectedRoundId = $state<number | null>(null);
   let lastError = $state<string | null>(null);
+  /** Thumbnail being shown larger (tap to open, tap to close). */
+  let zoomed = $state<{ key: string; number: number } | null>(null);
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
   // ---- away reporting ----
@@ -189,17 +191,29 @@
           {/if}
         </div>
 
+        {#if selected.type === "picture" && selected.status === "open"}
+          <p class="muted" style="font-size: 14px">Look at the TV for the full-size pictures.</p>
+        {/if}
         {#each selected.questions as q (q.id)}
-          <label class="answer">
+          <div class="answer">
             <span class="answer-head">
-              <b>Q{q.number}</b>
-              {#if selected.type === "picture"}<span class="thumb" aria-hidden="true">{q.number}</span>{/if}
+              {#if selected.type === "picture"}
+                {#if q.image}
+                  <button class="thumb-btn" onclick={() => (zoomed = { key: q.image!, number: q.number })} aria-label={`Show picture ${q.number} larger`}>
+                    <img class="thumb" src={imageUrl(code, q.image, "thumb")} alt="" loading="lazy" data-testid="thumb-{q.number}" />
+                  </button>
+                {:else}
+                  <span class="thumb empty" aria-hidden="true">{q.number}</span>
+                {/if}
+              {/if}
+              <label for="answer-{q.id}"><b>Q{q.number}</b></label>
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
                 <span class="muted pending">saving…</span>
               {/if}
             </span>
             <input
+              id="answer-{q.id}"
               type="text"
               autocomplete="off"
               autocapitalize="sentences"
@@ -210,12 +224,18 @@
               onblur={() => flush(q.id)}
               data-testid="answer-{q.number}"
             />
-          </label>
+          </div>
         {/each}
       </section>
     {/if}
 
     {#if lastError}<p class="error" role="alert">{lastError}</p>{/if}
+    {#if zoomed}
+      <button class="zoom" onclick={() => (zoomed = null)} aria-label="Close picture">
+        <img src={imageUrl(code, zoomed.key, "thumb")} alt={`Picture ${zoomed.number}`} />
+        <span>Picture {zoomed.number} · tap to close</span>
+      </button>
+    {/if}
     {#if anyOpen}
       <p class="muted away-note">Leaving this page during a round is logged and shown on the TV.</p>
     {/if}
@@ -261,14 +281,42 @@
     font-size: 12px;
   }
   .thumb {
+    width: 64px;
+    height: 48px;
+    border-radius: 6px;
+    object-fit: cover;
+    display: block;
+    background: #e5e7eb;
+  }
+  .thumb.empty {
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 30px;
-    border-radius: 4px;
-    background: #e5e7eb;
     font-size: 12px;
     color: #6b7280;
+  }
+  .thumb-btn {
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    border: none;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.85);
+    color: #fff;
+  }
+  .zoom img {
+    width: min(90vw, 480px);
+    border-radius: 8px;
   }
   .away-note {
     font-size: 13px;
