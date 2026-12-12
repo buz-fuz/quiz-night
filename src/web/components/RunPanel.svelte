@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isTyping } from "../lib/keys";
   import { untrack } from "svelte";
   import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout } from "../../shared/protocol";
 
@@ -13,6 +14,13 @@
 
   const selected = $derived(rounds.find((r) => r.id === selectedId) ?? rounds[0] ?? null);
   const openCount = $derived(rounds.filter((r) => r.status === "open").length);
+  const lockedCount = $derived(rounds.filter((r) => r.status === "locked").length);
+  const pendingCount = $derived(rounds.filter((r) => r.status === "pending").length);
+
+  function startAnswers() {
+    const note = pendingCount ? ` ${pendingCount} unasked round${pendingCount === 1 ? "" : "s"} will be skipped.` : "";
+    if (confirm(`Start the answers? Teams can't change anything now.${note}`)) send({ type: "answers.start" });
+  }
   const answerMap = $derived(new Map((sync.answers ?? []).map((a) => [`${a.teamId}:${a.questionId}`, a])));
   const awayByTeam = $derived(
     new Map((sync.away ?? []).filter((a) => a.roundId === selected?.id).map((a) => [a.teamId, a])),
@@ -51,8 +59,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
   }
@@ -103,6 +110,20 @@
       <p class="muted">Add rounds on the Questions tab first.</p>
     {/each}
     <button disabled={openCount === 0} onclick={() => send({ type: "round.lockAll" })}>Lock all open rounds</button>
+    <div class="answers-box">
+      <button
+        class="primary"
+        disabled={openCount > 0 || lockedCount === 0}
+        onclick={startAnswers}
+        data-testid="start-answers">Start the answers</button
+      >
+      <p class="muted" style="font-size: 13px; margin: 0">
+        {#if openCount > 0}Lock every round first.{:else if lockedCount === 0}Ask at least one round first.{:else}Goes through every asked round, question by question.{/if}
+        {#if pendingCount > 0 && lockedCount > 0}
+          <br /><b>{pendingCount} round{pendingCount === 1 ? " hasn't" : "s haven't"} been asked and will be skipped.</b>
+        {/if}
+      </p>
+    </div>
     <p class="muted" style="font-size: 13px">Teams can change answers while a round is open. Reopening a locked round lets them edit again.</p>
   </aside>
 
@@ -215,6 +236,7 @@
   .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--muted); }
   .chip.open { background: #dcfce7; color: var(--good); }
   .chip.locked { background: #e0e7ff; color: #3730a3; }
+  .answers-box { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .pic-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .pic-controls > button { min-height: 36px; }
   .seg { display: flex; }

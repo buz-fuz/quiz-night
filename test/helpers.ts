@@ -79,8 +79,22 @@ export async function openSocket(code: string, query: string) {
       if (m.type === type) return m as Extract<ServerMessage, { type: T }>;
     }
   };
+  /** Lets in-flight messages arrive, then discards everything queued. */
+  const drain = async (ms = 100) => {
+    await new Promise((r) => setTimeout(r, ms));
+    queue.length = 0;
+  };
+  /** Lets in-flight messages arrive, then returns the most recent state.sync (and clears the queue). */
+  const latestState = async (ms = 100): Promise<StateSync> => {
+    await new Promise((r) => setTimeout(r, ms));
+    const states = queue.filter((m): m is StateSync => m.type === "state.sync");
+    queue.length = 0;
+    const last = states.at(-1);
+    if (!last) throw new Error("no state received");
+    return last;
+  };
   const send = (msg: unknown) => ws.send(JSON.stringify(msg));
-  return { res, ws, next, nextState, nextOf, send, closed };
+  return { res, ws, next, nextState, nextOf, drain, latestState, send, closed };
 }
 
 

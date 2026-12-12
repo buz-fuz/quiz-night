@@ -96,6 +96,11 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX image_key ON image (key);
   ALTER TABLE quiz ADD COLUMN tv_picture INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 5: answers phase */ `
+  ALTER TABLE question ADD COLUMN revealed_at INTEGER;
+  ALTER TABLE quiz ADD COLUMN show_correct INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX deduction_team ON deduction (team_id);
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

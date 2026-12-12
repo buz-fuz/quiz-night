@@ -28,6 +28,25 @@
   let pendingAwayEnd: number | null = null;
 
   const rounds = $derived<TeamRound[]>(sync?.rounds ?? []);
+  const scoring = $derived(sync?.quiz.phase === "answers" || sync?.quiz.phase === "finished");
+  const docksByQuestion = $derived.by(() => {
+    const m = new Map<number, { points: number; reason: string }[]>();
+    for (const d of sync?.myDeductions ?? []) {
+      if (d.questionId === null) continue;
+      const list = m.get(d.questionId) ?? [];
+      list.push(d);
+      m.set(d.questionId, list);
+    }
+    return m;
+  });
+
+  function result(q: TeamRound["questions"][number]): { cls: string; label: string } | null {
+    const m = sync?.myMarks?.[q.id];
+    if (m === undefined) return null;
+    if (m === 0) return { cls: "wrong", label: "✗" };
+    if (m >= q.maxMarks) return { cls: "right", label: q.maxMarks === 1 ? "✓" : `✓ ${formatMarks(m)}` };
+    return { cls: "part", label: `${formatMarks(m)} / ${formatMarks(q.maxMarks)}` };
+  }
   const anyOpen = $derived(rounds.some((r) => r.status === "open"));
   const selected = $derived(rounds.find((r) => r.id === selectedRoundId) ?? null);
   const unsaved = $derived(
@@ -56,6 +75,7 @@
 
   function onState(msg: StateSync) {
     const firstSync = sync === null;
+    const prevCurrent = sync?.current?.id;
     const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
     sync = msg;
     lastError = null;
@@ -78,6 +98,8 @@
     const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
     if (newlyOpened.length && !firstSync) selectedRoundId = newlyOpened[newlyOpened.length - 1]!.id;
     else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
+    // During the answers, follow the round on the TV.
+    else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectedRoundId = msg.current.id;
 
     if (pendingAwayEnd !== null && socket?.send({ type: "away.end", hiddenMs: pendingAwayEnd })) pendingAwayEnd = null;
   }
@@ -165,6 +187,12 @@
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
   {:else if sync}
+    {#if scoring}
+      <div class="score card" data-testid="my-score">
+        <span>Answers are being revealed on the TV</span>
+        <span class="total">Score <b>{formatMarks(sync.myScore ?? 0)}</b></span>
+      </div>
+    {/if}
     {#if rounds.length > 1}
       <div class="round-tabs" role="tablist">
         {#each rounds as r (r.id)}
@@ -211,6 +239,10 @@
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
                 <span class="muted pending">saving…</span>
               {/if}
+              {#if scoring}
+                {@const r = result(q)}
+                {#if r}<span class="result {r.cls}" data-testid="result-{q.number}">{r.label}</span>{/if}
+              {/if}
             </span>
             <input
               id="answer-{q.id}"
@@ -224,6 +256,9 @@
               onblur={() => flush(q.id)}
               data-testid="answer-{q.number}"
             />
+            {#each docksByQuestion.get(q.id) ?? [] as d}
+              <span class="dock">−{formatMarks(d.points)} docked{d.reason ? `: ${d.reason}` : ""}</span>
+            {/each}
           </div>
         {/each}
       </section>
@@ -275,6 +310,42 @@
   }
   .answer input:disabled {
     opacity: 0.75;
+  }
+  .score {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+  .score .total {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .result {
+    margin-left: auto;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .result.right {
+    background: #16a34a;
+  }
+  .result.part {
+    background: #d97706;
+  }
+  .result.wrong {
+    background: #dc2626;
+  }
+  .dock {
+    align-self: flex-start;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
   }
   .pending {
     margin-left: auto;

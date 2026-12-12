@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import type { AdminMessage, StateSync } from "../../shared/protocol";
   import EditableText from "../components/EditableText.svelte";
+  import MarkPanel from "../components/MarkPanel.svelte";
   import RunPanel from "../components/RunPanel.svelte";
   import SetupEditor from "../components/SetupEditor.svelte";
   import TeamsPanel from "../components/TeamsPanel.svelte";
@@ -36,7 +37,7 @@
         socket = new QuizSocket(code, "admin", token, (msg) => {
           if (msg.type === "state.sync") {
             // Once the quiz is under way, start on the Run tab.
-            if (!sync && msg.current) tab = "run";
+            if (!sync && (msg.current || msg.answersView)) tab = "run";
             sync = msg;
           } else if (msg.type === "error") showNotice(msg.message);
           else if (!sync) return;
@@ -98,7 +99,7 @@
       Questions ({sync?.setup?.rounds.length ?? 0} rounds)
     </button>
     <button role="tab" aria-selected={tab === "run"} class:on={tab === "run"} onclick={() => (tab = "run")}>
-      Run{sync?.current?.status === "open" ? " ●" : ""}
+      {sync?.quiz.phase === "answers" ? "Answers" : "Run"}{sync?.current?.status === "open" ? " ●" : ""}
     </button>
     <button role="tab" aria-selected={tab === "teams"} class:on={tab === "teams"} onclick={() => (tab = "teams")}>
       Teams ({sync?.teams.length ?? 0})
@@ -109,6 +110,8 @@
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
     <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
+  {:else if tab === "run" && sync.quiz.phase === "answers" && sync.answersView}
+    <MarkPanel {sync} {send} />
   {:else if tab === "run"}
     <RunPanel {sync} {send} />
   {:else}
