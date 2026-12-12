@@ -1,0 +1,203 @@
+// Quiz setup: rounds and questions. Pure functions over the quiz's SQLite database.
+// Each returns null on success or a user-facing error message.
+
+import {
+  cleanText,
+  isValidMaxMarks,
+  LIMITS,
+  type QuestionAdmin,
+  type RoundAdmin,
+  type RoundStatus,
+  type RoundType,
+  type TvLayout,
+} from "../shared/protocol";
+
+type Result = string | null;
+
+const ROUND_TYPES: RoundType[] = ["standard", "picture"];
+const TV_LAYOUTS: TvLayout[] = ["grid", "single", "cycle"];
+
+type RoundRow = {
+  id: number;
+  number: number;
+  title: string;
+  type: RoundType;
+  status: RoundStatus;
+  tv_layout: TvLayout;
+};
+
+export function loadRounds(sql: SqlStorage): RoundAdmin[] {
+  const rounds = sql
+    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout FROM round ORDER BY number")
+    .toArray();
+  const questions = sql
+    .exec<{ id: number; round_id: number; number: number; text: string; expected_answer: string; max_marks: number }>(
+      "SELECT id, round_id, number, text, expected_answer, max_marks FROM question ORDER BY round_id, number",
+    )
+    .toArray();
+  const byRound = new Map<number, QuestionAdmin[]>();
+  for (const q of questions) {
+    const list = byRound.get(q.round_id) ?? [];
+    list.push({ id: q.id, number: q.number, text: q.text, expectedAnswer: q.expected_answer, maxMarks: q.max_marks });
+    byRound.set(q.round_id, list);
+  }
+  return rounds.map((r) => ({
+    id: r.id,
+    number: r.number,
+    title: r.title,
+    type: r.type,
+    status: r.status,
+    tvLayout: r.tv_layout,
+    questions: byRound.get(r.id) ?? [],
+  }));
+}
+
+function round(sql: SqlStorage, id: unknown): RoundRow | undefined {
+  if (typeof id !== "number") return undefined;
+  return sql
+    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout FROM round WHERE id = ?", id)
+    .toArray()[0];
+}
+
+function question(sql: SqlStorage, id: unknown) {
+  if (typeof id !== "number") return undefined;
+  return sql
+    .exec<{ id: number; round_id: number; number: number }>(
+      "SELECT id, round_id, number FROM question WHERE id = ?",
+      id,
+    )
+    .toArray()[0];
+}
+
+/** Numbers are UNIQUE, so shift through negatives to renumber without collisions. */
+function closeRoundGap(sql: SqlStorage, after: number): void {
+  sql.exec("UPDATE round SET number = -number WHERE number > ?", after);
+  sql.exec("UPDATE round SET number = -number - 1 WHERE number < 0");
+}
+
+function closeQuestionGap(sql: SqlStorage, roundId: number, after: number): void {
+  sql.exec("UPDATE question SET number = -number WHERE round_id = ? AND number > ?", roundId, after);
+  sql.exec("UPDATE question SET number = -number - 1 WHERE round_id = ? AND number < 0", roundId);
+}
+
+/** Deletes a question and everything hanging off it (don't rely on FK cascades). */
+function purgeQuestion(sql: SqlStorage, questionId: number): void {
+  sql.exec("DELETE FROM image WHERE question_id = ?", questionId);
+  sql.exec("DELETE FROM answer WHERE question_id = ?", questionId);
+  sql.exec("UPDATE deduction SET question_id = NULL WHERE question_id = ?", questionId);
+  sql.exec("DELETE FROM question WHERE id = ?", questionId);
+}
+
+export function updateQuizTitle(sql: SqlStorage, title: unknown): Result {
+  const t = cleanText(title, LIMITS.quizTitle);
+  if (!t) return "Give the quiz a title";
+  sql.exec("UPDATE quiz SET title = ? WHERE id = 1", t);
+  return null;
+}
+
+export function addRound(sql: SqlStorage, type: unknown, title: unknown): Result {
+  if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
+  const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
+  if (count >= LIMITS.maxRounds) return `A quiz can have at most ${LIMITS.maxRounds} rounds`;
+  const t = cleanText(title ?? "", LIMITS.roundTitle) ?? "";
+  sql.exec("INSERT INTO round (number, title, type) VALUES (?, ?, ?)", count + 1, t, type as string);
+  const id = sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id;
+  // Start every round with one empty question so there's something to fill in.
+  sql.exec("INSERT INTO question (round_id, number) VALUES (?, 1)", id);
+  return null;
+}
+
+export function updateRound(
+  sql: SqlStorage,
+  roundId: unknown,
+  changes: { title?: unknown; roundType?: unknown; tvLayout?: unknown },
+): Result {
+  const r = round(sql, roundId);
+  if (!r) return "That round no longer exists";
+  if (changes.title !== undefined) {
+    const t = cleanText(changes.title, LIMITS.roundTitle);
+    if (t === null) return "Bad round title";
+    sql.exec("UPDATE round SET title = ? WHERE id = ?", t, r.id);
+  }
+  if (changes.roundType !== undefined) {
+    if (!ROUND_TYPES.includes(changes.roundType as RoundType)) return "Unknown round type";
+    if (r.status !== "pending") return "A round's type can't be changed once it has been opened";
+    sql.exec("UPDATE round SET type = ? WHERE id = ?", changes.roundType as string, r.id);
+  }
+  if (changes.tvLayout !== undefined) {
+    if (!TV_LAYOUTS.includes(changes.tvLayout as TvLayout)) return "Unknown TV layout";
+    sql.exec("UPDATE round SET tv_layout = ? WHERE id = ?", changes.tvLayout as string, r.id);
+  }
+  return null;
+}
+
+export function moveRound(sql: SqlStorage, roundId: unknown, direction: unknown): Result {
+  const r = round(sql, roundId);
+  if (!r) return "That round no longer exists";
+  if (direction !== "up" && direction !== "down") return "Bad direction";
+  const target = direction === "up" ? r.number - 1 : r.number + 1;
+  const other = sql.exec<{ id: number }>("SELECT id FROM round WHERE number = ?", target).toArray()[0];
+  if (!other) return null; // already at the end
+  sql.exec("UPDATE round SET number = -1 WHERE id = ?", r.id);
+  sql.exec("UPDATE round SET number = ? WHERE id = ?", r.number, other.id);
+  sql.exec("UPDATE round SET number = ? WHERE id = ?", target, r.id);
+  return null;
+}
+
+export function deleteRound(sql: SqlStorage, roundId: unknown): Result {
+  const r = round(sql, roundId);
+  if (!r) return "That round no longer exists";
+  if (r.status !== "pending") return "Only rounds that haven't been opened can be deleted";
+  for (const q of sql.exec<{ id: number }>("SELECT id FROM question WHERE round_id = ?", r.id).toArray()) {
+    purgeQuestion(sql, q.id);
+  }
+  sql.exec("DELETE FROM round WHERE id = ?", r.id);
+  closeRoundGap(sql, r.number);
+  return null;
+}
+
+export function addQuestion(sql: SqlStorage, roundId: unknown): Result {
+  const r = round(sql, roundId);
+  if (!r) return "That round no longer exists";
+  if (r.status !== "pending") return "Questions can only be added before the round is opened";
+  const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
+  if (count >= LIMITS.maxQuestionsPerRound) return `A round can have at most ${LIMITS.maxQuestionsPerRound} questions`;
+  sql.exec("INSERT INTO question (round_id, number) VALUES (?, ?)", r.id, count + 1);
+  return null;
+}
+
+export function updateQuestion(
+  sql: SqlStorage,
+  questionId: unknown,
+  changes: { text?: unknown; expectedAnswer?: unknown; maxMarks?: unknown },
+): Result {
+  const q = question(sql, questionId);
+  if (!q) return "That question no longer exists";
+  if (changes.text !== undefined) {
+    if (typeof changes.text !== "string") return "Bad question text";
+    sql.exec("UPDATE question SET text = ? WHERE id = ?", changes.text.trim().slice(0, LIMITS.questionText), q.id);
+  }
+  if (changes.expectedAnswer !== undefined) {
+    if (typeof changes.expectedAnswer !== "string") return "Bad answer";
+    sql.exec(
+      "UPDATE question SET expected_answer = ? WHERE id = ?",
+      changes.expectedAnswer.trim().slice(0, LIMITS.expectedAnswer),
+      q.id,
+    );
+  }
+  if (changes.maxMarks !== undefined) {
+    if (!isValidMaxMarks(changes.maxMarks)) return `Marks must be ½ to ${LIMITS.maxMarks}, in steps of ½`;
+    sql.exec("UPDATE question SET max_marks = ? WHERE id = ?", changes.maxMarks, q.id);
+  }
+  return null;
+}
+
+export function deleteQuestion(sql: SqlStorage, questionId: unknown): Result {
+  const q = question(sql, questionId);
+  if (!q) return "That question no longer exists";
+  const r = round(sql, q.round_id)!;
+  if (r.status !== "pending") return "Questions can only be removed before the round is opened";
+  purgeQuestion(sql, q.id);
+  closeQuestionGap(sql, q.round_id, q.number);
+  return null;
+}

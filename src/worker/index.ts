@@ -93,6 +93,18 @@ export default {
       return json({ team: { id: result.teamId, name: result.name }, token: result.token }, 201);
     }
 
+    const rejoinMatch = path.match(/^\/api\/quizzes\/([^/]+)\/rejoin$/);
+    if (rejoinMatch && request.method === "POST") {
+      const code = normaliseQuizCode(decodeURIComponent(rejoinMatch[1]!));
+      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
+        return error(404, "no_quiz", "No quiz with that code");
+      }
+      const body = await readJson<{ rejoinCode?: unknown }>(request);
+      const result = await room(env, code).rejoinTeam(typeof body?.rejoinCode === "string" ? body.rejoinCode : "");
+      if (!result.ok) return error(result.code === "too_many_attempts" ? 429 : 400, result.code, result.message);
+      return json({ team: { id: result.teamId, name: result.name }, token: result.token });
+    }
+
     // ---- WebSocket into a quiz room ----
     const wsMatch = path.match(/^\/ws\/([^/]+)$/);
     if (wsMatch) {

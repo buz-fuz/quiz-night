@@ -1,75 +1,10 @@
-import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Env } from "../src/worker/env";
-import type { ServerMessage, StateSync } from "../src/shared/protocol";
-
-const BASE = "https://quiz.test";
-const PIN = "test-pin-1234";
-
-function call(path: string, init: RequestInit = {}) {
-  return (exports as unknown as { default: Fetcher }).default.fetch(new Request(`${BASE}${path}`, init));
-}
-
-function post(path: string, body: unknown, token?: string) {
-  return call(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
-}
-
-async function login(): Promise<string> {
-  const res = await post("/api/admin/login", { pin: PIN });
-  expect(res.status).toBe(200);
-  return ((await res.json()) as { token: string }).token;
-}
-
-async function createQuiz(title = "Test Quiz"): Promise<string> {
-  const res = await post("/api/quizzes", { title }, await login());
-  expect(res.status).toBe(201);
-  return ((await res.json()) as { quiz: { code: string } }).quiz.code;
-}
-
-async function joinTeam(code: string, name: string) {
-  return post(`/api/quizzes/${code}/teams`, { name });
-}
-
-/** Opens a WebSocket and collects messages; `next()` waits for the next one. */
-async function openSocket(code: string, query: string) {
-  const res = await call(`/ws/${code}?${query}`, { headers: { Upgrade: "websocket" } });
-  const ws = res.webSocket;
-  if (!ws) return { res, ws: null, next: async () => null as ServerMessage | null, closed: Promise.resolve(0) };
-  const queue: ServerMessage[] = [];
-  const waiters: ((m: ServerMessage) => void)[] = [];
-  let resolveClosed: (code: number) => void = () => {};
-  const closed = new Promise<number>((r) => (resolveClosed = r));
-  ws.addEventListener("message", (e: MessageEvent) => {
-    const msg = JSON.parse(e.data as string) as ServerMessage;
-    const w = waiters.shift();
-    if (w) w(msg);
-    else queue.push(msg);
-  });
-  ws.addEventListener("close", (e: CloseEvent) => resolveClosed(e.code));
-  ws.accept();
-  const next = () =>
-    new Promise<ServerMessage>((resolve, reject) => {
-      const queued = queue.shift();
-      if (queued) return resolve(queued);
-      const t = setTimeout(() => reject(new Error("timed out waiting for message")), 2000);
-      waiters.push((m) => {
-        clearTimeout(t);
-        resolve(m);
-      });
-    });
-  return { res, ws, next, closed };
-}
+import type { StateSync } from "../src/shared/protocol";
+import { call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, PIN, post } from "./helpers";
 
 describe("admin login", () => {
   // Storage is shared across tests in a file, so clear the lockout counter after each.
-  afterEach(async () => {
-    const reg = (env as unknown as Env).REGISTRY;
-    await reg.get(reg.idFromName("registry")).clearLoginFailures();
-  });
+  afterEach(clearLoginFailures);
 
   it("rejects a wrong PIN and accepts the right one", async () => {
     expect((await post("/api/admin/login", { pin: "wrong" })).status).toBe(401);
@@ -154,8 +89,8 @@ describe("websockets", () => {
 
   it("refuses an admin socket without a valid token", async () => {
     const code = await createQuiz();
-    const bad = await openSocket(code, "role=admin&token=forged");
-    expect(bad.res.status).toBe(401);
+    const bad = await call(`/ws/${code}?role=admin&token=forged`, { headers: { Upgrade: "websocket" } });
+    expect(bad.status).toBe(401);
     const good = await openSocket(code, `role=admin&token=${encodeURIComponent(await login())}`);
     expect(((await good.next()) as StateSync).role).toBe("admin");
   });

@@ -75,6 +75,10 @@ export const MIGRATIONS: string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  /* 2: rejoin codes expire; throttle guessing */ `
+  ALTER TABLE team ADD COLUMN rejoin_expires_at INTEGER;
+  CREATE TABLE rejoin_failure (at INTEGER NOT NULL);
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

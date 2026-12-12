@@ -1,15 +1,18 @@
 import { DurableObject } from "cloudflare:workers";
-import { CLOSE_UNKNOWN_TEAM } from "../shared/protocol";
-import type {
-  ClientMessage,
-  QuizPhase,
-  Role,
-  ServerMessage,
-  StateSync,
-  TeamSummary,
+import {
+  CLOSE_UNKNOWN_TEAM,
+  type AdminMessage,
+  type ClientMessage,
+  type QuizPhase,
+  type Role,
+  type ServerMessage,
+  type StateSync,
+  type TeamSummary,
 } from "../shared/protocol";
 import type { Env } from "./env";
 import { migrate } from "./schema";
+import * as setup from "./setup";
+import * as teams from "./teams";
 
 /** Stored on each hibernatable WebSocket so it survives the object being evicted. */
 interface SocketInfo {
@@ -17,18 +20,7 @@ interface SocketInfo {
   teamId?: string;
 }
 
-export const MAX_TEAM_NAME = 30;
-
-export type JoinResult =
-  | { ok: true; teamId: string; name: string; token: string }
-  | { ok: false; code: string; message: string };
-
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(24));
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
+export type JoinResult = teams.TeamResult;
 
 /** Headers the Worker sets after authenticating; never trusted from the browser. */
 export const ROLE_HEADER = "X-Quiz-Role";
@@ -63,29 +55,23 @@ export class QuizRoom extends DurableObject<Env> {
 
   /** A phone registers a team. The token returned is that phone's credential. */
   joinTeam(rawName: string): JoinResult {
-    const name = rawName.replace(/\s+/g, " ").trim();
-    if (name.length < 1 || name.length > MAX_TEAM_NAME) {
-      return { ok: false, code: "bad_name", message: `Team name must be 1 to ${MAX_TEAM_NAME} characters` };
-    }
     const quiz = this.quizRow();
     if (!quiz) return { ok: false, code: "no_quiz", message: "No quiz with that code" };
     if (quiz.phase === "finished") return { ok: false, code: "finished", message: "This quiz has finished" };
-    const nameKey = name.toLocaleLowerCase("en-GB");
-    if (this.sql.exec("SELECT 1 FROM team WHERE name_key = ?", nameKey).toArray().length) {
-      return { ok: false, code: "name_taken", message: "That name is taken. Pick another." };
+    const result = this.ctx.storage.transactionSync(() => teams.joinTeam(this.sql, rawName));
+    if (result.ok) this.broadcastState();
+    return result;
+  }
+
+  /** A new phone takes over a team using a code from the quiz master. The old phone is disconnected. */
+  rejoinTeam(rejoinCode: string): JoinResult {
+    if (!this.quizRow()) return { ok: false, code: "no_quiz", message: "No quiz with that code" };
+    const result = this.ctx.storage.transactionSync(() => teams.redeemRejoinCode(this.sql, rejoinCode));
+    if (result.ok) {
+      this.disconnectTeam(result.teamId);
+      this.broadcastState();
     }
-    const teamId = crypto.randomUUID();
-    const token = randomToken();
-    this.sql.exec(
-      "INSERT INTO team (id, name, name_key, token, created_at) VALUES (?, ?, ?, ?, ?)",
-      teamId,
-      name,
-      nameKey,
-      token,
-      Date.now(),
-    );
-    this.broadcastTeams();
-    return { ok: true, teamId, name, token };
+    return result;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -105,9 +91,7 @@ export class QuizRoom extends DurableObject<Env> {
     const info: SocketInfo = { role };
     if (role === "team") {
       const token = request.headers.get(TEAM_TOKEN_HEADER) ?? "";
-      const team = this.sql
-        .exec<{ id: string }>("SELECT id FROM team WHERE token = ?", token)
-        .toArray()[0];
+      const team = this.sql.exec<{ id: string }>("SELECT id FROM team WHERE token = ?", token).toArray()[0];
       if (!team) {
         // Browsers can't read an HTTP status from a failed upgrade, so accept, explain, close.
         server.accept();
@@ -124,7 +108,7 @@ export class QuizRoom extends DurableObject<Env> {
     server.serializeAttachment(info);
 
     this.send(server, this.stateFor(info));
-    if (role === "team") this.broadcastTeams();
+    if (role === "team") this.broadcastState(["tv", "admin"]);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -132,16 +116,33 @@ export class QuizRoom extends DurableObject<Env> {
     let msg: ClientMessage;
     try {
       msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+      if (!msg || typeof msg !== "object" || typeof msg.type !== "string") throw new Error();
     } catch {
-      this.send(ws, { type: "error", code: "bad_json", message: "Message was not valid JSON" });
+      this.send(ws, { type: "error", code: "bad_message", message: "Message was not understood" });
       return;
     }
-    switch (msg.type) {
-      case "ping":
-        this.send(ws, { type: "pong" });
-        return;
-      default:
-        this.send(ws, { type: "error", code: "unknown_type", message: "Unknown message type" });
+    if (msg.type === "ping") {
+      this.send(ws, { type: "pong" });
+      return;
+    }
+    const info = ws.deserializeAttachment() as SocketInfo;
+    if (info.role !== "admin") {
+      this.send(ws, { type: "error", code: "forbidden", message: "Only the quiz master can do that" });
+      return;
+    }
+    let error: string | null;
+    try {
+      error = this.ctx.storage.transactionSync(() => this.handleAdmin(msg as AdminMessage));
+    } catch (e) {
+      console.error("admin message failed", msg.type, e);
+      error = "Something went wrong saving that. Try again.";
+    }
+    if (error) {
+      // Nothing changed: resync only the sender so its form snaps back.
+      this.send(ws, { type: "error", code: "rejected", message: error });
+      this.send(ws, this.stateFor(info));
+    } else {
+      this.broadcastState();
     }
   }
 
@@ -152,52 +153,108 @@ export class QuizRoom extends DurableObject<Env> {
     } catch {
       // already closed
     }
-    if (info?.role === "team") this.broadcastTeams();
+    if (info?.role === "team") this.broadcastState(["tv", "admin"]);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
     await this.webSocketClose(ws, 1011);
   }
 
+  // ---- admin actions ----
+
+  private handleAdmin(msg: AdminMessage): string | null {
+    switch (msg.type) {
+      case "quiz.update":
+        return setup.updateQuizTitle(this.sql, msg.title);
+      case "round.add":
+        return setup.addRound(this.sql, msg.roundType, msg.title);
+      case "round.update":
+        return setup.updateRound(this.sql, msg.roundId, msg);
+      case "round.move":
+        return setup.moveRound(this.sql, msg.roundId, msg.direction);
+      case "round.delete":
+        return setup.deleteRound(this.sql, msg.roundId);
+      case "question.add":
+        return setup.addQuestion(this.sql, msg.roundId);
+      case "question.update":
+        return setup.updateQuestion(this.sql, msg.questionId, msg);
+      case "question.delete":
+        return setup.deleteQuestion(this.sql, msg.questionId);
+      case "team.rename":
+        return teams.renameTeam(this.sql, msg.teamId, msg.name);
+      case "team.remove": {
+        const err = teams.removeTeam(this.sql, msg.teamId);
+        if (!err) this.disconnectTeam(msg.teamId);
+        return err;
+      }
+      case "team.rejoinCode": {
+        const r = teams.issueRejoinCode(this.sql, msg.teamId);
+        return typeof r === "string" ? null : r.error;
+      }
+      default:
+        return "Unknown action";
+    }
+  }
+
   // ---- state ----
 
   private quizRow(): { code: string; title: string; phase: QuizPhase } | undefined {
     return this.sql
-      .exec<{ code: string; title: string; phase: QuizPhase }>(
-        "SELECT code, title, phase FROM quiz WHERE id = 1",
-      )
+      .exec<{ code: string; title: string; phase: QuizPhase }>("SELECT code, title, phase FROM quiz WHERE id = 1")
       .toArray()[0];
   }
 
-  private teams(): TeamSummary[] {
+  private teams(includeRejoin: boolean): TeamSummary[] {
     const connected = new Set(
       this.ctx
         .getWebSockets("team")
         .filter((ws) => ws.readyState === WebSocket.OPEN)
         .map((ws) => (ws.deserializeAttachment() as SocketInfo).teamId),
     );
+    const now = Date.now();
     return this.sql
-      .exec<{ id: string; name: string }>("SELECT id, name FROM team ORDER BY created_at")
+      .exec<{ id: string; name: string; rejoin_code: string | null; rejoin_expires_at: number | null }>(
+        "SELECT id, name, rejoin_code, rejoin_expires_at FROM team ORDER BY created_at",
+      )
       .toArray()
-      .map((t) => ({ id: t.id, name: t.name, connected: connected.has(t.id) }));
+      .map((t) => {
+        const summary: TeamSummary = { id: t.id, name: t.name, connected: connected.has(t.id) };
+        if (includeRejoin && t.rejoin_code && (t.rejoin_expires_at ?? 0) > now) {
+          summary.rejoin = { code: t.rejoin_code, expiresAt: t.rejoin_expires_at! };
+        }
+        return summary;
+      });
   }
 
   private stateFor(info: SocketInfo): StateSync {
     const quiz = this.quizRow()!;
-    const state: StateSync = { type: "state.sync", role: info.role, quiz, teams: this.teams() };
+    const isAdmin = info.role === "admin";
+    const state: StateSync = { type: "state.sync", role: info.role, quiz, teams: this.teams(isAdmin) };
+    if (isAdmin) state.setup = { rounds: setup.loadRounds(this.sql) };
     if (info.role === "team" && info.teamId) {
-      const t = this.sql
-        .exec<{ name: string }>("SELECT name FROM team WHERE id = ?", info.teamId)
-        .one();
-      state.you = { teamId: info.teamId, name: t.name };
+      const t = this.sql.exec<{ name: string }>("SELECT name FROM team WHERE id = ?", info.teamId).toArray()[0];
+      if (t) state.you = { teamId: info.teamId, name: t.name };
     }
     return state;
   }
 
-  private broadcastTeams(): void {
+  /** Sends each open socket the state for its role. */
+  private broadcastState(roles: Role[] = ["tv", "admin", "team"]): void {
     for (const ws of this.ctx.getWebSockets()) {
       const info = ws.deserializeAttachment() as SocketInfo;
-      if (info.role === "tv" || info.role === "admin") this.send(ws, this.stateFor(info));
+      if (roles.includes(info.role)) this.send(ws, this.stateFor(info));
+    }
+  }
+
+  /** Closes every socket belonging to a team (removed, or moved to another phone). */
+  private disconnectTeam(teamId: string): void {
+    for (const ws of this.ctx.getWebSockets(`team:${teamId}`)) {
+      this.send(ws, { type: "error", code: "unknown_team", message: "This phone is no longer registered for this quiz" });
+      try {
+        ws.close(CLOSE_UNKNOWN_TEAM, "team moved or removed");
+      } catch {
+        // already closed
+      }
     }
   }
 

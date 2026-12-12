@@ -17,7 +17,10 @@
     navigate(`/join/${code}`, true);
   } else {
     socket = new QuizSocket(code, "team", cred.token, (msg) => {
-      if (msg.type === "state.sync") sync = msg;
+      if (msg.type !== "state.sync") return;
+      sync = msg;
+      // Keep the stored name in step if the quiz master renames the team.
+      if (msg.you && msg.you.name !== cred.name) teamCredential.set(code, { ...cred, name: msg.you.name });
     });
   }
   onDestroy(() => socket?.close());
