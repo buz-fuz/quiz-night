@@ -233,9 +233,9 @@
   .round { display: flex; gap: 6px; align-items: center; }
   .round .pick { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: var(--card); }
   .round.sel .pick { border-color: var(--accent); }
-  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--muted); }
-  .chip.open { background: #dcfce7; color: var(--good); }
-  .chip.locked { background: #e0e7ff; color: #3730a3; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--line-soft); color: var(--muted); }
+  .chip.open { background: var(--good-soft); color: var(--good); }
+  .chip.locked { background: var(--locked-soft); color: var(--locked-deep); }
   .answers-box { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .pic-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .pic-controls > button { min-height: 36px; }
@@ -244,19 +244,19 @@
   .seg button:first-child { border-radius: 8px 0 0 8px; }
   .seg button:last-child { border-radius: 0 8px 8px 0; }
   .seg button + button { border-left: none; }
-  .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--on-solid); border-color: var(--ink); }
   .warn { color: var(--bad); margin: 0; font-size: 14px; }
   .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
   td { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background 0.6s; }
-  td.flash { background: #fef9c3; }
+  td.flash { background: var(--flash); }
   th.team { white-space: nowrap; }
   th.team.offline { color: var(--muted); font-weight: 400; }
   .num { white-space: nowrap; }
-  .away { min-height: 30px; padding: 2px 10px; font-size: 13px; background: #fef3c7; border-color: #f59e0b; color: #92400e; white-space: nowrap; }
-  .away.now { background: #fee2e2; border-color: #ef4444; color: var(--bad); }
-  tr.detail td { white-space: normal; max-width: none; background: #fffbeb; }
+  .away { min-height: 30px; padding: 2px 10px; font-size: 13px; background: var(--warn-soft); border-color: var(--warn-edge); color: var(--warn-deep); white-space: nowrap; }
+  .away.now { background: var(--bad-soft); border-color: var(--bad-edge); color: var(--bad); }
+  tr.detail td { white-space: normal; max-width: none; background: var(--warn-faint); }
   tr.detail ul { margin: 6px 0 0 18px; }
 </style>

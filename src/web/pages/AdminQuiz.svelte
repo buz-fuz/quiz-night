@@ -133,8 +133,8 @@
   .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
   .title :global(input) { font-size: 24px; font-weight: 700; border-color: transparent; background: transparent; padding-left: 0; }
   .title :global(input:hover), .title :global(input:focus) { border-color: var(--line); background: var(--card); padding-left: 10px; }
-  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
-  .notice { padding: 10px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fca5a5; color: var(--bad); }
+  .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 600; }
+  .notice { padding: 10px 14px; border-radius: 8px; background: var(--bad-faint); border: 1px solid var(--bad-line); color: var(--bad); }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); }
   .tabs button.on { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }

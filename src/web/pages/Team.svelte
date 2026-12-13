@@ -296,8 +296,8 @@
     flex: none;
   }
   .round-tabs button.active {
-    background: var(--accent, #2563eb);
-    color: #fff;
+    background: var(--accent);
+    color: var(--accent-ink);
     border-color: transparent;
   }
   .answer {
@@ -331,7 +331,7 @@
   .trophy {
     font-size: 22px;
     font-weight: 700;
-    color: #a16207;
+    color: var(--highlight);
   }
   .score {
     display: flex;
@@ -349,23 +349,23 @@
     padding: 2px 10px;
     border-radius: 999px;
     font-weight: 700;
-    color: #fff;
+    color: var(--on-solid);
   }
   .result.right {
-    background: #16a34a;
+    background: var(--good-solid);
   }
   .result.part {
-    background: #d97706;
+    background: var(--warn-solid);
   }
   .result.wrong {
-    background: #dc2626;
+    background: var(--bad-solid);
   }
   .dock {
     align-self: flex-start;
     padding: 2px 10px;
     border-radius: 999px;
-    background: #dc2626;
-    color: #fff;
+    background: var(--bad-solid);
+    color: var(--on-solid);
     font-size: 13px;
     font-weight: 600;
   }
@@ -379,13 +379,13 @@
     border-radius: 6px;
     object-fit: cover;
     display: block;
-    background: #e5e7eb;
+    background: var(--line-soft);
   }
   .thumb.empty {
     display: inline-grid;
     place-items: center;
     font-size: 12px;
-    color: #6b7280;
+    color: var(--faint);
   }
   .thumb-btn {
     min-height: 0;
@@ -404,8 +404,8 @@
     gap: 12px;
     border: none;
     border-radius: 0;
-    background: rgba(0, 0, 0, 0.85);
-    color: #fff;
+    background: var(--overlay);
+    color: var(--overlay-ink);
   }
   .zoom img {
     width: min(90vw, 480px);

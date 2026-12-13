@@ -20,7 +20,7 @@ async function resize(source: ImageBitmap, maxPx: number, targetBytes: number, m
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black as JPEG
+    ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black as JPEG (colour-ok)
     ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, 0, 0, width, height);

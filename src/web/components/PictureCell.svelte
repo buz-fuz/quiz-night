@@ -86,9 +86,9 @@
 
 <style>
   .cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border-radius: 8px; padding: 4px; border: 2px dashed transparent; }
-  .cell.dragging { border-color: var(--accent); background: #eff6ff; }
-  img, .empty { width: 120px; height: 80px; border-radius: 6px; object-fit: cover; display: block; background: #f3f4f6; }
-  .empty { display: grid; place-items: center; font-size: 12px; color: var(--muted); border: 1px dashed #9ca3af; }
+  .cell.dragging { border-color: var(--accent); background: var(--accent-soft); }
+  img, .empty { width: 120px; height: 80px; border-radius: 6px; object-fit: cover; display: block; background: var(--fill); }
+  .empty { display: grid; place-items: center; font-size: 12px; color: var(--muted); border: 1px dashed var(--line-strong); }
   .actions { display: flex; gap: 6px; align-items: center; }
   .actions button { min-height: 32px; padding: 0 10px; font-size: 13px; }
   .link { border: none; background: none; color: var(--bad); padding: 0 4px; }

@@ -94,17 +94,17 @@
 
 <style>
   .answers { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
-  .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.6rem; color: #e5e7eb; }
-  .progress { color: #9ca3af; font-size: 1.2rem; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.6rem; color: var(--tv-ink-2); }
+  .progress { color: var(--tv-muted); font-size: 1.2rem; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2vw; }
   .pic { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; min-height: 0; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
-  .qtext { font-size: 2rem; color: #f9fafb; }
+  .qtext { font-size: 2rem; color: var(--tv-ink); }
   .qtext.big { font-size: 3rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
   .qno { font-size: 6rem; font-weight: 800; }
-  .sub { font-size: 2rem; color: #9ca3af; }
+  .sub { font-size: 2rem; color: var(--tv-muted); }
   .grid-wrap { flex: 1; min-height: 0; position: relative; }
   .grid { position: absolute; inset: 0; display: grid; gap: 1.2vh 1vw; }
   .card {
@@ -115,24 +115,24 @@
     flex-direction: column;
     padding: 1.2vh 1vw;
     border-radius: 12px;
-    background: #1f2937;
-    border: 3px solid #374151;
+    background: var(--tv-panel);
+    border: 3px solid var(--tv-line);
     transition: background 0.3s, border-color 0.3s;
     animation: pop 0.35s ease-out both;
   }
   @keyframes pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
-  .card.right { background: #14532d; border-color: #22c55e; }
-  .card.part { background: #78350f; border-color: #f59e0b; }
-  .card.wrong { background: #7f1d1d; border-color: #ef4444; }
-  .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: #d1d5db; white-space: nowrap; overflow: hidden; }
+  .card.right { background: var(--tv-good-bg); border-color: var(--tv-good-edge); }
+  .card.part { background: var(--tv-part-bg); border-color: var(--tv-part-edge); }
+  .card.wrong { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); }
+  .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: var(--tv-ink-3); white-space: nowrap; overflow: hidden; }
   .name { overflow: hidden; text-overflow: ellipsis; }
-  .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: #422006; color: #fde68a; }
-  .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: 700; line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: #f9fafb; }
-  .text.blank { color: #6b7280; }
-  .text.hidden { font-size: clamp(0.9rem, 12cqh, 1.6rem); font-style: italic; font-weight: 400; color: #9ca3af; }
+  .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: var(--tv-away-bg); color: var(--tv-away-ink); }
+  .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: 700; line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
+  .text.blank { color: var(--tv-faint); }
+  .text.hidden { font-size: clamp(0.9rem, 12cqh, 1.6rem); font-style: italic; font-weight: 400; color: var(--tv-muted); }
   .foot { display: flex; gap: 0.5em; align-items: center; min-height: 0; font-size: clamp(0.9rem, 14cqh, 2rem); }
   .spacer { flex: 1; }
-  .mark { font-weight: 800; color: #fff; }
-  .dock { padding: 0 0.5em; border-radius: 999px; background: #dc2626; color: #fff; font-weight: 800; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
-  .correct { padding: 1.2vh 1.5vw; border-radius: 12px; background: #166534; border: 2px solid #22c55e; font-size: 2.2rem; text-align: center; }
+  .mark { font-weight: 800; color: var(--tv-on-solid); }
+  .dock { padding: 0 0.5em; border-radius: 999px; background: var(--tv-dock); color: var(--tv-on-solid); font-weight: 800; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
+  .correct { padding: 1.2vh 1.5vw; border-radius: 12px; background: var(--tv-good-solid); border: 2px solid var(--tv-good-edge); font-size: 2.2rem; text-align: center; }
 </style>

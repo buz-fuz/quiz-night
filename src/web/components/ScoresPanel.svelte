@@ -185,7 +185,7 @@
   h3 { font-size: 16px; }
   .small { min-height: 34px; padding: 0 12px; font-size: 13px; }
   .ghost { background: transparent; }
-  .warn { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 14px; }
+  .warn { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 14px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
   th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
@@ -202,7 +202,7 @@
   .tvbox { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); gap: 10px; }
   .tvbox p { margin: 0; }
   .tvbox select { min-height: 40px; flex: 1; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-  .tvbox button.on { background: var(--ink); color: #fff; }
+  .tvbox button.on { background: var(--ink); color: var(--on-solid); }
   .big { min-height: 52px; font-size: 17px; }
   hr { border: none; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 </style>

@@ -1,0 +1,102 @@
+/*
+ * Classic theme: the original look.
+ *
+ * Every colour and font in the UI comes from these tokens; components never
+ * use raw colour values. A new theme is a file like this one that sets the
+ * same tokens under its own [data-theme="…"] selector.
+ *
+ * Two groups:
+ *   - screen tokens (no prefix): phones, join page and admin.
+ *   - --tv-* tokens: the TV display.
+ */
+:root,
+[data-theme="classic"] {
+  /* Fonts */
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-body);
+
+  /* Screen: surfaces and text */
+  --bg: #f9fafb;
+  --card: #ffffff;
+  --fill: #f3f4f6;
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #4b5563;
+  --faint: #6b7280;
+  --line: #d1d5db;
+  --line-soft: #e5e7eb;
+  --line-strong: #9ca3af;
+  --on-solid: #fff;
+  --overlay: rgba(0, 0, 0, 0.85);
+  --overlay-ink: #fff;
+  --live: #22c55e;
+
+  /* Screen: accent (buttons, selection, info notes) */
+  --accent: #2563eb;
+  --accent-ink: #ffffff;
+  --accent-soft: #eff6ff;
+  --accent-tint: #dbeafe;
+  --accent-line: #bfdbfe;
+  --accent-line-strong: #93c5fd;
+  --accent-deep: #1e3a8a;
+
+  /* Screen: marking states */
+  --good: #15803d;
+  --good-solid: #16a34a;
+  --good-edge: #22c55e;
+  --good-line: #86efac;
+  --good-soft: #dcfce7;
+  --good-faint: #f0fdf4;
+  --bad: #b91c1c;
+  --bad-solid: #dc2626;
+  --bad-edge: #ef4444;
+  --bad-line: #fca5a5;
+  --bad-soft: #fee2e2;
+  --bad-faint: #fef2f2;
+  --warn-solid: #d97706;
+  --warn-edge: #f59e0b;
+  --warn-line: #fcd34d;
+  --warn-soft: #fef3c7;
+  --warn-faint: #fffbeb;
+  --warn-deep: #92400e;
+  --highlight: #a16207;
+  --flash: #fef9c3;
+  --locked-soft: #e0e7ff;
+  --locked-deep: #3730a3;
+
+  /* TV: surfaces and text */
+  --tv-bg: #111827;
+  --tv-ink: #f9fafb;
+  --tv-ink-2: #e5e7eb;
+  --tv-ink-3: #d1d5db;
+  --tv-muted: #9ca3af;
+  --tv-faint: #6b7280;
+  --tv-panel: #1f2937;
+  --tv-line: #374151;
+  --tv-line-dashed: #4b5563;
+  --tv-scrim: rgba(17, 24, 39, 0.85);
+  --tv-on-solid: #fff;
+  --tv-qr-bg: #fff; /* keep light: phones must be able to scan the code */
+
+  /* TV: marking states */
+  --tv-good-bg: #14532d;
+  --tv-good-solid: #166534;
+  --tv-good-edge: #22c55e;
+  --tv-good-text: #86efac;
+  --tv-part-bg: #78350f;
+  --tv-part-edge: #f59e0b;
+  --tv-bad-bg: #7f1d1d;
+  --tv-bad-edge: #ef4444;
+  --tv-bad-text: #fecaca;
+  --tv-dock: #dc2626;
+  --tv-away-bg: #422006;
+  --tv-away-edge: #a16207;
+  --tv-away-ink: #fde68a;
+
+  /* TV: scoreboard */
+  --tv-leader-bg: #422006;
+  --tv-gold: #facc15;
+  --tv-gold-text: #fde047;
+  --tv-bar: rgba(37, 99, 235, 0.28);
+  --tv-bar-leader: rgba(250, 204, 21, 0.25);
+}

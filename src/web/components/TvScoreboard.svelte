@@ -43,8 +43,8 @@
 <style>
   .board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vh; }
   h2 { font-size: 3rem; text-align: center; }
-  .winner { text-align: center; font-size: 2.4rem; font-weight: 800; color: #fde047; animation: glow 1.2s ease-in-out infinite alternate; }
-  @keyframes glow { from { text-shadow: 0 0 0 #fde047; } to { text-shadow: 0 0 24px #facc15; } }
+  .winner { text-align: center; font-size: 2.4rem; font-weight: 800; color: var(--tv-gold-text); animation: glow 1.2s ease-in-out infinite alternate; }
+  @keyframes glow { from { text-shadow: 0 0 0 var(--tv-gold-text); } to { text-shadow: 0 0 24px var(--tv-gold); } }
   .rows {
     flex: 1;
     min-height: 0;
@@ -65,18 +65,18 @@
     gap: 1.5vw;
     padding: 0 1.5vw;
     border-radius: 10px;
-    background: #1f2937;
-    border: 2px solid #374151;
+    background: var(--tv-panel);
+    border: 2px solid var(--tv-line);
     overflow: hidden;
     font-size: clamp(1.1rem, 4vh, 2.6rem);
     animation: rise 0.5s ease-out both;
   }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-  .row.first { border-color: #facc15; background: #422006; }
+  .row.first { border-color: var(--tv-gold); background: var(--tv-leader-bg); }
   .placeholder { animation: none; opacity: 0.35; border-style: dashed; }
-  .pos { flex: 0 0 4.2em; font-weight: 800; color: #d1d5db; z-index: 1; }
+  .pos { flex: 0 0 4.2em; font-weight: 800; color: var(--tv-ink-3); z-index: 1; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; z-index: 1; }
   .pts { font-weight: 800; z-index: 1; }
-  .bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(37, 99, 235, 0.28); transition: width 0.6s ease-out; }
-  .row.first .bar { background: rgba(250, 204, 21, 0.25); }
+  .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tv-bar); transition: width 0.6s ease-out; }
+  .row.first .bar { background: var(--tv-bar-leader); }
 </style>

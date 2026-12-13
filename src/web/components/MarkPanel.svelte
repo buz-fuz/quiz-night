@@ -199,9 +199,9 @@
   .jump { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 12px; }
   .jr-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .jq { display: flex; flex-wrap: wrap; gap: 4px; }
-  .jq button { min-height: 30px; min-width: 32px; padding: 0 6px; font-size: 13px; background: #f3f4f6; }
-  .jq button.rev { background: #dbeafe; border-color: #93c5fd; }
-  .jq button.done { background: #dcfce7; border-color: #86efac; }
+  .jq button { min-height: 30px; min-width: 32px; padding: 0 6px; font-size: 13px; background: var(--fill); }
+  .jq button.rev { background: var(--accent-tint); border-color: var(--accent-line-strong); }
+  .jq button.done { background: var(--good-soft); border-color: var(--good-line); }
   .jq button.cur { outline: 3px solid var(--accent); outline-offset: 1px; font-weight: 700; }
   .key { font-size: 12px; margin: 0; }
   .back { font-size: 13px; min-height: 36px; color: var(--muted); }
@@ -216,14 +216,14 @@
   .qimg { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
   .small { min-height: 30px; padding: 0 10px; font-size: 13px; }
   .ghost { background: transparent; }
-  .ghost.active { background: #fee2e2; border-color: #fca5a5; color: var(--bad); }
+  .ghost.active { background: var(--bad-soft); border-color: var(--bad-line); color: var(--bad); }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
   .card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
-  .card.right { border-color: #22c55e; background: #f0fdf4; }
-  .card.part { border-color: #f59e0b; background: #fffbeb; }
-  .card.wrong { border-color: #ef4444; background: #fef2f2; }
+  .card.right { border-color: var(--good-edge); background: var(--good-faint); }
+  .card.part { border-color: var(--warn-edge); background: var(--warn-faint); }
+  .card.wrong { border-color: var(--bad-edge); background: var(--bad-faint); }
   .chead { display: flex; gap: 8px; align-items: center; }
-  .away { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; }
+  .away { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn-deep); }
   .text { font-size: 18px; overflow-wrap: anywhere; min-height: 1.4em; }
   .text.blank { color: var(--muted); }
   .text.hidden-text { text-decoration: line-through; color: var(--muted); }
@@ -231,13 +231,13 @@
   .marks.wrap { flex-wrap: wrap; }
   .m { min-width: 48px; min-height: 44px; padding: 0 10px; font-size: 18px; font-weight: 600; }
   .m.chip { min-width: 42px; font-size: 15px; }
-  .m.right.sel, .m.chip.sel { background: #16a34a; color: #fff; border-color: #16a34a; }
-  .m.part.sel { background: #d97706; color: #fff; border-color: #d97706; }
-  .m.wrong.sel { background: #dc2626; color: #fff; border-color: #dc2626; }
+  .m.right.sel, .m.chip.sel { background: var(--good-solid); color: var(--on-solid); border-color: var(--good-solid); }
+  .m.part.sel { background: var(--warn-solid); color: var(--on-solid); border-color: var(--warn-solid); }
+  .m.wrong.sel { background: var(--bad-solid); color: var(--on-solid); border-color: var(--bad-solid); }
   .val { min-width: 64px; text-align: center; font-weight: 600; }
   .docks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .dock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 13px; font-weight: 600; }
-  .dock .x { min-height: 22px; min-width: 22px; padding: 0; border: none; background: transparent; color: #fff; font-size: 12px; }
+  .dock { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--bad-solid); color: var(--on-solid); font-size: 13px; font-weight: 600; }
+  .dock .x { min-height: 22px; min-width: 22px; padding: 0; border: none; background: transparent; color: var(--on-solid); font-size: 12px; }
   .dock-btn { margin-left: auto; }
   .dock-form { display: flex; gap: 6px; flex-wrap: wrap; }
   .dock-form select { min-height: 36px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
