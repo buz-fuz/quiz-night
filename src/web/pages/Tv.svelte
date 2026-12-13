@@ -7,12 +7,14 @@
   import TvScoreboard from "../components/TvScoreboard.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
+  import { useQuizTheme } from "../lib/theme.svelte";
 
   const props: { code?: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
   const code = untrack(() => props.code);
 
   let sync = $state<StateSync | null>(null);
+  if (code) useQuizTheme(code, () => sync?.quiz.theme);
   let qrSvg = $state("");
   let entered = $state("");
   let socket = $state<QuizSocket | null>(null);

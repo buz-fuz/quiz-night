@@ -1,0 +1,94 @@
+/*
+ * New Year's Eve (black tie): near-black, ivory text, gold accents,
+ * emerald for right and garnet for wrong.
+ * Stage 3 adds the display font and gold detailing; stage 4 the fireworks.
+ */
+[data-theme="nye"] {
+  color-scheme: dark;
+
+  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-body);
+
+  /* Screen (phones, join page) */
+  --bg: #0c0b09;
+  --card: #17150f;
+  --fill: #211e16;
+  --ink: #f5efe0;
+  --ink-2: #e4dcc8;
+  --muted: #b8ad94;
+  --faint: #8f866f;
+  --line: #3a3326;
+  --line-soft: #2a251c;
+  --line-strong: #5c5139;
+  --on-solid: #ffffff;
+  --on-ink: #0c0b09;
+  --overlay: rgba(0, 0, 0, 0.9);
+  --overlay-ink: #f5efe0;
+  --live: #4ade80;
+
+  --accent: #d4af37;
+  --accent-ink: #14110a;
+  --link: #e6c66e;
+  --accent-soft: #2a2312;
+  --accent-tint: #3a3018;
+  --accent-line: #5c4a1f;
+  --accent-line-strong: #a8862e;
+  --accent-deep: #f0d98c;
+
+  --good: #5fd39a;
+  --good-solid: #0f7a4a;
+  --good-edge: #2fae72;
+  --good-line: #1d5a3d;
+  --good-soft: #0f2e20;
+  --good-faint: #0b2118;
+  --bad: #f29a9a;
+  --bad-solid: #a3222f;
+  --bad-edge: #d1435b;
+  --bad-line: #6b1f2a;
+  --bad-soft: #3a1218;
+  --bad-faint: #260d11;
+  --warn-solid: #8f6210;
+  --warn-edge: #d4a237;
+  --warn-line: #6b5016;
+  --warn-soft: #33270c;
+  --warn-faint: #231b0a;
+  --warn-deep: #f0cf7a;
+  --highlight: #e6c66e;
+  --flash: #3a3012;
+  --locked-soft: #262040;
+  --locked-deep: #cbbdf5;
+
+  /* TV */
+  --tv-bg: #08070a;
+  --tv-ink: #f8f1df;
+  --tv-ink-2: #ece3cc;
+  --tv-ink-3: #cfc5ad;
+  --tv-muted: #a89d84;
+  --tv-faint: #7d745f;
+  --tv-panel: #15130e;
+  --tv-line: #3d3524;
+  --tv-line-dashed: #5c5139;
+  --tv-scrim: rgba(8, 7, 10, 0.85);
+  --tv-on-solid: #ffffff;
+  --tv-qr-bg: #ffffff;
+
+  --tv-good-bg: #0c3a26;
+  --tv-good-solid: #0f5a38;
+  --tv-good-edge: #34c27f;
+  --tv-good-text: #7fe0b0;
+  --tv-part-bg: #4a3608;
+  --tv-part-edge: #d4a237;
+  --tv-bad-bg: #4a121b;
+  --tv-bad-edge: #d1435b;
+  --tv-bad-text: #f5b3bd;
+  --tv-dock: #a3222f;
+  --tv-away-bg: #2e2410;
+  --tv-away-edge: #8a6d2a;
+  --tv-away-ink: #f0d98c;
+
+  --tv-leader-bg: #1c170b;
+  --tv-gold: #d4af37;
+  --tv-gold-text: #f0d98c;
+  --tv-bar: rgba(236, 227, 204, 0.09);
+  --tv-bar-leader: rgba(212, 175, 55, 0.24);
+}

@@ -1,3 +1,4 @@
+import type { ThemeId } from "../shared/themes";
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE_UNKNOWN_TEAM,
@@ -92,6 +93,11 @@ export class QuizRoom extends DurableObject<Env> {
     const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId));
     if (!err) this.broadcastState();
     return err;
+  }
+
+  /** Public: the join page styles itself before a team has a connection. */
+  publicTheme(): ThemeId | null {
+    return this.quizRow()?.theme ?? null;
   }
 
   /** Admin CSV download (the Worker has checked the login). */
@@ -246,6 +252,8 @@ export class QuizRoom extends DurableObject<Env> {
     switch (msg.type) {
       case "quiz.update":
         return setup.updateQuizTitle(this.sql, msg.title);
+      case "quiz.theme":
+        return setup.setTheme(this.sql, msg.theme);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
       case "round.update":
@@ -320,9 +328,9 @@ export class QuizRoom extends DurableObject<Env> {
 
   // ---- state ----
 
-  private quizRow(): { code: string; title: string; phase: QuizPhase } | undefined {
+  private quizRow(): { code: string; title: string; phase: QuizPhase; theme: ThemeId } | undefined {
     return this.sql
-      .exec<{ code: string; title: string; phase: QuizPhase }>("SELECT code, title, phase FROM quiz WHERE id = 1")
+      .exec<{ code: string; title: string; phase: QuizPhase; theme: ThemeId }>("SELECT code, title, phase, theme FROM quiz WHERE id = 1")
       .toArray()[0];
   }
 

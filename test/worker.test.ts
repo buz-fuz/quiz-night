@@ -36,7 +36,7 @@ describe("quizzes", () => {
     const code = await createQuiz("Lookup");
     const res = await call(`/api/quizzes/${code.toLowerCase()}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ quiz: { code, title: "Lookup" } });
+    expect(await res.json()).toEqual({ quiz: { code, title: "Lookup", theme: "classic" } });
     expect((await call("/api/quizzes/ZZZZ")).status).toBe(404);
   });
 });

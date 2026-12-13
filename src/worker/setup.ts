@@ -1,6 +1,7 @@
 // Quiz setup: rounds and questions. Pure functions over the quiz's SQLite database.
 // Each returns null on success or a user-facing error message.
 
+import { isThemeId } from "../shared/themes";
 import { imageKeys } from "./images";
 import {
   cleanText,
@@ -97,6 +98,12 @@ export function updateQuizTitle(sql: SqlStorage, title: unknown): Result {
   const t = cleanText(title, LIMITS.quizTitle);
   if (!t) return "Give the quiz a title";
   sql.exec("UPDATE quiz SET title = ? WHERE id = 1", t);
+  return null;
+}
+
+export function setTheme(sql: SqlStorage, theme: unknown): Result {
+  if (!isThemeId(theme)) return "Unknown theme";
+  sql.exec("UPDATE quiz SET theme = ? WHERE id = 1", theme);
   return null;
 }
 

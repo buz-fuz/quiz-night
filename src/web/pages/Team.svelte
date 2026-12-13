@@ -3,6 +3,7 @@
   import { LIMITS, formatMarks, imageUrl, ordinal, type StateSync, type TeamRound } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
+  import { useQuizTheme } from "../lib/theme.svelte";
   import { teamCredential } from "../lib/storage";
 
   const props: { code: string } = $props();
@@ -12,6 +13,7 @@
 
   const cred = teamCredential.get(code);
   let sync = $state<StateSync | null>(null);
+  useQuizTheme(code, () => sync?.quiz.theme);
   let socket = $state<QuizSocket | null>(null);
   /** What the team has typed, by question id. */
   let drafts = $state<Record<number, string>>({});
