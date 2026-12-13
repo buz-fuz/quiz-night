@@ -11,6 +11,10 @@
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { adminToken } from "../lib/storage";
+  import SchemeToggle from "../components/SchemeToggle.svelte";
+  import { useAdminScheme } from "../lib/scheme.svelte";
+
+  useAdminScheme();
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -86,6 +90,7 @@
       <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
+      <SchemeToggle />
       <span class="muted row" style="gap: 6px; font-size: 14px">
         <span class="status-dot" class:on={socket?.status === "open"}></span>
         {socket?.status === "open" ? "Live" : "Connecting…"}

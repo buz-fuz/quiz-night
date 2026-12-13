@@ -202,7 +202,7 @@
   .tvbox { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); gap: 10px; }
   .tvbox p { margin: 0; }
   .tvbox select { min-height: 40px; flex: 1; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-  .tvbox button.on { background: var(--ink); color: var(--on-solid); }
+  .tvbox button.on { background: var(--ink); color: var(--on-ink); }
   .big { min-height: 52px; font-size: 17px; }
   hr { border: none; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 </style>

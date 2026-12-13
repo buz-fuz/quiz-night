@@ -1,0 +1,62 @@
+/*
+ * Dark mode for the admin pages. Overrides the screen tokens only; the TV
+ * and phones are unaffected because the attribute is set only while an
+ * admin page is shown (see lib/scheme.svelte.ts).
+ */
+:root[data-scheme="dark"] {
+  color-scheme: dark; /* native selects, number inputs, scrollbars */
+
+  --bg: #0d1117;
+  --card: #161b22;
+  --fill: #21262d;
+  --ink: #e6edf3;
+  --ink-2: #c9d1d9;
+  --muted: #9da7b3;
+  --faint: #7d8590;
+  --line: #30363d;
+  --line-soft: #262c34;
+  --line-strong: #484f58;
+  --on-solid: #ffffff;
+  --on-ink: #0d1117;
+  --overlay: rgba(0, 0, 0, 0.85);
+  --overlay-ink: #ffffff;
+  --live: #3fb950;
+
+  --accent: #1f6feb;
+  --accent-ink: #ffffff;
+  --link: #58a6ff;
+  --accent-soft: #0f2340;
+  --accent-tint: #15325c;
+  --accent-line: #1f4a85;
+  --accent-line-strong: #388bfd;
+  --accent-deep: #a5c8ff;
+
+  --good: #56d364;
+  --good-solid: #238636;
+  --good-edge: #2ea043;
+  --good-line: #2f6f3a;
+  --good-soft: #12361d;
+  --good-faint: #0f2417;
+  --bad: #ff7b72;
+  --bad-solid: #da3633;
+  --bad-edge: #f85149;
+  --bad-line: #8e2a28;
+  --bad-soft: #42171a;
+  --bad-faint: #2a1416;
+  --warn-solid: #a15c07;
+  --warn-edge: #d29922;
+  --warn-line: #7a5512;
+  --warn-soft: #3b2a0c;
+  --warn-faint: #251c0b;
+  --warn-deep: #e3b341;
+  --highlight: #e3b341;
+  --flash: #3a3410;
+  --locked-soft: #26215c;
+  --locked-deep: #c4b5fd;
+}
+
+/* Selects with a custom border but no background fall back to a grey system fill. */
+:root[data-scheme="dark"] select {
+  background-color: var(--card);
+  color: var(--ink);
+}

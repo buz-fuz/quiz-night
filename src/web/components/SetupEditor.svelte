@@ -203,7 +203,7 @@
   .seg button { border-radius: 0; }
   .seg button:first-child { border-radius: 8px 0 0 8px; }
   .seg button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
-  .seg button.on { background: var(--ink); color: var(--on-solid); border-color: var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
   table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   th, td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
   th { font-size: 13px; color: var(--muted); font-weight: 600; }

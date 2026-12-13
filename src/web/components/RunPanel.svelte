@@ -244,7 +244,7 @@
   .seg button:first-child { border-radius: 8px 0 0 8px; }
   .seg button:last-child { border-radius: 0 8px 8px 0; }
   .seg button + button { border-left: none; }
-  .seg button.on { background: var(--ink); color: var(--on-solid); border-color: var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
   .warn { color: var(--bad); margin: 0; font-size: 14px; }
   .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }

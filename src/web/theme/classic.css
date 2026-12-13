@@ -26,7 +26,8 @@
   --line: #d1d5db;
   --line-soft: #e5e7eb;
   --line-strong: #9ca3af;
-  --on-solid: #fff;
+  --on-solid: #fff; /* text on solid good/warn/bad fills */
+  --on-ink: #fff; /* text on an --ink fill (selected segment buttons) */
   --overlay: rgba(0, 0, 0, 0.85);
   --overlay-ink: #fff;
   --live: #22c55e;
@@ -34,6 +35,7 @@
   /* Screen: accent (buttons, selection, info notes) */
   --accent: #2563eb;
   --accent-ink: #ffffff;
+  --link: var(--accent);
   --accent-soft: #eff6ff;
   --accent-tint: #dbeafe;
   --accent-line: #bfdbfe;

@@ -1,4 +1,5 @@
 @import "./theme/classic.css";
+@import "./theme/admin-dark.css";
 
 :root {
   font-family: var(--font-body);
@@ -30,7 +31,7 @@ input[type="text"], input[type="password"] {
   background: var(--card);
 }
 label { font-weight: 600; }
-a { color: var(--accent); }
+a { color: var(--link); }
 .error { color: var(--bad); }
 .muted { color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }

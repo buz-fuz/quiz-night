@@ -1,6 +1,10 @@
 <script lang="ts">
   import { api, ApiError } from "../lib/api";
   import { adminToken } from "../lib/storage";
+  import SchemeToggle from "../components/SchemeToggle.svelte";
+  import { useAdminScheme } from "../lib/scheme.svelte";
+
+  useAdminScheme();
 
   interface Quiz { code: string; title: string; createdAt: number }
 
@@ -66,7 +70,10 @@
 <main class="page" style="max-width: 760px">
   <div class="row" style="justify-content: space-between">
     <h1>Quiz master</h1>
-    {#if token}<button onclick={logout}>Log out</button>{/if}
+    <div class="row" style="gap: 8px">
+      <SchemeToggle />
+      {#if token}<button onclick={logout}>Log out</button>{/if}
+    </div>
   </div>
 
   {#if !token}
