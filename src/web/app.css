@@ -6,6 +6,8 @@
   font-family: var(--font-body);
   color: var(--ink);
   background: var(--bg);
+  background-image: var(--page-pattern);
+  min-height: 100%; /* so a background pattern spans the screen instead of tiling */
   -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box; }
