@@ -42,3 +42,16 @@ export const adminToken = {
   get: () => get("quiz-night:admin-token"),
   set: (token: string | null) => set("quiz-night:admin-token", token),
 };
+
+export type AdminScheme = "auto" | "light" | "dark";
+
+/** Admin light/dark preference. Per device, not per quiz. */
+export const adminSchemePref = {
+  get(): AdminScheme {
+    const v = get("quiz-night:admin-scheme");
+    return v === "light" || v === "dark" ? v : "auto";
+  },
+  set(value: AdminScheme): void {
+    set("quiz-night:admin-scheme", value === "auto" ? null : value);
+  },
+};

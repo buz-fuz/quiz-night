@@ -76,7 +76,7 @@
 
 <style>
   .team { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; }
-  .rejoin { flex-basis: 100%; padding: 10px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; color: #1e3a8a; }
+  .rejoin { flex-basis: 100%; padding: 10px 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 8px; color: var(--accent-deep); }
   .rejoin b { font-size: 22px; letter-spacing: 0.08em; margin: 0 6px; }
   .danger { color: var(--bad); }
 </style>

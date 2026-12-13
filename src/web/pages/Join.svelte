@@ -90,7 +90,7 @@
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <button class="primary" type="submit" disabled={busy || title === null}>{busy ? "Joining…" : "Join quiz"}</button>
     </form>
-    <p class="card" style="background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; margin: 0">
+    <p class="card" style="background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-deep); margin: 0">
       One phone per team. This phone becomes your team's answer sheet. If it runs out of battery, ask the quiz master for a
       rejoin code and use it on another phone.
     </p>

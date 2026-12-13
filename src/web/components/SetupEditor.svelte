@@ -192,7 +192,7 @@
   .editor { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
   .rounds { flex: 0 1 240px; display: flex; flex-direction: column; gap: 6px; }
   .round { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; height: auto; }
-  .round.active { background: #eff6ff; border-color: #93c5fd; color: #1e3a8a; font-weight: 600; }
+  .round.active { background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .round .meta { font-size: 13px; font-weight: 400; color: var(--muted); }
   .add { border-style: dashed; }
   .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
@@ -203,9 +203,9 @@
   .seg button { border-radius: 0; }
   .seg button:first-child { border-radius: 8px 0 0 8px; }
   .seg button:last-child { border-radius: 0 8px 8px 0; border-left: none; }
-  .seg button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .seg button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
   table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-  th, td { padding: 6px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
   th { font-size: 13px; color: var(--muted); font-weight: 600; }
   .num { width: 36px; padding-top: 14px; }
   .ans { width: 30%; }
@@ -217,7 +217,7 @@
   .del button { min-width: 40px; padding: 0; }
   .spacer { flex: 1; }
   .danger { color: var(--bad); }
-  .note { padding: 12px 14px; border: 1px dashed #9ca3af; border-radius: 8px; background: var(--card); font-size: 14px; color: #374151; margin: 0; }
+  .note { padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); font-size: 14px; color: var(--ink-2); margin: 0; }
   .sr { position: absolute; left: -9999px; }
   @media (max-width: 700px) {
     .ans { width: auto; }

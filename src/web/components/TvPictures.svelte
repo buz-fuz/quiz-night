@@ -92,15 +92,15 @@
     min-width: 2.6em;
     padding: 0.1em 0.5em;
     border-radius: 999px;
-    background: rgba(17, 24, 39, 0.85);
-    border: 2px solid #f9fafb;
-    color: #f9fafb;
+    background: var(--tv-scrim);
+    border: 2px solid var(--tv-ink);
+    color: var(--tv-ink);
     font-weight: 800;
     font-size: clamp(1.2rem, 2.6vh, 2.4rem);
     text-align: center;
   }
   .single { position: absolute; inset: 0; }
   .single .badge { font-size: clamp(2rem, 5vh, 4rem); }
-  .of { font-weight: 400; color: #d1d5db; font-size: 0.6em; }
-  .missing { width: 100%; height: 100%; display: grid; place-items: center; border: 2px dashed #4b5563; border-radius: 8px; color: #6b7280; font-size: 1.4rem; }
+  .of { font-weight: 400; color: var(--tv-ink-3); font-size: 0.6em; }
+  .missing { width: 100%; height: 100%; display: grid; place-items: center; border: 2px dashed var(--tv-line-dashed); border-radius: 8px; color: var(--tv-faint); font-size: 1.4rem; }
 </style>
