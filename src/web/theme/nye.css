@@ -1,6 +1,6 @@
 /*
- * New Year's Eve (black tie). Restrained: black, ivory and a little
- * champagne. Gold is kept to hairlines, the leader and a few labels.
+ * New Year's Eve (black tie). Restrained: midnight navy, ivory and a
+ * little pale champagne, kept to hairlines, the leader and a few labels.
  *
  * Type: Gilda Display (headings, numbers) and Raleway, light (everything else),
  * both SIL OFL 1.1, self-hosted, only downloaded when this theme is in use.
@@ -28,96 +28,96 @@
   --tv-score-weight: 500;
 
   /* Screen (phones, join page) */
-  --bg: #0b0b0b;
-  --card: #141414;
-  --fill: #1c1c1c;
-  --ink: #f2eee6;
-  --ink-2: #dcd7cd;
-  --muted: #a6a199;
-  --faint: #8c8780;
-  --line: #2b2b2b;
-  --line-soft: #202020;
-  --line-strong: #474540;
+  --bg: #0a1120;
+  --card: #111a2e;
+  --fill: #18223a;
+  --ink: #f3efe6;
+  --ink-2: #e3ded3;
+  --muted: #a3a9b5;
+  --faint: #8d94a3;
+  --line: #24304a;
+  --line-soft: #1b2539;
+  --line-strong: #3c4a66;
   --on-solid: #ffffff;
-  --on-ink: #0b0b0b;
-  --overlay: rgba(0, 0, 0, 0.92);
-  --overlay-ink: #f2eee6;
-  --live: #7fcfa4;
+  --on-ink: #0a1120;
+  --overlay: rgba(5, 9, 18, 0.92);
+  --overlay-ink: #f3efe6;
+  --live: #6fc6a3;
   --page-pattern: none;
 
-  /* Buttons are ivory on black; champagne marks selection and links. */
-  --accent: #f2eee6;
-  --accent-ink: #0b0b0b;
-  --link: #c8ad7f;
-  --accent-soft: #171614;
-  --accent-tint: #22201c;
-  --accent-line: #3a362f;
-  --accent-line-strong: #c8ad7f;
-  --accent-deep: #e6dccb;
+  /* Buttons are ivory on navy; champagne marks selection and links. */
+  --accent: #f3efe6;
+  --accent-ink: #0a1120;
+  --link: #d2bd94;
+  --accent-soft: #121c31;
+  --accent-tint: #1b2741;
+  --accent-line: #2e3b57;
+  --accent-line-strong: #d2bd94;
+  --accent-deep: #e8dcc4;
 
-  --good: #7fcfa4;
-  --good-solid: #1f6b4a;
-  --good-edge: #3f9c72;
-  --good-line: #2a4d3d;
-  --good-soft: #13241c;
-  --good-faint: #101b16;
-  --bad: #e79a9a;
-  --bad-solid: #8e2b35;
-  --bad-edge: #b8505c;
-  --bad-line: #4d2a2e;
-  --bad-soft: #261518;
-  --bad-faint: #1c1213;
-  --warn-solid: #7d6326;
-  --warn-edge: #b8975a;
-  --warn-line: #4a3f28;
-  --warn-soft: #221d14;
-  --warn-faint: #191612;
-  --warn-deep: #dcc59a;
-  --highlight: #c8ad7f;
-  --flash: #26221a;
-  --locked-soft: #1e1d24;
-  --locked-deep: #c9c4dc;
+  --good: #7fd0ae;
+  --good-solid: #1d6b52;
+  --good-edge: #4fae8f;
+  --good-line: #24504a;
+  --good-soft: #112a2a;
+  --good-faint: #0e2024;
+  --bad: #ee9aa8;
+  --bad-solid: #8f2d42;
+  --bad-edge: #c4566a;
+  --bad-line: #4f2a3a;
+  --bad-soft: #2a1626;
+  --bad-faint: #1e1322;
+  --warn-solid: #7a6328;
+  --warn-edge: #d2bd94;
+  --warn-line: #4a4330;
+  --warn-soft: #22232a;
+  --warn-faint: #181c26;
+  --warn-deep: #e8d9b9;
+  --highlight: #d2bd94;
+  --flash: #262a30;
+  --locked-soft: #1d2240;
+  --locked-deep: #c9cdef;
 
   /* TV */
-  --tv-bg: #080808;
-  --tv-ink: #f4f0e8;
-  --tv-ink-2: #e2ddd3;
-  --tv-ink-3: #c4bfb5;
-  --tv-muted: #9c978f;
-  --tv-faint: #87827a;
-  --tv-panel: #121212;
-  --tv-line: #2a2a2a;
-  --tv-line-dashed: #3d3d3d;
-  --tv-scrim: rgba(8, 8, 8, 0.85);
+  --tv-bg: #0a1120;
+  --tv-ink: #f3efe6;
+  --tv-ink-2: #e3ded3;
+  --tv-ink-3: #c4c0b6;
+  --tv-muted: #9ea3ad;
+  --tv-faint: #8a909c;
+  --tv-panel: #111a2e;
+  --tv-line: #24304a;
+  --tv-line-dashed: #34425f;
+  --tv-scrim: rgba(10, 17, 32, 0.85);
   --tv-on-solid: #ffffff;
   --tv-qr-bg: #ffffff;
-  --tv-heading: #f4f0e8;
-  --tv-rule: rgba(200, 173, 127, 0.35);
-  --tv-pattern: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.55));
-  --tv-frame: 1px solid rgba(200, 173, 127, 0.28);
+  --tv-heading: #f3efe6;
+  --tv-rule: rgba(210, 189, 148, 0.35);
+  --tv-pattern: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.4));
+  --tv-frame: 1px solid rgba(210, 189, 148, 0.3);
   --tv-corners: none;
   --tv-corners-compact: none;
   --tv-compact-pad: 2.5vh 4vw;
 
-  --tv-good-bg: #10251b;
-  --tv-good-solid: #1a4732;
-  --tv-good-edge: #4fae82;
-  --tv-good-text: #8fd4b0;
-  --tv-part-bg: #262011;
-  --tv-part-edge: #c8ad7f;
-  --tv-bad-bg: #2a1316;
-  --tv-bad-edge: #c0505e;
-  --tv-bad-text: #eab0b6;
-  --tv-dock: #8e2b35;
-  --tv-away-bg: #1a1a1a;
-  --tv-away-edge: #4a463e;
-  --tv-away-ink: #dcd3c2;
+  --tv-good-bg: #0f2a2a;
+  --tv-good-solid: #1a4a40;
+  --tv-good-edge: #4fae8f;
+  --tv-good-text: #8fd6b8;
+  --tv-part-bg: #22263a;
+  --tv-part-edge: #d2bd94;
+  --tv-bad-bg: #2c1520;
+  --tv-bad-edge: #c4566a;
+  --tv-bad-text: #f0b3bf;
+  --tv-dock: #8f2d42;
+  --tv-away-bg: #111a2e;
+  --tv-away-edge: #34425f;
+  --tv-away-ink: #e3ded3;
 
-  --tv-leader-bg: #15130f;
-  --tv-gold: #c8ad7f;
-  --tv-gold-text: #e3cfa6;
-  --tv-bar: rgba(244, 240, 232, 0.06);
-  --tv-bar-leader: rgba(200, 173, 127, 0.16);
+  --tv-leader-bg: #131c31;
+  --tv-gold: #d2bd94;
+  --tv-gold-text: #e8d9b9;
+  --tv-bar: rgba(243, 239, 230, 0.06);
+  --tv-bar-leader: rgba(210, 189, 148, 0.1);
 }
 
 /* Raleway's default figures are old-style; scores and codes read better lining. */
