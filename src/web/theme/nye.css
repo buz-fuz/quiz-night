@@ -2,29 +2,30 @@
  * New Year's Eve (black tie). Restrained: black, ivory and a little
  * champagne. Gold is kept to hairlines, the leader and a few labels.
  *
- * Type: Cormorant Garamond (headings, numbers) and Jost (everything else),
+ * Type: Gilda Display (headings, numbers) and Raleway, light (everything else),
  * both SIL OFL 1.1, self-hosted, only downloaded when this theme is in use.
  * The fireworks come in stage 4.
  */
-@import "@fontsource-variable/cormorant-garamond/wght.css";
-@import "@fontsource-variable/cormorant-garamond/wght-italic.css";
-@import "@fontsource-variable/jost/wght.css";
+@import "@fontsource/gilda-display/400.css";
+@import "@fontsource-variable/raleway/wght.css";
+@import "@fontsource-variable/raleway/wght-italic.css";
 
 [data-theme="nye"] {
   color-scheme: dark;
 
-  --font-body: "Jost Variable", "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Cormorant Garamond Variable", Garamond, Georgia, serif;
-  --display-weight: 500;
+  --font-body: "Raleway Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Gilda Display", Didot, "Bodoni 72", Georgia, serif;
+  --body-weight: 300;
+  --display-weight: 400; /* Gilda has one weight; avoid faux bold */
   --display-tracking: 0.01em;
-  --tv-subtitle-style: italic;
+  --tv-subtitle-style: normal; /* Gilda has no italic; avoid faux italic */
   --tv-label-case: uppercase;
   --tv-label-tracking: 0.14em;
   --tv-label-strong-weight: 500;
-  --display-numerals: lining-nums; /* Cormorant's old-style 1 reads as an I */
-  --tv-answer-weight: 500;
-  --tv-name-weight: 500;
-  --tv-score-weight: 600;
+  --display-numerals: lining-nums;
+  --tv-answer-weight: 400;
+  --tv-name-weight: 400;
+  --tv-score-weight: 500;
 
   /* Screen (phones, join page) */
   --bg: #0b0b0b;
@@ -117,6 +118,11 @@
   --tv-gold-text: #e3cfa6;
   --tv-bar: rgba(244, 240, 232, 0.06);
   --tv-bar-leader: rgba(200, 173, 127, 0.16);
+}
+
+/* Raleway's default figures are old-style; scores and codes read better lining. */
+[data-theme="nye"] {
+  font-variant-numeric: lining-nums;
 }
 
 /* Champagne focus outline on phones (answer boxes, buttons). */
