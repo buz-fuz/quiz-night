@@ -4,6 +4,7 @@
   import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvPictures from "../components/TvPictures.svelte";
+  import TvScoreboard from "../components/TvScoreboard.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
 
@@ -75,7 +76,7 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || !!sync?.answersView}>
+  <main class="tv" class:pictures={pictureMode || !!sync?.answersView || !!sync?.scoreboard}>
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
@@ -85,7 +86,9 @@
       </div>
     </header>
 
-    {#if sync?.answersView}
+    {#if sync?.scoreboard}
+      <TvScoreboard board={sync.scoreboard} />
+    {:else if sync?.answersView}
       <TvAnswers code={code!} view={sync.answersView} />
     {:else if current && pictureMode}
       <section class="picture-round">

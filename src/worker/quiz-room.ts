@@ -14,7 +14,9 @@ import type { Env } from "./env";
 import { migrate } from "./schema";
 import * as answers from "./answers";
 import * as asking from "./asking";
+import * as exporter from "./export";
 import * as images from "./images";
+import * as scoring from "./scoring";
 import * as setup from "./setup";
 import * as teams from "./teams";
 
@@ -90,6 +92,12 @@ export class QuizRoom extends DurableObject<Env> {
     const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId));
     if (!err) this.broadcastState();
     return err;
+  }
+
+  /** Admin CSV download (the Worker has checked the login). */
+  exportCsv(kind: "answers" | "scores"): string | null {
+    if (!this.quizRow()) return null;
+    return kind === "answers" ? exporter.answersCsv(this.sql) : exporter.scoresCsv(this.sql);
   }
 
   getImage(key: string, variant: "tv" | "thumb"): { mime: string; bytes: ArrayBuffer } | null {
@@ -287,6 +295,20 @@ export class QuizRoom extends DurableObject<Env> {
         return answers.addDeduction(this.sql, msg.teamId, msg.questionId, msg.points, msg.reason);
       case "deduction.remove":
         return answers.removeDeduction(this.sql, msg.id);
+      case "adjustment.add":
+        return scoring.addAdjustment(this.sql, msg.teamId, msg.points, msg.reason);
+      case "adjustment.remove":
+        return scoring.removeAdjustment(this.sql, msg.id);
+      case "scoreboard.show":
+        return scoring.showScoreboard(this.sql, msg.mode, msg.roundId);
+      case "scoreboard.hide":
+        return scoring.hideScoreboard(this.sql);
+      case "final.start":
+        return scoring.startFinal(this.sql);
+      case "final.step":
+        return scoring.stepFinal(this.sql, msg.all);
+      case "quiz.reopen":
+        return scoring.reopen(this.sql);
       case "team.rejoinCode": {
         const r = teams.issueRejoinCode(this.sql, msg.teamId);
         return typeof r === "string" ? null : r.error;
@@ -342,10 +364,14 @@ export class QuizRoom extends DurableObject<Env> {
       state.absences = asking.absences(this.sql);
       state.revealed = answers.revealedIds(this.sql);
       state.deductions = answers.deductions(this.sql);
+      state.standings = scoring.standings(this.sql);
+      state.adjustments = scoring.adjustments(this.sql);
     }
     if (info.role !== "team") {
       const view = answers.answersView(this.sql, isAdmin);
       if (view) state.answersView = view;
+      const board = scoring.scoreboard(this.sql);
+      if (board) state.scoreboard = board;
     }
     if (info.role !== "team") state.away = asking.awaySummary(this.sql);
     if (info.role === "team" && info.teamId) {
@@ -357,6 +383,14 @@ export class QuizRoom extends DurableObject<Env> {
         state.myMarks = answers.teamMarks(this.sql, info.teamId);
         state.myDeductions = answers.deductions(this.sql, info.teamId);
         state.myScore = answers.teamScore(this.sql, info.teamId);
+      }
+      if (quiz.phase === "finished") {
+        // Final score includes the quiz master's adjustments.
+        const fin = scoring.finalPosition(this.sql, info.teamId);
+        if (fin) {
+          state.myScore = fin.total;
+          state.myPosition = { position: fin.position, joint: fin.joint, of: fin.of };
+        }
       }
     }
     return state;

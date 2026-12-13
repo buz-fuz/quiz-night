@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { LIMITS, formatMarks, imageUrl, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { LIMITS, formatMarks, imageUrl, ordinal, type StateSync, type TeamRound } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { teamCredential } from "../lib/storage";
@@ -187,7 +187,14 @@
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
   {:else if sync}
-    {#if scoring}
+    {#if sync.myPosition}
+      <div class="final card" data-testid="my-position">
+        <div class="place">{sync.myPosition.joint ? "Joint " : ""}{ordinal(sync.myPosition.position)}</div>
+        <div>of {sync.myPosition.of} teams · final score <b>{formatMarks(sync.myScore ?? 0)}</b></div>
+        {#if sync.myPosition.position === 1}<div class="trophy">🏆 Winners!</div>{/if}
+        <div class="muted" style="font-size: 13px">Thanks for playing.</div>
+      </div>
+    {:else if scoring}
       <div class="score card" data-testid="my-score">
         <span>Answers are being revealed on the TV</span>
         <span class="total">Score <b>{formatMarks(sync.myScore ?? 0)}</b></span>
@@ -310,6 +317,21 @@
   }
   .answer input:disabled {
     opacity: 0.75;
+  }
+  .final {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .final .place {
+    font-size: 40px;
+    font-weight: 800;
+  }
+  .trophy {
+    font-size: 22px;
+    font-weight: 700;
+    color: #a16207;
   }
   .score {
     display: flex;

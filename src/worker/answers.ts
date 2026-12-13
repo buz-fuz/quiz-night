@@ -62,7 +62,7 @@ export function startAnswers(sql: SqlStorage): Result {
 /** Back to the asking phase (started by mistake, or a round needs reopening). Marks are kept. */
 export function stopAnswers(sql: SqlStorage): Result {
   if (phase(sql) !== "answers") return null;
-  sql.exec("UPDATE quiz SET phase = 'asking', show_correct = 0 WHERE id = 1");
+  sql.exec("UPDATE quiz SET phase = 'asking', show_correct = 0, tv_scoreboard = NULL, final_revealed = 0 WHERE id = 1");
   return null;
 }
 
