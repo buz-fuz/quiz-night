@@ -117,6 +117,9 @@
   --tv-gold: #d2bd94;
   --tv-gold-text: #e8d9b9;
   --tv-bar: rgba(243, 239, 230, 0.06);
+  /* Fireworks: champagne, ivory, silver and pale gold, with a rare blush or ice blue. */
+  --tv-sparks: #d2bd94 #f3efe6 #c9ccd3 #e8d9b9;
+  --tv-sparks-rare: #e7b9c1 #b9d3ea;
   --tv-bar-leader: rgba(210, 189, 148, 0.1);
 }
 

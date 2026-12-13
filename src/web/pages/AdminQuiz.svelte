@@ -91,7 +91,12 @@
       <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
-      {#if sync}<ThemePicker value={sync.quiz.theme} onchange={(theme) => send({ type: "quiz.theme", theme })} />{/if}
+      {#if sync}<ThemePicker
+          value={sync.quiz.theme}
+          onchange={(theme) => send({ type: "quiz.theme", theme })}
+          motion={sync.quiz.motion}
+          onmotion={(motion) => send({ type: "quiz.motion", motion })}
+        />{/if}
       <SchemeToggle />
       <span class="muted row" style="gap: 6px; font-size: 14px">
         <span class="status-dot" class:on={socket?.status === "open"}></span>

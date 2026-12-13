@@ -2,6 +2,8 @@
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
   import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import { hasFireworks } from "../../shared/themes";
+  import Fireworks from "../components/Fireworks.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
@@ -43,6 +45,13 @@
       .sort((a, b) => b.count - a.count || b.totalMs - a.totalMs),
   );
 
+  const theme = $derived(sync?.quiz.theme);
+  const motion = $derived(sync?.quiz.motion ?? "off");
+  /** While answers or pictures are up the backdrop drops to Calm; holding screens get the full show. */
+  const background = $derived(
+    motion === "off" ? "off" : motion === "calm" || pictureMode || !!sync?.answersView ? "calm" : "full",
+  );
+
   function pick(e: SubmitEvent) {
     e.preventDefault();
     const c = normaliseQuizCode(entered);
@@ -79,6 +88,9 @@
     </footer>
   {/snippet}
   <main class="tv" class:pictures={pictureMode || !!sync?.answersView || !!sync?.scoreboard}>
+    {#if theme && hasFireworks(theme)}
+      <Fireworks {background} celebrations={motion === "full"} {theme} />
+    {/if}
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">

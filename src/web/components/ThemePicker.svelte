@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { THEMES, type ThemeId } from "../../shared/themes";
+  import { hasFireworks, MOTIONS, THEMES, type MotionId, type ThemeId } from "../../shared/themes";
 
-  const { value, onchange }: { value: ThemeId; onchange: (theme: ThemeId) => void } = $props();
+  const {
+    value,
+    onchange,
+    motion,
+    onmotion,
+  }: { value: ThemeId; onchange: (theme: ThemeId) => void; motion: MotionId; onmotion: (motion: MotionId) => void } =
+    $props();
 </script>
 
 <!-- Changes the TV and every phone straight away. The tiles preview the chosen theme. -->
@@ -10,6 +16,12 @@
   <select id="theme-select" {value} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value as ThemeId)}>
     {#each THEMES as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
   </select>
+  {#if hasFireworks(value)}
+    <label for="motion-select" title="TV only. Full: fireworks and celebrations. Calm: rare, dim fireworks. Off: still.">Fireworks</label>
+    <select id="motion-select" value={motion} onchange={(e) => onmotion((e.currentTarget as HTMLSelectElement).value as MotionId)}>
+      {#each MOTIONS as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+    </select>
+  {/if}
   <div class="previews" data-theme={value} aria-hidden="true" title="Preview: TV and phone">
     <div class="tv-tile">
       <span class="q">Q1</span>
@@ -25,7 +37,7 @@
 <style>
   .picker { gap: 8px; font-size: 14px; }
   label { font-weight: 600; }
-  select { min-height: 32px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--card); color: var(--ink); padding: 0 6px; }
+  select { flex: none; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--card); color: var(--ink); padding: 0 6px; }
   .previews { display: inline-flex; gap: 6px; align-items: flex-end; }
   .tv-tile { width: 64px; height: 36px; border-radius: 4px; background: var(--tv-bg); border: 1px solid var(--tv-line); padding: 3px 4px; display: flex; flex-direction: column; justify-content: space-between; }
   .q { font-family: var(--font-display); font-size: 9px; font-weight: 700; line-height: 1; color: var(--tv-gold-text); }

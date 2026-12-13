@@ -1,7 +1,7 @@
 // Quiz setup: rounds and questions. Pure functions over the quiz's SQLite database.
 // Each returns null on success or a user-facing error message.
 
-import { isThemeId } from "../shared/themes";
+import { isMotionId, isThemeId } from "../shared/themes";
 import { imageKeys } from "./images";
 import {
   cleanText,
@@ -104,6 +104,12 @@ export function updateQuizTitle(sql: SqlStorage, title: unknown): Result {
 export function setTheme(sql: SqlStorage, theme: unknown): Result {
   if (!isThemeId(theme)) return "Unknown theme";
   sql.exec("UPDATE quiz SET theme = ? WHERE id = 1", theme);
+  return null;
+}
+
+export function setMotion(sql: SqlStorage, motion: unknown): Result {
+  if (!isMotionId(motion)) return "Unknown animation setting";
+  sql.exec("UPDATE quiz SET motion = ? WHERE id = 1", motion);
   return null;
 }
 
