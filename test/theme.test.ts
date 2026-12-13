@@ -58,4 +58,25 @@ describe("themes", () => {
     expect(await phone.next()).toMatchObject({ type: "error", code: "forbidden" });
     expect(await publicTheme(code)).toBe("classic");
   });
+
+  it("animation setting: defaults to Full, reaches the TV, and is the quiz master's alone", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    const tv = await openSocket(code, "role=tv");
+    expect((await tv.nextState()).quiz.motion).toBe("full");
+    await Promise.all([admin.drain(), tv.drain()]);
+
+    admin.send({ type: "quiz.motion", motion: "calm" });
+    expect((await admin.nextState()).quiz.motion).toBe("calm");
+    expect((await tv.nextState()).quiz.motion).toBe("calm");
+
+    admin.send({ type: "quiz.motion", motion: "wild" });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "Unknown animation setting" });
+    expect((await admin.latestState()).quiz.motion).toBe("calm");
+
+    tv.send({ type: "quiz.motion", motion: "off" });
+    expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
+    const tv2 = await openSocket(code, "role=tv");
+    expect((await tv2.nextState()).quiz.motion).toBe("calm");
+  });
 });

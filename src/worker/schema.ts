@@ -109,6 +109,9 @@ export const MIGRATIONS: string[] = [
   /* 7: themes */ `
   ALTER TABLE quiz ADD COLUMN theme TEXT NOT NULL DEFAULT 'classic';
   `,
+  /* 8: TV animation setting */ `
+  ALTER TABLE quiz ADD COLUMN motion TEXT NOT NULL DEFAULT 'full';
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

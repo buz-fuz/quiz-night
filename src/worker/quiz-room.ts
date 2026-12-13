@@ -1,4 +1,4 @@
-import type { ThemeId } from "../shared/themes";
+import type { MotionId, ThemeId } from "../shared/themes";
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE_UNKNOWN_TEAM,
@@ -254,6 +254,8 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.updateQuizTitle(this.sql, msg.title);
       case "quiz.theme":
         return setup.setTheme(this.sql, msg.theme);
+      case "quiz.motion":
+        return setup.setMotion(this.sql, msg.motion);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
       case "round.update":
@@ -328,9 +330,11 @@ export class QuizRoom extends DurableObject<Env> {
 
   // ---- state ----
 
-  private quizRow(): { code: string; title: string; phase: QuizPhase; theme: ThemeId } | undefined {
+  private quizRow(): { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId } | undefined {
     return this.sql
-      .exec<{ code: string; title: string; phase: QuizPhase; theme: ThemeId }>("SELECT code, title, phase, theme FROM quiz WHERE id = 1")
+      .exec<{ code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId }>(
+        "SELECT code, title, phase, theme, motion FROM quiz WHERE id = 1",
+      )
       .toArray()[0];
   }
 

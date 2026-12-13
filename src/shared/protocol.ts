@@ -1,5 +1,5 @@
 // Messages exchanged over the quiz-room WebSocket. Shared by the Worker and the browser.
-import type { ThemeId } from "./themes";
+import type { MotionId, ThemeId } from "./themes";
 
 export type Role = "tv" | "admin" | "team";
 
@@ -178,7 +178,7 @@ export interface Absence {
 export interface StateSync {
   type: "state.sync";
   role: Role;
-  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId };
+  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId };
   teams: TeamSummary[];
   /** Present only for the team role: who this connection is. */
   you?: { teamId: string; name: string };
@@ -261,6 +261,7 @@ export interface Ping {
 export type AdminMessage =
   | { type: "quiz.update"; title: string }
   | { type: "quiz.theme"; theme: ThemeId }
+  | { type: "quiz.motion"; motion: MotionId }
   | { type: "round.add"; roundType: RoundType; title?: string }
   | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout }
   | { type: "round.move"; roundId: number; direction: "up" | "down" }

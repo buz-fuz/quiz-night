@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatMarks, ordinal, type Scoreboard } from "../../shared/protocol";
+  import { celebrate } from "../lib/fireworks";
 
   const { board }: { board: Scoreboard } = $props();
 
@@ -18,6 +19,14 @@
   const slots = $derived(hidden + board.rows.length);
   const twoCols = $derived(slots > 12);
   const winners = $derived(board.mode === "final" && board.complete ? board.rows.filter((r) => r.position === 1) : []);
+
+  // The winner reveal gets the big display, once each time it happens.
+  let celebrated = false;
+  $effect(() => {
+    const show = winners.length > 0;
+    if (show && !celebrated) celebrate({ kind: "winner" });
+    celebrated = show;
+  });
 </script>
 
 <section class="board" data-testid="tv-scoreboard" data-mode={board.mode}>

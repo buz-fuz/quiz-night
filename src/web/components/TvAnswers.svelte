@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatMarks, imageUrl, type AnswersView, type RevealCard } from "../../shared/protocol";
+  import { celebrate } from "../lib/fireworks";
 
   const { code, view }: { code: string; view: AnswersView } = $props();
 
@@ -32,6 +33,30 @@
     return c.marks >= q.maxMarks ? "right" : "part";
   }
 
+  // A card turning fully correct while on screen gets a small burst from its tick. Cards that
+  // arrive already marked (a reload, a new question) don't.
+  let gridEl = $state<HTMLElement>();
+  let seenKey = "";
+  let seen = new Map<string, string>();
+  $effect(() => {
+    const key = `${view.round.number}:${q.number}:${view.revealed}`;
+    const now = new Map(cards.map((c) => [c.teamId, status(c)]));
+    const fresh = key !== seenKey;
+    const prev = seen;
+    seenKey = key;
+    seen = now;
+    if (fresh || !gridEl) return;
+    let fired = 0;
+    for (const [teamId, s] of now) {
+      if (s !== "right" || prev.get(teamId) === "right" || fired >= 8) continue;
+      const mark = gridEl.querySelector(`[data-team="${CSS.escape(teamId)}"] .mark`);
+      if (!mark) continue;
+      const r = mark.getBoundingClientRect();
+      celebrate({ kind: "answer", x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      fired++;
+    }
+  });
+
   function markLabel(c: RevealCard): string {
     const s = status(c);
     if (s === "right") return q.maxMarks === 1 ? "✓" : `✓ ${formatMarks(c.marks!)}`;
@@ -62,9 +87,9 @@
         </div>
       {:else}
         <div class="grid-wrap" bind:clientWidth={width} bind:clientHeight={height}>
-          <div class="grid" style:grid-template-columns={`repeat(${cols}, 1fr)`} style:grid-template-rows={`repeat(${rows}, 1fr)`}>
+          <div class="grid" bind:this={gridEl} style:grid-template-columns={`repeat(${cols}, 1fr)`} style:grid-template-rows={`repeat(${rows}, 1fr)`}>
             {#each cards as c, i (c.teamId)}
-              <div class="card {status(c)}" style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
+              <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
                 <div class="team">
                   <span class="name">{c.teamName}</span>
                   {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
