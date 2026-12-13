@@ -70,10 +70,7 @@
 <main class="page" style="max-width: 760px">
   <div class="row" style="justify-content: space-between">
     <h1>Quiz master</h1>
-    <div class="row" style="gap: 8px">
-      <SchemeToggle />
-      {#if token}<button onclick={logout}>Log out</button>{/if}
-    </div>
+    <SchemeToggle />
   </div>
 
   {#if !token}
@@ -116,5 +113,14 @@
         {/each}
       {/if}
     </section>
+
+    <footer class="foot">
+      <button class="logout" onclick={logout}>Log out</button>
+    </footer>
   {/if}
 </main>
+
+<style>
+  .foot { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .logout { min-height: 36px; font-size: 14px; padding: 0 14px; }
+</style>
