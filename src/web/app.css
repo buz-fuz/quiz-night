@@ -4,6 +4,7 @@
 
 :root {
   font-family: var(--font-body);
+  font-weight: var(--body-weight, normal);
   color: var(--ink);
   background: var(--bg);
   background-image: var(--page-pattern);

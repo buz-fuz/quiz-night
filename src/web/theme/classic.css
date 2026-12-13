@@ -15,6 +15,7 @@
   --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-body);
   /* Optional, left unset here so each element keeps its own default:
+     --body-weight                         weight of ordinary text
      --display-weight, --display-tracking  headings in --font-display
      --tv-subtitle-style                   round title and winner line (e.g. italic)
      --tv-label-case, --tv-label-tracking  small TV labels (e.g. uppercase, 0.12em)
