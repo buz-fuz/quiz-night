@@ -106,6 +106,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE quiz ADD COLUMN scoreboard_round_id INTEGER;
   ALTER TABLE quiz ADD COLUMN final_revealed INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 7: themes */ `
+  ALTER TABLE quiz ADD COLUMN theme TEXT NOT NULL DEFAULT 'classic';
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

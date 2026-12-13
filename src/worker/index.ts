@@ -1,3 +1,4 @@
+import { DEFAULT_THEME } from "../shared/themes";
 import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "../shared/protocol";
 import type { ImageUpload } from "./images";
 import { bearerToken, issueAdminToken, safeEqual, verifyAdminToken } from "./auth";
@@ -79,7 +80,8 @@ export default {
       const code = normaliseQuizCode(decodeURIComponent(quizMatch[1]!));
       const quiz = QUIZ_CODE_PATTERN.test(code) ? await registry(env).getQuiz(code) : null;
       if (!quiz) return error(404, "no_quiz", "No quiz with that code");
-      return json({ quiz: { code: quiz.code, title: quiz.title } });
+      const theme = (await room(env, quiz.code).publicTheme()) ?? DEFAULT_THEME;
+      return json({ quiz: { code: quiz.code, title: quiz.title, theme } });
     }
 
     const teamsMatch = path.match(/^\/api\/quizzes\/([^/]+)\/teams$/);

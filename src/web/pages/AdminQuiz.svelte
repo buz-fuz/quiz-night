@@ -7,6 +7,7 @@
   import ScoresPanel from "../components/ScoresPanel.svelte";
   import SetupEditor from "../components/SetupEditor.svelte";
   import TeamsPanel from "../components/TeamsPanel.svelte";
+  import ThemePicker from "../components/ThemePicker.svelte";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -90,6 +91,7 @@
       <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
+      {#if sync}<ThemePicker value={sync.quiz.theme} onchange={(theme) => send({ type: "quiz.theme", theme })} />{/if}
       <SchemeToggle />
       <span class="muted row" style="gap: 6px; font-size: 14px">
         <span class="status-dot" class:on={socket?.status === "open"}></span>

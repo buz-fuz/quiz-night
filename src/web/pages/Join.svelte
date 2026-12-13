@@ -1,11 +1,16 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { teamCredential } from "../lib/storage";
+  import { useQuizTheme } from "../lib/theme.svelte";
+  import type { ThemeId } from "../../shared/themes";
 
   const { code }: { code: string } = $props();
 
   let title = $state<string | null>(null);
+  let theme = $state<ThemeId | undefined>(undefined);
+  useQuizTheme(untrack(() => code), () => theme); // page remounts if the code changes
   let loadError = $state("");
   let name = $state("");
   let error = $state("");
@@ -18,8 +23,11 @@
       navigate(`/team/${code}`, true);
       return;
     }
-    api<{ quiz: { title: string } }>(`/api/quizzes/${code}`)
-      .then((r) => (title = r.quiz.title))
+    api<{ quiz: { title: string; theme: ThemeId } }>(`/api/quizzes/${code}`)
+      .then((r) => {
+        title = r.quiz.title;
+        theme = r.quiz.theme;
+      })
       .catch((e: ApiError) => (loadError = e.status === 404 ? `There's no quiz with the code ${code}.` : e.message));
   });
 
