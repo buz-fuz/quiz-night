@@ -23,7 +23,7 @@
 <section class="board" data-testid="tv-scoreboard" data-mode={board.mode}>
   <h2>{title}</h2>
   {#if winners.length}
-    <div class="winner" data-testid="tv-winner">🏆 {winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
+    <div class="winner" data-testid="tv-winner">{winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
   {/if}
   <ol class="rows" class:two={twoCols} style:--n={twoCols ? Math.ceil(slots / 2) : slots}>
     {#each { length: hidden } as _, i (i)}
@@ -43,7 +43,7 @@
 <style>
   .board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vh; }
   h2 { font-size: 3rem; text-align: center; color: var(--tv-heading); }
-  .winner { font-family: var(--font-display); text-align: center; font-size: 2.4rem; font-weight: 800; color: var(--tv-gold-text); animation: glow 1.2s ease-in-out infinite alternate; }
+  .winner { font-family: var(--font-display); font-style: var(--tv-subtitle-style, normal); text-align: center; font-size: 2.4rem; font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-gold-text); animation: glow 1.2s ease-in-out infinite alternate; }
   @keyframes glow { from { text-shadow: 0 0 0 var(--tv-gold-text); } to { text-shadow: 0 0 24px var(--tv-gold); } }
   .rows {
     flex: 1;
@@ -74,9 +74,9 @@
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
   .row.first { border-color: var(--tv-gold); background: var(--tv-leader-bg); }
   .placeholder { animation: none; opacity: 0.35; border-style: dashed; }
-  .pos { flex: 0 0 4.2em; font-weight: 800; color: var(--tv-ink-3); z-index: 1; }
-  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; z-index: 1; }
-  .pts { font-weight: 800; z-index: 1; }
+  .pos { flex: 0 0 4.2em; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-ink-3); z-index: 1; }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--tv-name-weight, 600); z-index: 1; }
+  .pts { font-weight: var(--tv-score-weight, 800); z-index: 1; }
   .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tv-bar); transition: width 0.6s ease-out; }
   .row.first .bar { background: var(--tv-bar-leader); }
 </style>

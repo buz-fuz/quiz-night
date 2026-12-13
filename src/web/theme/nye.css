@@ -1,195 +1,126 @@
 /*
- * New Year's Eve (black tie): near-black, ivory text, gold accents,
- * emerald for right and garnet for wrong, Playfair Display for headings,
- * a faint star field and a gold Art Deco frame on the TV.
+ * New Year's Eve (black tie). Restrained: black, ivory and a little
+ * champagne. Gold is kept to hairlines, the leader and a few labels.
+ *
+ * Type: Cormorant Garamond (headings, numbers) and Jost (everything else),
+ * both SIL OFL 1.1, self-hosted, only downloaded when this theme is in use.
  * The fireworks come in stage 4.
  */
-@import "@fontsource-variable/playfair-display/wght.css"; /* SIL OFL 1.1; only downloaded when this theme is in use */
+@import "@fontsource-variable/cormorant-garamond/wght.css";
+@import "@fontsource-variable/cormorant-garamond/wght-italic.css";
+@import "@fontsource-variable/jost/wght.css";
 
 [data-theme="nye"] {
   color-scheme: dark;
 
-  --font-body: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Playfair Display Variable", Georgia, "Times New Roman", serif;
+  --font-body: "Jost Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Cormorant Garamond Variable", Garamond, Georgia, serif;
+  --display-weight: 500;
+  --display-tracking: 0.01em;
+  --tv-subtitle-style: italic;
+  --tv-label-case: uppercase;
+  --tv-label-tracking: 0.14em;
+  --tv-label-strong-weight: 500;
+  --display-numerals: lining-nums; /* Cormorant's old-style 1 reads as an I */
+  --tv-answer-weight: 500;
+  --tv-name-weight: 500;
+  --tv-score-weight: 600;
 
   /* Screen (phones, join page) */
-  --bg: #0c0b09;
-  --card: #17150f;
-  --fill: #211e16;
-  --ink: #f5efe0;
-  --ink-2: #e4dcc8;
-  --muted: #b8ad94;
-  --faint: #8f866f;
-  --line: #3a3326;
-  --line-soft: #2a251c;
-  --line-strong: #5c5139;
+  --bg: #0b0b0b;
+  --card: #141414;
+  --fill: #1c1c1c;
+  --ink: #f2eee6;
+  --ink-2: #dcd7cd;
+  --muted: #a6a199;
+  --faint: #8c8780;
+  --line: #2b2b2b;
+  --line-soft: #202020;
+  --line-strong: #474540;
   --on-solid: #ffffff;
-  --on-ink: #0c0b09;
-  --overlay: rgba(0, 0, 0, 0.9);
-  --overlay-ink: #f5efe0;
-  --live: #4ade80;
-  --page-pattern:
-    radial-gradient(ellipse 120% 40% at 50% 0%, rgba(212, 175, 55, 0.07), transparent 70%),
-    radial-gradient(circle 1.4px at 2.2% 12.0%, rgba(255, 244, 214, 0.29), transparent),
-    radial-gradient(circle 1.7px at 5.2% 94.1%, rgba(255, 244, 214, 0.31), transparent),
-    radial-gradient(circle 1px at 75.2% 15.4%, rgba(255, 244, 214, 0.42), transparent),
-    radial-gradient(circle 1.4px at 14.4% 53.5%, rgba(255, 244, 214, 0.38), transparent),
-    radial-gradient(circle 1px at 21.1% 59.1%, rgba(255, 244, 214, 0.26), transparent),
-    radial-gradient(circle 1px at 93.1% 40.5%, rgba(255, 244, 214, 0.3), transparent),
-    radial-gradient(circle 1px at 39.4% 59.5%, rgba(255, 244, 214, 0.3), transparent),
-    radial-gradient(circle 1.7px at 22.3% 58.3%, rgba(255, 244, 214, 0.27), transparent),
-    radial-gradient(circle 1px at 6.1% 18.6%, rgba(255, 244, 214, 0.3), transparent),
-    radial-gradient(circle 1px at 83.0% 97.9%, rgba(255, 244, 214, 0.27), transparent),
-    radial-gradient(circle 1px at 53.1% 44.0%, rgba(255, 244, 214, 0.3), transparent),
-    radial-gradient(circle 1.2px at 43.4% 37.0%, rgba(255, 244, 214, 0.41), transparent),
-    radial-gradient(circle 1.2px at 22.5% 5.1%, rgba(255, 244, 214, 0.32), transparent),
-    radial-gradient(circle 1.2px at 57.0% 48.2%, rgba(255, 244, 214, 0.49), transparent),
-    radial-gradient(circle 1.2px at 96.7% 98.4%, rgba(255, 244, 214, 0.47), transparent),
-    radial-gradient(circle 1.2px at 55.9% 92.7%, rgba(255, 244, 214, 0.27), transparent),
-    radial-gradient(circle 1.7px at 19.9% 91.3%, rgba(255, 244, 214, 0.34), transparent),
-    radial-gradient(circle 1.2px at 94.8% 66.6%, rgba(255, 244, 214, 0.48), transparent),
-    radial-gradient(circle 1px at 64.6% 98.2%, rgba(255, 244, 214, 0.28), transparent),
-    radial-gradient(circle 1.4px at 20.9% 33.7%, rgba(255, 244, 214, 0.45), transparent),
-    radial-gradient(circle 1px at 56.0% 12.6%, rgba(255, 244, 214, 0.47), transparent),
-    radial-gradient(circle 1px at 63.4% 95.2%, rgba(255, 244, 214, 0.33), transparent),
-    radial-gradient(circle 1.4px at 70.9% 84.7%, rgba(255, 244, 214, 0.26), transparent),
-    radial-gradient(circle 1.2px at 60.9% 51.2%, rgba(255, 244, 214, 0.5), transparent),
-    radial-gradient(circle 1px at 49.0% 58.9%, rgba(255, 244, 214, 0.37), transparent),
-    radial-gradient(circle 1.4px at 79.1% 60.4%, rgba(255, 244, 214, 0.49), transparent),
-    radial-gradient(circle 1.4px at 76.2% 26.0%, rgba(255, 244, 214, 0.34), transparent),
-    radial-gradient(circle 1.2px at 2.1% 37.8%, rgba(255, 244, 214, 0.36), transparent);
+  --on-ink: #0b0b0b;
+  --overlay: rgba(0, 0, 0, 0.92);
+  --overlay-ink: #f2eee6;
+  --live: #7fcfa4;
+  --page-pattern: none;
 
-  --accent: #d4af37;
-  --accent-ink: #14110a;
-  --link: #e6c66e;
-  --accent-soft: #2a2312;
-  --accent-tint: #3a3018;
-  --accent-line: #5c4a1f;
-  --accent-line-strong: #a8862e;
-  --accent-deep: #f0d98c;
+  /* Buttons are ivory on black; champagne marks selection and links. */
+  --accent: #f2eee6;
+  --accent-ink: #0b0b0b;
+  --link: #c8ad7f;
+  --accent-soft: #171614;
+  --accent-tint: #22201c;
+  --accent-line: #3a362f;
+  --accent-line-strong: #c8ad7f;
+  --accent-deep: #e6dccb;
 
-  --good: #5fd39a;
-  --good-solid: #0f7a4a;
-  --good-edge: #2fae72;
-  --good-line: #1d5a3d;
-  --good-soft: #0f2e20;
-  --good-faint: #0b2118;
-  --bad: #f29a9a;
-  --bad-solid: #a3222f;
-  --bad-edge: #d1435b;
-  --bad-line: #6b1f2a;
-  --bad-soft: #3a1218;
-  --bad-faint: #260d11;
-  --warn-solid: #8f6210;
-  --warn-edge: #d4a237;
-  --warn-line: #6b5016;
-  --warn-soft: #33270c;
-  --warn-faint: #231b0a;
-  --warn-deep: #f0cf7a;
-  --highlight: #e6c66e;
-  --flash: #3a3012;
-  --locked-soft: #262040;
-  --locked-deep: #cbbdf5;
+  --good: #7fcfa4;
+  --good-solid: #1f6b4a;
+  --good-edge: #3f9c72;
+  --good-line: #2a4d3d;
+  --good-soft: #13241c;
+  --good-faint: #101b16;
+  --bad: #e79a9a;
+  --bad-solid: #8e2b35;
+  --bad-edge: #b8505c;
+  --bad-line: #4d2a2e;
+  --bad-soft: #261518;
+  --bad-faint: #1c1213;
+  --warn-solid: #7d6326;
+  --warn-edge: #b8975a;
+  --warn-line: #4a3f28;
+  --warn-soft: #221d14;
+  --warn-faint: #191612;
+  --warn-deep: #dcc59a;
+  --highlight: #c8ad7f;
+  --flash: #26221a;
+  --locked-soft: #1e1d24;
+  --locked-deep: #c9c4dc;
 
   /* TV */
-  --tv-bg: #08070a;
-  --tv-ink: #f8f1df;
-  --tv-ink-2: #ece3cc;
-  --tv-ink-3: #cfc5ad;
-  --tv-muted: #a89d84;
-  --tv-faint: #877d67;
-  --tv-panel: #15130e;
-  --tv-line: #3d3524;
-  --tv-line-dashed: #5c5139;
-  --tv-scrim: rgba(8, 7, 10, 0.85);
+  --tv-bg: #080808;
+  --tv-ink: #f4f0e8;
+  --tv-ink-2: #e2ddd3;
+  --tv-ink-3: #c4bfb5;
+  --tv-muted: #9c978f;
+  --tv-faint: #87827a;
+  --tv-panel: #121212;
+  --tv-line: #2a2a2a;
+  --tv-line-dashed: #3d3d3d;
+  --tv-scrim: rgba(8, 8, 8, 0.85);
   --tv-on-solid: #ffffff;
   --tv-qr-bg: #ffffff;
-  --tv-heading: #e8c872;
-  --tv-rule: rgba(212, 175, 55, 0.45);
-  --tv-frame: 1px solid rgba(212, 175, 55, 0.3);
-  --tv-corners:
-    url("./nye/corner-tl.svg") top left / 8vh 8vh no-repeat,
-    url("./nye/corner-tr.svg") top right / 8vh 8vh no-repeat,
-    url("./nye/corner-bl.svg") bottom left / 8vh 8vh no-repeat,
-    url("./nye/corner-br.svg") bottom right / 8vh 8vh no-repeat;
-  --tv-corners-compact:
-    url("./nye/corner-tl.svg") top left / 5vh 5vh no-repeat,
-    url("./nye/corner-tr.svg") top right / 5vh 5vh no-repeat,
-    url("./nye/corner-bl.svg") bottom left / 5vh 5vh no-repeat,
-    url("./nye/corner-br.svg") bottom right / 5vh 5vh no-repeat;
-  --tv-compact-pad: 2.5vh 4.5vw;
-  --tv-pattern:
-    radial-gradient(ellipse 90% 55% at 50% -5%, rgba(212, 175, 55, 0.1), transparent 70%),
-    radial-gradient(circle 1px at 11.6% 46.5%, rgba(255, 244, 214, 0.54), transparent),
-    radial-gradient(circle 1px at 78.7% 62.3%, rgba(255, 244, 214, 0.43), transparent),
-    radial-gradient(circle 1.2px at 35.1% 18.5%, rgba(255, 244, 214, 0.56), transparent),
-    radial-gradient(circle 1.2px at 8.5% 65.7%, rgba(255, 244, 214, 0.28), transparent),
-    radial-gradient(circle 1.2px at 94.1% 82.1%, rgba(255, 244, 214, 0.44), transparent),
-    radial-gradient(circle 1.2px at 23.4% 72.9%, rgba(255, 244, 214, 0.63), transparent),
-    radial-gradient(circle 1.4px at 93.3% 40.0%, rgba(255, 244, 214, 0.32), transparent),
-    radial-gradient(circle 1.2px at 78.6% 37.6%, rgba(255, 244, 214, 0.53), transparent),
-    radial-gradient(circle 1px at 13.2% 84.7%, rgba(255, 244, 214, 0.64), transparent),
-    radial-gradient(circle 1.7px at 7.1% 47.6%, rgba(255, 244, 214, 0.29), transparent),
-    radial-gradient(circle 1.4px at 97.5% 75.7%, rgba(255, 244, 214, 0.51), transparent),
-    radial-gradient(circle 1px at 75.4% 27.7%, rgba(255, 244, 214, 0.29), transparent),
-    radial-gradient(circle 1.7px at 64.4% 56.0%, rgba(255, 244, 214, 0.44), transparent),
-    radial-gradient(circle 1px at 49.1% 22.3%, rgba(255, 244, 214, 0.39), transparent),
-    radial-gradient(circle 1px at 62.8% 50.7%, rgba(255, 244, 214, 0.49), transparent),
-    radial-gradient(circle 1px at 58.4% 12.9%, rgba(255, 244, 214, 0.4), transparent),
-    radial-gradient(circle 1.2px at 2.4% 3.8%, rgba(255, 244, 214, 0.54), transparent),
-    radial-gradient(circle 1.4px at 51.3% 50.1%, rgba(255, 244, 214, 0.46), transparent),
-    radial-gradient(circle 1px at 81.7% 38.3%, rgba(255, 244, 214, 0.66), transparent),
-    radial-gradient(circle 1.4px at 27.4% 60.5%, rgba(255, 244, 214, 0.57), transparent),
-    radial-gradient(circle 1.7px at 26.5% 63.6%, rgba(255, 244, 214, 0.5), transparent),
-    radial-gradient(circle 1px at 22.0% 74.2%, rgba(255, 244, 214, 0.29), transparent),
-    radial-gradient(circle 1px at 9.9% 49.6%, rgba(255, 244, 214, 0.55), transparent),
-    radial-gradient(circle 1.2px at 44.5% 96.3%, rgba(255, 244, 214, 0.57), transparent),
-    radial-gradient(circle 1px at 43.0% 93.8%, rgba(255, 244, 214, 0.67), transparent),
-    radial-gradient(circle 1.7px at 52.8% 83.7%, rgba(255, 244, 214, 0.64), transparent),
-    radial-gradient(circle 1.2px at 73.7% 46.6%, rgba(255, 244, 214, 0.64), transparent),
-    radial-gradient(circle 1px at 15.8% 58.9%, rgba(255, 244, 214, 0.37), transparent),
-    radial-gradient(circle 1.4px at 85.3% 20.0%, rgba(255, 244, 214, 0.36), transparent),
-    radial-gradient(circle 1px at 29.7% 27.5%, rgba(255, 244, 214, 0.3), transparent),
-    radial-gradient(circle 1.4px at 25.7% 9.5%, rgba(255, 244, 214, 0.27), transparent),
-    radial-gradient(circle 1.7px at 74.1% 2.2%, rgba(255, 244, 214, 0.35), transparent),
-    radial-gradient(circle 1.4px at 56.9% 27.6%, rgba(255, 244, 214, 0.31), transparent),
-    radial-gradient(circle 1.2px at 9.2% 95.3%, rgba(255, 244, 214, 0.65), transparent),
-    radial-gradient(circle 1.7px at 81.2% 90.8%, rgba(255, 244, 214, 0.5), transparent),
-    radial-gradient(circle 1.7px at 64.9% 15.3%, rgba(255, 244, 214, 0.33), transparent),
-    radial-gradient(circle 1.4px at 98.8% 33.6%, rgba(255, 244, 214, 0.42), transparent),
-    radial-gradient(circle 1px at 85.6% 69.6%, rgba(255, 244, 214, 0.26), transparent),
-    radial-gradient(circle 1.2px at 44.2% 70.7%, rgba(255, 244, 214, 0.34), transparent),
-    radial-gradient(circle 1.4px at 75.9% 10.2%, rgba(255, 244, 214, 0.34), transparent),
-    radial-gradient(circle 1px at 24.4% 33.8%, rgba(255, 244, 214, 0.33), transparent),
-    radial-gradient(circle 1.7px at 56.7% 77.7%, rgba(255, 244, 214, 0.31), transparent),
-    radial-gradient(circle 1.7px at 8.6% 24.9%, rgba(255, 244, 214, 0.54), transparent),
-    radial-gradient(circle 1.4px at 93.6% 85.4%, rgba(255, 244, 214, 0.67), transparent),
-    radial-gradient(circle 1px at 17.7% 48.3%, rgba(255, 244, 214, 0.35), transparent),
-    radial-gradient(circle 1.7px at 92.8% 64.7%, rgba(255, 244, 214, 0.68), transparent);
+  --tv-heading: #f4f0e8;
+  --tv-rule: rgba(200, 173, 127, 0.35);
+  --tv-pattern: radial-gradient(ellipse 85% 75% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.55));
+  --tv-frame: 1px solid rgba(200, 173, 127, 0.28);
+  --tv-corners: none;
+  --tv-corners-compact: none;
+  --tv-compact-pad: 2.5vh 4vw;
 
-  --tv-good-bg: #0c3a26;
-  --tv-good-solid: #0f5a38;
-  --tv-good-edge: #34c27f;
-  --tv-good-text: #7fe0b0;
-  --tv-part-bg: #4a3608;
-  --tv-part-edge: #d4a237;
-  --tv-bad-bg: #4a121b;
-  --tv-bad-edge: #d1435b;
-  --tv-bad-text: #f5b3bd;
-  --tv-dock: #a3222f;
-  --tv-away-bg: #2e2410;
-  --tv-away-edge: #8a6d2a;
-  --tv-away-ink: #f0d98c;
+  --tv-good-bg: #10251b;
+  --tv-good-solid: #1a4732;
+  --tv-good-edge: #4fae82;
+  --tv-good-text: #8fd4b0;
+  --tv-part-bg: #262011;
+  --tv-part-edge: #c8ad7f;
+  --tv-bad-bg: #2a1316;
+  --tv-bad-edge: #c0505e;
+  --tv-bad-text: #eab0b6;
+  --tv-dock: #8e2b35;
+  --tv-away-bg: #1a1a1a;
+  --tv-away-edge: #4a463e;
+  --tv-away-ink: #dcd3c2;
 
-  --tv-leader-bg: #1c170b;
-  --tv-gold: #d4af37;
-  --tv-gold-text: #f0d98c;
-  --tv-bar: rgba(236, 227, 204, 0.09);
-  --tv-bar-leader: rgba(212, 175, 55, 0.24);
+  --tv-leader-bg: #15130f;
+  --tv-gold: #c8ad7f;
+  --tv-gold-text: #e3cfa6;
+  --tv-bar: rgba(244, 240, 232, 0.06);
+  --tv-bar-leader: rgba(200, 173, 127, 0.16);
 }
 
-/* Gold focus outline on phones (answer boxes, buttons). */
+/* Champagne focus outline on phones (answer boxes, buttons). */
 [data-theme="nye"] :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: 1px solid var(--link);
+  outline-offset: 2px;
 }

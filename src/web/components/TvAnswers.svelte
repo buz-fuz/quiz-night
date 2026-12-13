@@ -94,7 +94,8 @@
 
 <style>
   .answers { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
-  .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.6rem; color: var(--tv-ink-2); }
+  .head { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.6rem; color: var(--tv-ink-2); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
+  .head b { font-weight: var(--tv-label-strong-weight, bold); }
   .progress { color: var(--tv-muted); font-size: 1.2rem; }
   .body { flex: 1; min-height: 0; display: flex; gap: 2vw; }
   .pic { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; min-height: 0; }
@@ -103,7 +104,7 @@
   .qtext { font-size: 2rem; color: var(--tv-ink); }
   .qtext.big { font-size: 3rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
-  .qno { font-family: var(--font-display); font-size: 6rem; font-weight: 800; color: var(--tv-heading); }
+  .qno { font-family: var(--font-display); font-size: 6rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-heading); }
   .sub { font-size: 2rem; color: var(--tv-muted); }
   .grid-wrap { flex: 1; min-height: 0; position: relative; }
   .grid { position: absolute; inset: 0; display: grid; gap: 1.2vh 1vw; }
@@ -127,7 +128,7 @@
   .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: var(--tv-ink-3); white-space: nowrap; overflow: hidden; }
   .name { overflow: hidden; text-overflow: ellipsis; }
   .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: var(--tv-away-bg); color: var(--tv-away-ink); }
-  .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: 700; line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
+  .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
   .text.blank { color: var(--tv-faint); }
   .text.hidden { font-size: clamp(0.9rem, 12cqh, 1.6rem); font-style: italic; font-weight: 400; color: var(--tv-muted); }
   .foot { display: flex; gap: 0.5em; align-items: center; min-height: 0; font-size: clamp(0.9rem, 14cqh, 2rem); }

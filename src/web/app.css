@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, h3 { margin: 0; font-family: var(--font-display); }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight, bold); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); }
 button, input { font: inherit; }
 button {
   min-height: 44px;
