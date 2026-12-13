@@ -97,7 +97,6 @@
           motion={sync.quiz.motion}
           onmotion={(motion) => send({ type: "quiz.motion", motion })}
         />{/if}
-      <SchemeToggle />
       <span class="muted row" style="gap: 6px; font-size: 14px">
         <span class="status-dot" class:on={socket?.status === "open"}></span>
         {socket?.status === "open" ? "Live" : "Connecting…"}
@@ -139,9 +138,14 @@
     <TeamsPanel teams={sync.teams} {send} />
   {/if}
 
+
+  <footer class="page-foot">
+    <SchemeToggle />
+  </footer>
 </main>
 
 <style>
+  .page-foot { display: flex; justify-content: flex-end; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
   .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
   .title :global(input) { font-size: 24px; font-weight: 700; border-color: transparent; background: transparent; padding-left: 0; }
   .title :global(input:hover), .title :global(input:focus) { border-color: var(--line); background: var(--card); padding-left: 10px; }
