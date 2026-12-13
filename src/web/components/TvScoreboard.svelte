@@ -23,7 +23,7 @@
 <section class="board" data-testid="tv-scoreboard" data-mode={board.mode}>
   <h2>{title}</h2>
   {#if winners.length}
-    <div class="winner" data-testid="tv-winner">🏆 {winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
+    <div class="winner" data-testid="tv-winner">{winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
   {/if}
   <ol class="rows" class:two={twoCols} style:--n={twoCols ? Math.ceil(slots / 2) : slots}>
     {#each { length: hidden } as _, i (i)}
