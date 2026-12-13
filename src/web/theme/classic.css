@@ -31,6 +31,7 @@
   --overlay: rgba(0, 0, 0, 0.85);
   --overlay-ink: #fff;
   --live: #22c55e;
+  --page-pattern: none; /* background-image layers over --bg */
 
   /* Screen: accent (buttons, selection, info notes) */
   --accent: #2563eb;
@@ -79,6 +80,13 @@
   --tv-scrim: rgba(17, 24, 39, 0.85);
   --tv-on-solid: #fff;
   --tv-qr-bg: #fff; /* keep light: phones must be able to scan the code */
+  --tv-heading: var(--tv-ink); /* "Quiz Night", round and question numbers, scoreboard title */
+  --tv-rule: var(--tv-line); /* footer rule */
+  --tv-pattern: none; /* background-image layers over --tv-bg */
+  --tv-frame: none; /* border drawn just inside the screen edge */
+  --tv-corners: none; /* background shorthand for corner ornaments on that frame */
+  --tv-corners-compact: none; /* the same, for the full-screen answers, pictures and scoreboard views */
+  --tv-compact-pad: 2vh 2.5vw; /* page padding in those views */
 
   /* TV: marking states */
   --tv-good-bg: #14532d;

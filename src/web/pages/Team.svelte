@@ -327,6 +327,7 @@
     gap: 4px;
   }
   .final .place {
+    font-family: var(--font-display);
     font-size: 40px;
     font-weight: 800;
   }

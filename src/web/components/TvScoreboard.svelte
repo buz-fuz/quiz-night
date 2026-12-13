@@ -42,8 +42,8 @@
 
 <style>
   .board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vh; }
-  h2 { font-size: 3rem; text-align: center; }
-  .winner { text-align: center; font-size: 2.4rem; font-weight: 800; color: var(--tv-gold-text); animation: glow 1.2s ease-in-out infinite alternate; }
+  h2 { font-size: 3rem; text-align: center; color: var(--tv-heading); }
+  .winner { font-family: var(--font-display); text-align: center; font-size: 2.4rem; font-weight: 800; color: var(--tv-gold-text); animation: glow 1.2s ease-in-out infinite alternate; }
   @keyframes glow { from { text-shadow: 0 0 0 var(--tv-gold-text); } to { text-shadow: 0 0 24px var(--tv-gold); } }
   .rows {
     flex: 1;

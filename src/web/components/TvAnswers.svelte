@@ -103,7 +103,7 @@
   .qtext { font-size: 2rem; color: var(--tv-ink); }
   .qtext.big { font-size: 3rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
-  .qno { font-size: 6rem; font-weight: 800; }
+  .qno { font-family: var(--font-display); font-size: 6rem; font-weight: 800; color: var(--tv-heading); }
   .sub { font-size: 2rem; color: var(--tv-muted); }
   .grid-wrap { flex: 1; min-height: 0; position: relative; }
   .grid { position: absolute; inset: 0; display: grid; gap: 1.2vh 1vw; }
