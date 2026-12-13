@@ -53,6 +53,11 @@ export function openRound(sql: SqlStorage, roundId: unknown): Result {
     r.id,
     r.id,
   );
+  // Put Question 1 on the TV when a round starts; a reopened round keeps its place.
+  if (r.status === "pending") {
+    const first = sql.exec<{ id: number }>("SELECT id FROM question WHERE round_id = ? ORDER BY number LIMIT 1", r.id).one().id;
+    sql.exec("UPDATE quiz SET tv_question_id = ? WHERE id = 1", first);
+  }
   return null;
 }
 
@@ -74,8 +79,8 @@ export function lockAllRounds(sql: SqlStorage, now = Date.now()): Result {
 /** The round most recently opened. With pictures, also what the TV should show. */
 export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
-    .exec<RoundRow & { tv_layout: TvLayout; tv_picture: number }>(
-      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
+    .exec<RoundRow & { tv_layout: TvLayout; tv_picture: number; tv_question_id: number | null }>(
+      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture, q.tv_question_id FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
     )
     .toArray()[0];
   if (!r) return null;
@@ -88,6 +93,17 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
     tvLayout: r.tv_layout,
     tvPicture: r.tv_picture,
   };
+  if (r.type === "standard" && r.status === "open" && r.tv_question_id !== null) {
+    const q = sql
+      .exec<{ id: number; number: number; text: string; n: number }>(
+        "SELECT id, number, text, (SELECT COUNT(*) FROM question WHERE round_id = ?) AS n FROM question WHERE id = ? AND round_id = ?",
+        r.id,
+        r.tv_question_id,
+        r.id,
+      )
+      .toArray()[0];
+    if (q) current.question = { id: q.id, number: q.number, text: q.text, of: q.n };
+  }
   if (withPictures && r.type === "picture") {
     const keys = imageKeys(sql);
     current.pictures = sql
@@ -96,6 +112,29 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
       .map((q) => ({ questionId: q.id, number: q.number, image: keys.get(q.id) ?? null }));
   }
   return current;
+}
+
+/** Puts a question of the open round on the TV (or hides it). Steps stop at the first and last question. */
+export function setTvQuestion(sql: SqlStorage, questionId: unknown, step: unknown): Result {
+  const current = currentRound(sql);
+  if (!current || current.status !== "open" || current.type !== "standard") return "Open a standard round first";
+  const ids = sql
+    .exec<{ id: number }>("SELECT id FROM question WHERE round_id = ? ORDER BY number", current.id)
+    .toArray()
+    .map((q) => q.id);
+  let target: number | null;
+  if (step !== undefined) {
+    if (step !== 1 && step !== -1) return "Bad step";
+    const at = ids.indexOf(current.question?.id ?? -1);
+    target = ids[at < 0 ? 0 : Math.min(ids.length - 1, Math.max(0, at + step))] ?? null;
+  } else if (questionId === null) {
+    target = null;
+  } else {
+    if (typeof questionId !== "number" || !ids.includes(questionId)) return "That question isn't in the open round";
+    target = questionId;
+  }
+  sql.exec("UPDATE quiz SET tv_question_id = ? WHERE id = 1", target);
+  return null;
 }
 
 /** Steps the TV to a picture in "single" layout; wraps at either end. */

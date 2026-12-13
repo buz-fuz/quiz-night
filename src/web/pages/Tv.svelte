@@ -104,12 +104,21 @@
       {@render awayStrip()}
     {:else if current}
       <section class="asking">
+        {#if current.status === "open" && current.question}
+          <div class="q-where">Round {current.number}{current.title ? ` · ${current.title}` : ""}</div>
+          <div class="q-no" data-testid="tv-question-no">Question {current.question.number}<span class="q-of"> of {current.question.of}</span></div>
+          {#if current.question.text}
+            <div class="q-text" class:long={current.question.text.length > 120} data-testid="tv-question-text">{current.question.text}</div>
+          {/if}
+          <div class="round-state open">Answer on your phones</div>
+        {:else}
         <div class="round-no">Round {current.number}</div>
         {#if current.title}<div class="round-title">{current.title}</div>{/if}
         {#if current.status === "open"}
           <div class="round-state open" data-testid="tv-round-state">Answers open on your phones</div>
         {:else}
           <div class="round-state" data-testid="tv-round-state">Round {current.number} locked — answers are in</div>
+        {/if}
         {/if}
         <div class="mini-join">
           <div class="qr small" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
@@ -172,6 +181,11 @@
   .pic-head .late { font-size: 1.1rem; color: #9ca3af; }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
   .round-no { font-size: 7rem; font-weight: 800; line-height: 1; }
+  .q-where { font-size: 1.8rem; color: #9ca3af; }
+  .q-no { font-size: 3.4rem; font-weight: 800; }
+  .q-of { font-size: 0.5em; font-weight: 400; color: #9ca3af; }
+  .q-text { font-size: clamp(2rem, 6vh, 4.2rem); line-height: 1.2; max-width: 85vw; font-weight: 600; margin: 2vh 0; overflow-wrap: anywhere; }
+  .q-text.long { font-size: clamp(1.6rem, 4.5vh, 3rem); }
   .round-title { font-size: 3rem; color: #e5e7eb; }
   .round-state { font-size: 2rem; color: #9ca3af; margin-top: 2vh; }
   .round-state.open { color: #86efac; }

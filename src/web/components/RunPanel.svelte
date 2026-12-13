@@ -54,8 +54,13 @@
   );
   const tvIndex = $derived(isCurrent ? (sync.current?.tvPicture ?? 0) : 0);
 
+  /** Standard round open and on the TV: the quiz master steps through its questions. */
+  const questionControl = $derived(isCurrent && selected?.type === "standard" && selected.status === "open");
+  const tvQuestion = $derived(questionControl ? sync.current?.question : undefined);
+
   function step(delta: number) {
-    if (isCurrent && selected?.tvLayout === "single") send({ type: "tv.picture", step: delta });
+    if (isCurrent && selected?.type === "picture" && selected.tvLayout === "single") send({ type: "tv.picture", step: delta });
+    else if (questionControl) send({ type: "tv.question", step: delta });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -102,7 +107,7 @@
           <button
             class:primary={r.status === "pending"}
             disabled={sync.quiz.phase === "answers" || sync.quiz.phase === "finished" || r.questions.length === 0}
-            onclick={() => send({ type: "round.open", roundId: r.id })}>{r.status === "pending" ? "Open" : "Reopen"}</button
+            onclick={() => { selectedId = r.id; send({ type: "round.open", roundId: r.id }); }}>{r.status === "pending" ? "Open" : "Reopen"}</button
           >
         {/if}
       </div>
@@ -129,6 +134,21 @@
 
   <section class="stack" style="gap: 10px; min-width: 0">
     {#if selected}
+      {#if questionControl}
+        <div class="q-controls" data-testid="tv-question-controls">
+          <span class="muted">Question on the TV:</span>
+          <button onclick={() => step(-1)} disabled={!tvQuestion || tvQuestion.number === 1} aria-label="Previous question">◀</button>
+          <b data-testid="tv-question-pos">{tvQuestion ? `Q${tvQuestion.number} of ${tvQuestion.of}` : "none"}</b>
+          <button onclick={() => step(1)} disabled={!!tvQuestion && tvQuestion.number === tvQuestion.of} aria-label="Next question">▶</button>
+          {#if tvQuestion}
+            <button class="small-btn" onclick={() => send({ type: "tv.question", questionId: null })}>Hide</button>
+          {/if}
+          <span class="muted" style="font-size: 13px">or ← / → keys</span>
+        </div>
+        {#if tvQuestion}
+          <p class="q-preview">{tvQuestion.text || "(no question text: the TV shows just the number)"}</p>
+        {/if}
+      {/if}
       {#if selected.type === "picture"}
         <div class="pic-controls" data-testid="tv-controls">
           <span class="muted">Pictures on the TV:</span>
@@ -236,6 +256,10 @@
   .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e5e7eb; color: var(--muted); }
   .chip.open { background: #dcfce7; color: var(--good); }
   .chip.locked { background: #e0e7ff; color: #3730a3; }
+  .q-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .q-controls > button { min-height: 36px; }
+  .small-btn { font-size: 13px; }
+  .q-preview { margin: 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--card); }
   .answers-box { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .pic-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .pic-controls > button { min-height: 36px; }

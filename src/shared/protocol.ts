@@ -58,6 +58,8 @@ export interface CurrentRound {
   tvLayout: TvLayout;
   tvPicture: number;
   pictures?: { questionId: number; number: number; image: string | null }[];
+  /** Standard rounds while open: the question the quiz master has put on the TV. */
+  question?: { id: number; number: number; text: string; of: number };
 }
 
 /** Admin only: one team's answer to one question. */
@@ -274,6 +276,8 @@ export type AdminMessage =
   | { type: "round.lockAll" }
   /** Which picture the TV shows in "single" layout: an absolute index (0-based) or a step of ±1. Wraps. */
   | { type: "tv.picture"; index?: number; step?: number }
+  /** Which question of the open round the TV shows: a question id, null to hide, or a step of ±1. */
+  | { type: "tv.question"; questionId?: number | null; step?: number }
   // ---- answers phase ----
   | { type: "answers.start" }
   | { type: "answers.stop" }

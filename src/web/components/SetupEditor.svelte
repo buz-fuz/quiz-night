@@ -111,7 +111,7 @@
           <tr>
             <th class="num">#</th>
             {#if isPicture}<th class="pic">Picture</th>{/if}
-            <th>Question (optional; shown on the TV at the answers stage)</th>
+            <th>Question (optional; shown on the TV during the round and at the answers)</th>
             <th class="ans">Correct answer (admin only)</th>
             <th class="marks">Marks</th>
             <th class="del"><span class="sr">Delete</span></th>

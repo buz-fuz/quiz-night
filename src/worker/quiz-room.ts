@@ -275,6 +275,8 @@ export class QuizRoom extends DurableObject<Env> {
         return asking.lockAllRounds(this.sql);
       case "tv.picture":
         return asking.setTvPicture(this.sql, msg.index, msg.step);
+      case "tv.question":
+        return asking.setTvQuestion(this.sql, msg.questionId, msg.step);
       case "answers.start":
         return answers.startAnswers(this.sql);
       case "answers.stop":
@@ -358,6 +360,8 @@ export class QuizRoom extends DurableObject<Env> {
       teams: this.teams(isAdmin),
       current: asking.currentRound(this.sql, info.role !== "team"),
     };
+    // Phones don't show question text; keep it to the TV and admin.
+    if (info.role === "team" && state.current) delete state.current.question;
     if (isAdmin) {
       state.setup = { rounds: setup.loadRounds(this.sql) };
       state.answers = asking.allAnswers(this.sql);
