@@ -4,6 +4,7 @@
   import EditableText from "../components/EditableText.svelte";
   import MarkPanel from "../components/MarkPanel.svelte";
   import RunPanel from "../components/RunPanel.svelte";
+  import ScoresPanel from "../components/ScoresPanel.svelte";
   import SetupEditor from "../components/SetupEditor.svelte";
   import TeamsPanel from "../components/TeamsPanel.svelte";
   import { api, ApiError } from "../lib/api";
@@ -18,7 +19,7 @@
   const token = adminToken.get();
   let sync = $state<StateSync | null>(null);
   let socket = $state<QuizSocket | null>(null);
-  let tab = $state<"setup" | "run" | "teams">("setup");
+  let tab = $state<"setup" | "run" | "scores" | "teams">("setup");
   let notice = $state("");
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -37,7 +38,8 @@
         socket = new QuizSocket(code, "admin", token, (msg) => {
           if (msg.type === "state.sync") {
             // Once the quiz is under way, start on the Run tab.
-            if (!sync && (msg.current || msg.answersView)) tab = "run";
+            if (!sync && msg.quiz.phase === "finished") tab = "scores";
+            else if (!sync && (msg.current || msg.answersView)) tab = "run";
             sync = msg;
           } else if (msg.type === "error") showNotice(msg.message);
           else if (!sync) return;
@@ -101,6 +103,9 @@
     <button role="tab" aria-selected={tab === "run"} class:on={tab === "run"} onclick={() => (tab = "run")}>
       {sync?.quiz.phase === "answers" ? "Answers" : "Run"}{sync?.current?.status === "open" ? " ●" : ""}
     </button>
+    <button role="tab" aria-selected={tab === "scores"} class:on={tab === "scores"} onclick={() => (tab = "scores")}>
+      Scores
+    </button>
     <button role="tab" aria-selected={tab === "teams"} class:on={tab === "teams"} onclick={() => (tab = "teams")}>
       Teams ({sync?.teams.length ?? 0})
     </button>
@@ -110,6 +115,10 @@
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
     <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
+  {:else if tab === "scores"}
+    <ScoresPanel {sync} {send} token={token ?? ""} onerror={showNotice} />
+  {:else if tab === "run" && sync.quiz.phase === "finished"}
+    <p class="muted">The quiz has finished. To change marks, use <b>Reopen marking</b> on the Scores tab.</p>
   {:else if tab === "run" && sync.quiz.phase === "answers" && sync.answersView}
     <MarkPanel {sync} {send} />
   {:else if tab === "run"}

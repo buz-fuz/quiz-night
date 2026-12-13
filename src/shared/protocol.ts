@@ -81,6 +81,44 @@ export interface Deduction {
   reason: string;
 }
 
+/** Admin: a manual bonus or correction. */
+export interface Adjustment {
+  id: number;
+  teamId: string;
+  points: number;
+  reason: string;
+}
+
+/** Admin: one team's full score breakdown. */
+export interface Standing {
+  teamId: string;
+  name: string;
+  /** Marks on revealed questions. */
+  marks: number;
+  docked: number;
+  adjusted: number;
+  total: number;
+  /** Marks minus docks per asked round (round id → points). */
+  byRound: Record<number, number>;
+  position: number;
+  joint: boolean;
+}
+
+export type ScoreboardMode = "total" | "round" | "final";
+
+/** What the TV shows as a scoreboard (and the admin previews). */
+export interface Scoreboard {
+  mode: ScoreboardMode;
+  /** "round" mode: which round. */
+  round?: { id: number; number: number; title: string };
+  /** Best first. In "final" mode only the rows revealed so far (from the bottom). */
+  rows: { teamId: string; name: string; points: number; position: number; joint: boolean }[];
+  /** Number of teams in total (so the TV can show places still to come). */
+  teams: number;
+  /** "final" mode: true once every place has been revealed. */
+  complete?: boolean;
+}
+
 /** One team's card for the question on screen in the answers phase. */
 export interface RevealCard {
   teamId: string;
@@ -165,6 +203,13 @@ export interface StateSync {
   myMarks?: Record<number, number>;
   myDeductions?: Deduction[];
   myScore?: number;
+  /** Team only, once the quiz has finished: final place. */
+  myPosition?: { position: number; joint: boolean; of: number };
+  /** TV and admin: the scoreboard on the TV, if one is showing. */
+  scoreboard?: Scoreboard;
+  /** Admin only: full standings and adjustments. */
+  standings?: Standing[];
+  adjustments?: Adjustment[];
 }
 
 /** Team: the server stored this answer. */
@@ -239,7 +284,17 @@ export type AdminMessage =
   | { type: "mark.set"; teamId: string; questionId: number; marks: number | null }
   | { type: "answer.hide"; teamId: string; questionId: number; hidden: boolean }
   | { type: "deduction.add"; teamId: string; questionId?: number | null; points: number; reason?: string }
-  | { type: "deduction.remove"; id: number };
+  | { type: "deduction.remove"; id: number }
+  // ---- scoring ----
+  | { type: "adjustment.add"; teamId: string; points: number; reason?: string }
+  | { type: "adjustment.remove"; id: number }
+  | { type: "scoreboard.show"; mode: "total" | "round"; roundId?: number }
+  | { type: "scoreboard.hide" }
+  /** Final scoreboard, revealed from the bottom; step reveals one more place, "all" reveals the rest. */
+  | { type: "final.start" }
+  | { type: "final.step"; all?: boolean }
+  /** Undo finishing: back to marking. */
+  | { type: "quiz.reopen" };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
@@ -264,6 +319,8 @@ export const LIMITS = {
   maxQuestionsPerRound: 50,
   deductionReason: 100,
   maxDeduction: 20,
+  maxAdjustment: 50,
+  adjustmentReason: 100,
 } as const;
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */
@@ -314,6 +371,13 @@ export function formatMarks(n: number): string {
   const half = Math.abs(n - whole) === 0.5;
   if (!half) return String(n);
   return `${whole === 0 ? (n < 0 ? "−" : "") : whole}½`;
+}
+
+/** 1 → "1st", 2 → "2nd", 11 → "11th", 22 → "22nd". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
 /** "1 min 10 s", "45 s". */

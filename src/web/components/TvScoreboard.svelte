@@ -1,0 +1,82 @@
+<script lang="ts">
+  import { formatMarks, ordinal, type Scoreboard } from "../../shared/protocol";
+
+  const { board }: { board: Scoreboard } = $props();
+
+  const title = $derived(
+    board.mode === "final"
+      ? board.complete
+        ? "Final scores"
+        : "Final scores…"
+      : board.mode === "round"
+        ? `Round ${board.round?.number}${board.round?.title ? ` · ${board.round.title}` : ""} scores`
+        : "Scores so far",
+  );
+  /** Final: places not yet revealed are shown as blanks above the revealed ones. */
+  const hidden = $derived(board.mode === "final" ? board.teams - board.rows.length : 0);
+  const max = $derived(Math.max(1, ...board.rows.map((r) => r.points)));
+  const slots = $derived(hidden + board.rows.length);
+  const twoCols = $derived(slots > 12);
+  const winners = $derived(board.mode === "final" && board.complete ? board.rows.filter((r) => r.position === 1) : []);
+</script>
+
+<section class="board" data-testid="tv-scoreboard" data-mode={board.mode}>
+  <h2>{title}</h2>
+  {#if winners.length}
+    <div class="winner" data-testid="tv-winner">🏆 {winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
+  {/if}
+  <ol class="rows" class:two={twoCols} style:--n={twoCols ? Math.ceil(slots / 2) : slots}>
+    {#each { length: hidden } as _, i (i)}
+      <li class="row placeholder"><span class="pos">?</span><span class="name">…</span><span class="pts"></span></li>
+    {/each}
+    {#each board.rows as r (r.teamId)}
+      <li class="row" class:first={r.position === 1} data-testid="tv-row">
+        <span class="pos">{r.joint ? "=" : ""}{ordinal(r.position)}</span>
+        <span class="name">{r.name}</span>
+        <span class="bar" style:width={`${Math.max(0, (r.points / max) * 100)}%`}></span>
+        <span class="pts">{formatMarks(r.points)}</span>
+      </li>
+    {/each}
+  </ol>
+</section>
+
+<style>
+  .board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vh; }
+  h2 { font-size: 3rem; text-align: center; }
+  .winner { text-align: center; font-size: 2.4rem; font-weight: 800; color: #fde047; animation: glow 1.2s ease-in-out infinite alternate; }
+  @keyframes glow { from { text-shadow: 0 0 0 #fde047; } to { text-shadow: 0 0 24px #facc15; } }
+  .rows {
+    flex: 1;
+    min-height: 0;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-rows: repeat(var(--n), minmax(0, 1fr));
+    grid-auto-flow: column;
+    gap: 1vh 2vw;
+    max-height: calc(var(--n) * 9vh);
+  }
+  .rows.two { grid-template-columns: 1fr 1fr; }
+  .row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1.5vw;
+    padding: 0 1.5vw;
+    border-radius: 10px;
+    background: #1f2937;
+    border: 2px solid #374151;
+    overflow: hidden;
+    font-size: clamp(1.1rem, 4vh, 2.6rem);
+    animation: rise 0.5s ease-out both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .row.first { border-color: #facc15; background: #422006; }
+  .placeholder { animation: none; opacity: 0.35; border-style: dashed; }
+  .pos { flex: 0 0 4.2em; font-weight: 800; color: #d1d5db; z-index: 1; }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; z-index: 1; }
+  .pts { font-weight: 800; z-index: 1; }
+  .bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(37, 99, 235, 0.28); transition: width 0.6s ease-out; }
+  .row.first .bar { background: rgba(250, 204, 21, 0.25); }
+</style>

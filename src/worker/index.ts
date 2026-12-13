@@ -161,6 +161,25 @@ export default {
       return result.ok ? json({ key: result.key }, 201) : error(400, "rejected", result.error);
     }
 
+    // ---- CSV export ----
+    const exportMatch = path.match(/^\/api\/quizzes\/([^/]+)\/export\/(answers|scores)\.csv$/);
+    if (exportMatch && request.method === "GET") {
+      if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
+      const code = normaliseQuizCode(decodeURIComponent(exportMatch[1]!));
+      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
+        return error(404, "no_quiz", "No quiz with that code");
+      }
+      const body = await room(env, code).exportCsv(exportMatch[2] as "answers" | "scores");
+      if (body === null) return error(404, "no_quiz", "No quiz with that code");
+      return new Response(body, {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="quiz-${code}-${exportMatch[2]}.csv"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     // ---- WebSocket into a quiz room ----
     const wsMatch = path.match(/^\/ws\/([^/]+)$/);
     if (wsMatch) {
