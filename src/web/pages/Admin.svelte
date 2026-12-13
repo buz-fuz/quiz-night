@@ -68,10 +68,7 @@
 </script>
 
 <main class="page" style="max-width: 760px">
-  <div class="row" style="justify-content: space-between">
-    <h1>Quiz master</h1>
-    <SchemeToggle />
-  </div>
+  <h1>Quiz master</h1>
 
   {#if !token}
     <form class="card stack" onsubmit={login}>
@@ -114,13 +111,17 @@
       {/if}
     </section>
 
-    <footer class="foot">
-      <button class="logout" onclick={logout}>Log out</button>
-    </footer>
   {/if}
+
+  <footer class="foot row">
+    {#if token}<button class="logout" onclick={logout}>Log out</button>{/if}
+    <span class="spacer"></span>
+    <SchemeToggle />
+  </footer>
 </main>
 
 <style>
   .foot { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .spacer { flex: 1; }
   .logout { min-height: 36px; font-size: 14px; padding: 0 14px; }
 </style>
