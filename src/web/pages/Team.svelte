@@ -329,7 +329,8 @@
   .final .place {
     font-family: var(--font-display);
     font-size: 40px;
-    font-weight: 800;
+    font-weight: var(--display-weight, 800);
+    font-variant-numeric: var(--display-numerals, normal);
   }
   .trophy {
     font-size: 22px;

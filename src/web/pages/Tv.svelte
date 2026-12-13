@@ -157,7 +157,7 @@
   /* Theme frame and corner ornaments; sits behind all content. */
   .tv::before { content: ""; position: fixed; inset: 1vh; z-index: -1; pointer-events: none; border: var(--tv-frame); background: var(--tv-corners); }
   header h1 { font-size: 3.2rem; color: var(--tv-heading); }
-  .sub { font-size: 1.4rem; color: var(--tv-ink-3); display: flex; gap: 12px; align-items: center; }
+  .sub { font-size: 1.4rem; color: var(--tv-ink-3); display: flex; gap: 12px; align-items: center; text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .fs { min-height: 36px; font-size: 0.9rem; background: transparent; color: var(--tv-muted); border-color: var(--tv-line); }
   .body { display: flex; gap: 5vw; flex: 1; }
   .join { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 30vw; min-width: 280px; }
@@ -178,9 +178,9 @@
   .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: var(--tv-ink-2); }
   .pic-head .late { font-size: 1.1rem; color: var(--tv-muted); }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
-  .round-no { font-family: var(--font-display); font-size: 7rem; font-weight: 800; line-height: 1; color: var(--tv-heading); }
-  .round-title { font-family: var(--font-display); font-size: 3rem; color: var(--tv-ink-2); }
-  .round-state { font-size: 2rem; color: var(--tv-muted); margin-top: 2vh; }
+  .round-no { font-family: var(--font-display); font-size: 7rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); line-height: 1; color: var(--tv-heading); }
+  .round-title { font-family: var(--font-display); font-style: var(--tv-subtitle-style, normal); font-size: 3rem; color: var(--tv-ink-2); }
+  .round-state { font-size: 2rem; color: var(--tv-muted); margin-top: 2vh; text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .round-state.open { color: var(--tv-good-text); }
   .mini-join { position: absolute; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; font-size: 1.1rem; color: var(--tv-ink-3); text-align: left; }
   .mini-join b { font-size: 1.6rem; letter-spacing: 0.2em; color: var(--tv-ink); }
