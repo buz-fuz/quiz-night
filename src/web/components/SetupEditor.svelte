@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { IMPORT_EXAMPLE, parseImport } from "../../shared/importText";
   import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin } from "../../shared/protocol";
   import EditableText from "./EditableText.svelte";
   import PictureCell from "./PictureCell.svelte";
@@ -38,6 +39,22 @@
     }
   });
 
+  // Import box: paste rounds as text, see what will be added, then add them all.
+  let importing = $state(false);
+  let importText = $state("");
+  const parsed = $derived(parseImport(importText));
+  const parsedQuestions = $derived(parsed.rounds.reduce((n, r) => n + r.questions.length, 0));
+  const parsedMarks = $derived(parsed.rounds.reduce((n, r) => n + r.questions.reduce((m, q) => m + q.maxMarks, 0), 0));
+  const tooManyRounds = $derived(rounds.length + parsed.rounds.length > LIMITS.maxRounds);
+
+  function runImport() {
+    if (parsed.errors.length || !parsed.rounds.length || tooManyRounds) return;
+    pendingAddCount = rounds.length;
+    for (const r of parsed.rounds) send({ type: "round.import", ...r });
+    importText = "";
+    importing = false;
+  }
+
   function deleteRound(r: RoundAdmin) {
     if (confirm(`Delete Round ${r.number}${r.title ? ` (${r.title})` : ""} and its ${r.questions.length} questions?`)) {
       send({ type: "round.delete", roundId: r.id });
@@ -62,7 +79,7 @@
 <div class="editor">
   <nav class="rounds" aria-label="Rounds">
     {#each rounds as r (r.id)}
-      <button class="round" class:active={selected?.id === r.id} onclick={() => (selectedId = r.id)}>
+      <button class="round" class:active={!importing && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false))}>
         <span>Round {r.number}{r.title ? ` · ${r.title}` : ""}</span>
         <span class="meta">
           {r.type === "picture" ? "Pictures · " : ""}{r.questions.length} Qs · {statusLabel[r.status]}
@@ -71,10 +88,50 @@
     {/each}
     <button class="add" onclick={() => addRound("standard")}>+ Add round</button>
     <button class="add" onclick={() => addRound("picture")}>+ Add picture round</button>
+    <button class="add" class:active={importing} onclick={() => (importing = true)} data-testid="import-open">Import questions…</button>
   </nav>
 
   <section class="main">
-    {#if !selected}
+    {#if importing}
+      <div class="import stack" data-testid="import">
+        <h2>Import questions</h2>
+        <p class="muted">
+          Start each round with <code>Round: title</code> (or <code>Picture round: title</code>), then one question per line as
+          <code>question | answer | marks</code>. Marks can be left off (1) or written as ½. The rounds are added after the existing ones.
+        </p>
+        <textarea bind:value={importText} rows="16" placeholder={IMPORT_EXAMPLE} spellcheck="false" aria-label="Questions to import"></textarea>
+        {#if importText.trim()}
+          {#if parsed.errors.length}
+            <ul class="errors" role="alert">
+              {#each parsed.errors.slice(0, 8) as e (e)}<li>{e}</li>{/each}
+              {#if parsed.errors.length > 8}<li>…and {parsed.errors.length - 8} more</li>{/if}
+            </ul>
+          {:else if tooManyRounds}
+            <p class="errors" role="alert">That would make more than {LIMITS.maxRounds} rounds.</p>
+          {:else}
+            <ul class="summary" data-testid="import-summary">
+              {#each parsed.rounds as r, i (i)}
+                <li>
+                  <b>Round {rounds.length + i + 1}{r.title ? ` · ${r.title}` : ""}</b>{r.roundType === "picture" ? " (pictures)" : ""}:
+                  {r.questions.length} questions, {formatMarks(r.questions.reduce((m, q) => m + q.maxMarks, 0))} marks
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
+        <div class="row">
+          <button
+            class="primary"
+            disabled={!!parsed.errors.length || !parsed.rounds.length || tooManyRounds}
+            onclick={runImport}
+            data-testid="import-run"
+          >
+            Add {parsed.rounds.length === 1 ? "1 round" : `${parsed.rounds.length} rounds`} ({parsedQuestions} questions, {formatMarks(parsedMarks)} marks)
+          </button>
+          <button onclick={() => (importing = false)}>Cancel</button>
+        </div>
+      </div>
+    {:else if !selected}
       <p class="muted">No rounds yet. Add one to start writing questions.</p>
     {:else}
       <div class="row head">
@@ -195,6 +252,13 @@
   .round.active { background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .round .meta { font-size: 13px; font-weight: 400; color: var(--muted); }
   .add { border-style: dashed; }
+  .add.active { border-style: solid; background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
+  .import h2 { font-size: 22px; }
+  .import p { margin: 0; font-size: 14px; }
+  .import code { font-size: 13px; background: var(--fill); padding: 1px 5px; border-radius: 4px; }
+  .import textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); color: var(--ink); resize: vertical; }
+  .errors { margin: 0; padding: 10px 14px 10px 28px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: 14px; }
+  .summary { margin: 0; padding-left: 20px; font-size: 14px; }
   .main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
   .head { flex-wrap: wrap; }
   .head h2 { font-size: 22px; white-space: nowrap; }
