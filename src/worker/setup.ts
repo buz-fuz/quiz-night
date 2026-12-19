@@ -125,6 +125,39 @@ export function addRound(sql: SqlStorage, type: unknown, title: unknown): Result
   return null;
 }
 
+/** A whole round in one go, from the admin's import box. All or nothing. */
+export function importRound(sql: SqlStorage, type: unknown, title: unknown, questions: unknown): Result {
+  if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
+  if (!Array.isArray(questions) || questions.length === 0) return "A round needs at least one question";
+  if (questions.length > LIMITS.maxQuestionsPerRound) return `A round can have at most ${LIMITS.maxQuestionsPerRound} questions`;
+  const clean: { text: string; answer: string; marks: number }[] = [];
+  for (const [i, q] of questions.entries()) {
+    const { text, expectedAnswer, maxMarks } = (q ?? {}) as Record<string, unknown>;
+    if (typeof text !== "string" || typeof expectedAnswer !== "string") return `Question ${i + 1}: bad text or answer`;
+    if (!isValidMaxMarks(maxMarks)) return `Question ${i + 1}: marks must be ½ to ${LIMITS.maxMarks}, in steps of ½`;
+    clean.push({
+      text: text.trim().slice(0, LIMITS.questionText),
+      answer: expectedAnswer.trim().slice(0, LIMITS.expectedAnswer),
+      marks: maxMarks as number,
+    });
+  }
+  const err = addRound(sql, type, title);
+  if (err) return err;
+  const id = sql.exec<{ id: number }>("SELECT id FROM round ORDER BY number DESC LIMIT 1").one().id;
+  sql.exec("DELETE FROM question WHERE round_id = ?", id); // the starter question addRound makes
+  clean.forEach((q, i) =>
+    sql.exec(
+      "INSERT INTO question (round_id, number, text, expected_answer, max_marks) VALUES (?, ?, ?, ?, ?)",
+      id,
+      i + 1,
+      q.text,
+      q.answer,
+      q.marks,
+    ),
+  );
+  return null;
+}
+
 export function updateRound(
   sql: SqlStorage,
   roundId: unknown,

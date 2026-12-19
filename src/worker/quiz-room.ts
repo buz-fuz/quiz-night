@@ -258,6 +258,8 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.setMotion(this.sql, msg.motion);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
+      case "round.import":
+        return setup.importRound(this.sql, msg.roundType, msg.title, msg.questions);
       case "round.update":
         return setup.updateRound(this.sql, msg.roundId, msg);
       case "round.move":

@@ -263,6 +263,12 @@ export type AdminMessage =
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
   | { type: "round.add"; roundType: RoundType; title?: string }
+  | {
+      type: "round.import";
+      roundType: RoundType;
+      title: string;
+      questions: { text: string; expectedAnswer: string; maxMarks: number }[];
+    }
   | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout }
   | { type: "round.move"; roundId: number; direction: "up" | "down" }
   | { type: "round.delete"; roundId: number }
