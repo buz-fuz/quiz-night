@@ -126,14 +126,14 @@ export function showScoreboard(sql: SqlStorage, mode: unknown, roundId: unknown)
   if (p !== "answers" && p !== "finished") return "Scoreboards are shown during the answers";
   if (p === "finished") return "The quiz has finished; reopen marking first";
   if (mode === "total") {
-    sql.exec("UPDATE quiz SET tv_scoreboard = 'total', scoreboard_round_id = NULL WHERE id = 1");
+    sql.exec("UPDATE quiz SET tv_scoreboard = 'total', scoreboard_round_id = NULL, divider_round_id = NULL WHERE id = 1");
     return null;
   }
   if (mode === "round") {
     if (typeof roundId !== "number") return "Pick a round";
     const r = sql.exec("SELECT 1 FROM round WHERE id = ? AND status = 'locked'", roundId).toArray();
     if (!r.length) return "That round hasn't been asked";
-    sql.exec("UPDATE quiz SET tv_scoreboard = 'round', scoreboard_round_id = ? WHERE id = 1", roundId);
+    sql.exec("UPDATE quiz SET tv_scoreboard = 'round', scoreboard_round_id = ?, divider_round_id = NULL WHERE id = 1", roundId);
     return null;
   }
   return "Unknown scoreboard";
@@ -149,7 +149,7 @@ export function startFinal(sql: SqlStorage): Result {
   const p = phase(sql);
   if (p === "finished") return null;
   if (p !== "answers") return "Start the answers first";
-  sql.exec("UPDATE quiz SET tv_scoreboard = 'final', scoreboard_round_id = NULL, final_revealed = 0 WHERE id = 1");
+  sql.exec("UPDATE quiz SET tv_scoreboard = 'final', scoreboard_round_id = NULL, final_revealed = 0, divider_round_id = NULL WHERE id = 1");
   return null;
 }
 
@@ -188,7 +188,15 @@ export function scoreboard(sql: SqlStorage): Scoreboard | undefined {
       .exec<{ id: number; number: number; title: string }>("SELECT id, number, title FROM round WHERE id = ?", b.scoreboard_round_id)
       .toArray()[0];
     if (!r) return undefined;
-    const rows = rank(all.map((s) => ({ teamId: s.teamId, name: s.name, points: s.byRound[r.id] ?? 0 })));
+    // Running scores: ranked on the total so far, with what each team scored in this round.
+    const rows = all.map((s) => ({
+      teamId: s.teamId,
+      name: s.name,
+      points: s.total,
+      position: s.position,
+      joint: s.joint,
+      roundPoints: s.byRound[r.id] ?? 0,
+    }));
     return { mode: "round", round: r, rows, teams: rows.length };
   }
   const rows = all.map((s) => ({ teamId: s.teamId, name: s.name, points: s.total, position: s.position, joint: s.joint }));

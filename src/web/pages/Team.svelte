@@ -253,6 +253,7 @@
                 {#if r}<span class="result {r.cls}" data-testid="result-{q.number}">{r.label}</span>{/if}
               {/if}
             </span>
+            {#if q.text}<p class="qtext" data-testid="qtext-{q.number}">{q.text}</p>{/if}
             <input
               id="answer-{q.id}"
               type="text"
@@ -418,4 +419,5 @@
   .away-note {
     font-size: 13px;
   }
+  .qtext { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
 </style>

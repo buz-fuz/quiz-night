@@ -19,6 +19,7 @@ import * as exporter from "./export";
 import * as images from "./images";
 import * as scoring from "./scoring";
 import * as setup from "./setup";
+import * as show from "./show";
 import * as teams from "./teams";
 
 /** Stored on each hibernatable WebSocket so it survives the object being evicted. */
@@ -258,6 +259,10 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.setMotion(this.sql, msg.motion);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
+      case "show.next":
+        return show.next(this.sql);
+      case "question.show":
+        return asking.showQuestion(this.sql, msg.questionId, msg.shown);
       case "round.import":
         return setup.importRound(this.sql, msg.roundType, msg.title, msg.questions);
       case "round.update":
@@ -380,12 +385,16 @@ export class QuizRoom extends DurableObject<Env> {
       state.deductions = answers.deductions(this.sql);
       state.standings = scoring.standings(this.sql);
       state.adjustments = scoring.adjustments(this.sql);
+      const step = show.nextStep(this.sql);
+      if (step) state.next = { label: step.label };
     }
     if (info.role !== "team") {
       const view = answers.answersView(this.sql, isAdmin);
       if (view) state.answersView = view;
       const board = scoring.scoreboard(this.sql);
       if (board) state.scoreboard = board;
+      const divider = show.divider(this.sql);
+      if (divider) state.divider = divider;
     }
     if (info.role !== "team") state.away = asking.awaySummary(this.sql);
     if (info.role === "team" && info.teamId) {

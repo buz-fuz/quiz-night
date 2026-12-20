@@ -1,0 +1,173 @@
+// Running the night with one button. Works out the next step from where the quiz is, and takes it:
+//
+// Asking, for each round in order:   divider → open round → show each question → lock
+// Then:                               start the answers
+// Answers, for each round as asked:  divider → each question (show, then reveal answers) → running scores
+// Then:                               final scoreboard, one place at a time
+//
+// Every step is also available by hand elsewhere; this only chains them.
+
+import type { Divider, NextStep, RoundStatus, RoundType } from "../shared/protocol";
+import * as answers from "./answers";
+import * as asking from "./asking";
+import * as scoring from "./scoring";
+
+type Result = string | null;
+
+interface Step extends NextStep {
+  run: () => Result;
+}
+
+type QuizRow = {
+  phase: string;
+  divider_round_id: number | null;
+  current_question_id: number | null;
+  tv_scoreboard: "total" | "round" | "final" | null;
+  scoreboard_round_id: number | null;
+};
+
+type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus };
+
+const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` (${r.title})` : ""}`;
+
+function quiz(sql: SqlStorage): QuizRow {
+  return sql
+    .exec<QuizRow>(
+      "SELECT phase, divider_round_id, current_question_id, tv_scoreboard, scoreboard_round_id FROM quiz WHERE id = 1",
+    )
+    .one();
+}
+
+function rounds(sql: SqlStorage): (RoundRow & { questions: number })[] {
+  return sql
+    .exec<RoundRow & { questions: number }>(
+      `SELECT r.id, r.number, r.title, r.type, r.status, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
+       FROM round r ORDER BY r.number`,
+    )
+    .toArray();
+}
+
+function setDivider(sql: SqlStorage, roundId: number | null): void {
+  sql.exec("UPDATE quiz SET divider_round_id = ? WHERE id = 1", roundId);
+}
+
+export function nextStep(sql: SqlStorage, now = Date.now()): Step | null {
+  const q = quiz(sql);
+  if (q.phase === "finished") return null;
+  return q.phase === "answers" ? answersStep(sql, q) : askingStep(sql, q, now);
+}
+
+function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
+  const all = rounds(sql);
+  const divider = all.find((r) => r.id === q.divider_round_id);
+  if (divider?.status === "pending") {
+    return { label: `Open ${roundName(divider)} on the phones`, run: () => asking.openRound(sql, divider.id, now) };
+  }
+  const open = all.find((r) => r.status === "open");
+  if (open) {
+    if (open.type === "standard") {
+      const unshown = sql
+        .exec<{ id: number; number: number }>(
+          "SELECT id, number FROM question WHERE round_id = ? AND shown_at IS NULL ORDER BY number LIMIT 1",
+          open.id,
+        )
+        .toArray()[0];
+      if (unshown) {
+        return { label: `Show question ${unshown.number} on screen`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+      }
+    }
+    return { label: `Lock ${roundName(open)}`, run: () => asking.lockRound(sql, open.id, now) };
+  }
+  const pending = all.find((r) => r.status === "pending" && r.questions > 0);
+  if (pending) {
+    return {
+      label: `Introduce ${roundName(pending)}`,
+      run: () => {
+        setDivider(sql, pending.id);
+        return null;
+      },
+    };
+  }
+  if (all.some((r) => r.status === "locked")) {
+    return {
+      label: "Start the answers",
+      run: () => {
+        const err = answers.startAnswers(sql);
+        if (err) return err;
+        const step = answers.sequence(sql)[0];
+        if (step) setDivider(sql, step.roundId);
+        return null;
+      },
+    };
+  }
+  return null;
+}
+
+function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
+  const seq = answers.sequence(sql);
+  const order = [...new Set(seq.map((s) => s.roundId))];
+  const name = (id: number) => {
+    const r = sql.exec<{ number: number; title: string }>("SELECT number, title FROM round WHERE id = ?", id).toArray()[0];
+    return r ? roundName(r) : "the next round";
+  };
+
+  if (q.tv_scoreboard === "final") {
+    const board = scoring.scoreboard(sql);
+    if (board?.complete) return null;
+    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false) };
+  }
+  if (q.tv_scoreboard === "round" && q.scoreboard_round_id !== null) {
+    const nextRound = order[order.indexOf(q.scoreboard_round_id) + 1];
+    if (nextRound === undefined) return { label: "Start the final scores", run: () => scoring.startFinal(sql) };
+    return {
+      label: `Introduce the answers to ${name(nextRound)}`,
+      run: () => {
+        scoring.hideScoreboard(sql);
+        const first = seq.find((s) => s.roundId === nextRound)!;
+        answers.gotoQuestion(sql, first.questionId);
+        setDivider(sql, nextRound);
+        return null;
+      },
+    };
+  }
+  if (q.tv_scoreboard === "total") return { label: "Take the scores off the TV", run: () => scoring.hideScoreboard(sql) };
+
+  const i = seq.findIndex((s) => s.questionId === q.current_question_id);
+  const cur = seq[i];
+  if (!cur) return null;
+  const number = (id: number) => sql.exec<{ n: number }>("SELECT number AS n FROM question WHERE id = ?", id).one().n;
+  if (q.divider_round_id !== null) {
+    return {
+      label: `Show question ${number(cur.questionId)}`,
+      run: () => {
+        setDivider(sql, null);
+        return null;
+      },
+    };
+  }
+  const revealed = sql.exec("SELECT 1 FROM question WHERE id = ? AND revealed_at IS NOT NULL", cur.questionId).toArray().length > 0;
+  if (!revealed) return { label: "Reveal the answers", run: () => answers.reveal(sql) };
+  const next = seq[i + 1];
+  if (next && next.roundId === cur.roundId) {
+    return { label: `Next: question ${number(next.questionId)}`, run: () => answers.gotoQuestion(sql, next.questionId) };
+  }
+  return { label: `Show the scores after ${name(cur.roundId)}`, run: () => scoring.showScoreboard(sql, "round", cur.roundId) };
+}
+
+export function next(sql: SqlStorage, now = Date.now()): Result {
+  const step = nextStep(sql, now);
+  return step ? step.run() : "Nothing left to do";
+}
+
+/** The divider slide on the TV, if one is up. */
+export function divider(sql: SqlStorage): Divider | undefined {
+  const q = quiz(sql);
+  if (q.divider_round_id === null) return undefined;
+  const r = sql
+    .exec<{ id: number; number: number; title: string; type: RoundType }>(
+      "SELECT id, number, title, type FROM round WHERE id = ?",
+      q.divider_round_id,
+    )
+    .toArray()[0];
+  return r ? { round: r, answers: q.phase === "answers" } : undefined;
+}

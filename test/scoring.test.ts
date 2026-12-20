@@ -150,10 +150,11 @@ describe("scoreboards on the TV", () => {
     await act(admin, { type: "scoreboard.show", mode: "round", roundId: r2 });
     t = await tv.latestState();
     expect(t.scoreboard!.round).toMatchObject({ number: 2, title: "Music" });
-    expect(t.scoreboard!.rows.map((r) => [r.name, r.points, r.position, r.joint])).toEqual([
-      ["Bravo", 1, 1, false],
-      ["Alpha", 0, 2, true],
-      ["Charlie", 0, 2, true],
+    // Running scores: ranked on the total so far, with each team's score in this round.
+    expect(t.scoreboard!.rows.map((r) => [r.name, r.points, r.roundPoints, r.position])).toEqual([
+      ["Bravo", 2, 1, 1],
+      ["Alpha", 1, 0, 2],
+      ["Charlie", 0, 0, 3],
     ]);
 
     await act(admin, { type: "scoreboard.hide" });

@@ -115,6 +115,10 @@ export const MIGRATIONS: string[] = [
   /* 9: answers follow the order rounds were asked in */ `
   ALTER TABLE round ADD COLUMN opened_at INTEGER;
   `,
+  /* 10: running the night step by step: questions put on screen, round divider slides */ `
+  ALTER TABLE question ADD COLUMN shown_at INTEGER;
+  ALTER TABLE quiz ADD COLUMN divider_round_id INTEGER;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

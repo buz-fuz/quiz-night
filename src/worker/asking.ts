@@ -50,7 +50,7 @@ export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   // First opening only: reopening a round to fix something keeps its place in the answers.
   sql.exec("UPDATE round SET status = 'open', opened_at = COALESCE(opened_at, ?) WHERE id = ?", now, r.id);
   sql.exec(
-    "UPDATE quiz SET phase = 'asking', tv_picture = CASE WHEN current_round_id = ? THEN tv_picture ELSE 0 END, current_round_id = ? WHERE id = 1",
+    "UPDATE quiz SET phase = 'asking', divider_round_id = NULL, tv_picture = CASE WHEN current_round_id = ? THEN tv_picture ELSE 0 END, current_round_id = ? WHERE id = 1",
     r.id,
     r.id,
   );
@@ -89,6 +89,15 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
     tvLayout: r.tv_layout,
     tvPicture: r.tv_picture,
   };
+  if (withPictures && r.type === "standard") {
+    current.shown = sql
+      .exec<{ id: number; number: number; text: string }>(
+        "SELECT id, number, text FROM question WHERE round_id = ? AND shown_at IS NOT NULL ORDER BY number",
+        r.id,
+      )
+      .toArray()
+      .map((q) => ({ questionId: q.id, number: q.number, text: q.text }));
+  }
   if (withPictures && r.type === "picture") {
     const keys = imageKeys(sql);
     current.pictures = sql
@@ -97,6 +106,18 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
       .map((q) => ({ questionId: q.id, number: q.number, image: keys.get(q.id) ?? null }));
   }
   return current;
+}
+
+/** Puts a question on the TV and phones (or takes it off), once the quiz master has read it out. */
+export function showQuestion(sql: SqlStorage, questionId: unknown, shown: unknown, now = Date.now()): Result {
+  if (typeof questionId !== "number") return "Bad question";
+  const q = sql
+    .exec<{ status: RoundStatus }>("SELECT r.status FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?", questionId)
+    .toArray()[0];
+  if (!q) return "That question no longer exists";
+  if (q.status === "pending") return "Open the round first";
+  sql.exec("UPDATE question SET shown_at = ? WHERE id = ?", shown ? now : null, questionId);
+  return null;
 }
 
 /** Steps the TV to a picture in "single" layout; wraps at either end. */
@@ -121,8 +142,8 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
     .toArray();
   const keys = imageKeys(sql);
   const qs = sql
-    .exec<{ id: number; round_id: number; number: number; max_marks: number }>(
-      "SELECT q.id, q.round_id, q.number, q.max_marks FROM question q JOIN round r ON r.id = q.round_id WHERE r.status != 'pending' ORDER BY q.round_id, q.number",
+    .exec<{ id: number; round_id: number; number: number; max_marks: number; text: string; shown_at: number | null }>(
+      "SELECT q.id, q.round_id, q.number, q.max_marks, q.text, q.shown_at FROM question q JOIN round r ON r.id = q.round_id WHERE r.status != 'pending' ORDER BY q.round_id, q.number",
     )
     .toArray();
   return rounds.map((r) => ({
@@ -137,6 +158,7 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
         const item: TeamRound["questions"][number] = { id: q.id, number: q.number, maxMarks: q.max_marks };
         const key = r.type === "picture" ? keys.get(q.id) : undefined;
         if (key) item.image = key;
+        if (q.shown_at !== null && q.text) item.text = q.text;
         return item;
       }),
   }));

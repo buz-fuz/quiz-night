@@ -8,6 +8,8 @@
   const rounds = $derived(sync.setup?.rounds ?? []);
   let selectedId = $state<number | null>(untrack(() => sync.current?.id ?? sync.setup?.rounds[0]?.id ?? null));
   let awayDetail = $state<string | null>(null);
+  /** Round open/lock buttons: the Next button does this in order, so they're tucked away. */
+  let manual = $state(false);
   /** Cells that changed recently, for a brief highlight. */
   let flash = $state<Record<string, number>>({});
   let seen = new Map<string, number>();
@@ -52,6 +54,7 @@
   const missingPictures = $derived(
     selected?.type === "picture" ? selected.questions.filter((q) => !q.image).length : 0,
   );
+  const shownIds = $derived(new Set(isCurrent ? (sync.current?.shown ?? []).map((s) => s.questionId) : []));
   const tvIndex = $derived(isCurrent ? (sync.current?.tvPicture ?? 0) : 0);
 
   function step(delta: number) {
@@ -96,7 +99,9 @@
           <span>R{r.number}{r.title ? ` · ${r.title}` : ""}</span>
           <span class="chip {r.status}">{r.status}</span>
         </button>
-        {#if r.status === "open"}
+        {#if !manual}
+          <!-- open/lock under Manual controls -->
+        {:else if r.status === "open"}
           <button onclick={() => send({ type: "round.lock", roundId: r.id })}>Lock</button>
         {:else}
           <button
@@ -109,6 +114,10 @@
     {:else}
       <p class="muted">Add rounds on the Questions tab first.</p>
     {/each}
+    <button class="manual-toggle" aria-expanded={manual} onclick={() => (manual = !manual)} data-testid="manual">
+      {manual ? "▾" : "▸"} Manual controls
+    </button>
+    {#if manual}
     <button disabled={openCount === 0} onclick={() => send({ type: "round.lockAll" })}>Lock all open rounds</button>
     <div class="answers-box">
       <button
@@ -125,6 +134,7 @@
       </p>
     </div>
     <p class="muted" style="font-size: 13px">Teams can change answers while a round is open. Reopening a locked round lets them edit again.</p>
+    {/if}
   </aside>
 
   <section class="stack" style="gap: 10px; min-width: 0">
@@ -152,6 +162,28 @@
         {#if missingPictures > 0}
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
         {/if}
+      {/if}
+      {#if selected.type === "standard" && selected.questions.length}
+        <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — questions on screen</h3>
+        {#if !isCurrent || selected.status === "pending"}
+          <p class="muted" style="margin: 0; font-size: 14px">Open this round to put its questions on the TV and phones.</p>
+        {/if}
+        <ol class="qlist" data-testid="qlist">
+          {#each selected.questions as q (q.id)}
+            {@const on = shownIds.has(q.id)}
+            <li class:on>
+              <span class="qn">{q.number}</span>
+              <span class="qt">{q.text || "(no question text)"}</span>
+              <button
+                class="small"
+                class:primary={!on}
+                disabled={!isCurrent || selected.status === "pending"}
+                onclick={() => send({ type: "question.show", questionId: q.id, shown: !on })}
+                data-testid="show-{q.number}">{on ? "Hide" : "Show"}</button
+              >
+            </li>
+          {/each}
+        </ol>
       {/if}
       <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — answers</h3>
       {#if sync.teams.length === 0}
@@ -236,6 +268,14 @@
   .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--line-soft); color: var(--muted); }
   .chip.open { background: var(--good-soft); color: var(--good); }
   .chip.locked { background: var(--locked-soft); color: var(--locked-deep); }
+  .manual-toggle { background: transparent; border-color: transparent; color: var(--muted); font-size: 14px; text-align: left; justify-content: flex-start; padding-left: 4px; }
+  .qlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .qlist li { display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .qlist li:last-child { border-bottom: none; }
+  .qlist li.on { background: var(--good-faint); }
+  .qlist .qn { width: 1.6em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .qlist .qt { flex: 1; min-width: 0; font-size: 14px; }
+  .qlist .small { min-height: 32px; padding: 0 12px; font-size: 13px; min-width: 64px; }
   .answers-box { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .pic-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .pic-controls > button { min-height: 36px; }

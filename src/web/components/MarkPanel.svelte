@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
+  import NextBar from "./NextBar.svelte";
   import { formatMarks, imageUrl, LIMITS, type AdminMessage, type RevealCard, type StateSync } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
@@ -105,12 +106,8 @@
       {#if view.revealed}
         <span class="on-tv" data-testid="revealed">✓ Answers on the TV</span>
       {:else}
-        <button class="primary reveal" onclick={() => send({ type: "answers.reveal" })} data-testid="reveal">Reveal on TV</button>
+        <button class="primary reveal" onclick={() => send({ type: "answers.reveal" })} data-testid="reveal">Reveal the answers</button>
       {/if}
-      <label class="toggle">
-        <input type="checkbox" checked={view.showCorrect} onchange={(e) => send({ type: "answers.showCorrect", show: e.currentTarget.checked })} />
-        Show correct answer on TV
-      </label>
     </div>
 
     <div class="qbox">
@@ -122,7 +119,7 @@
     </div>
 
     <div class="row">
-      <span class="muted">{unmarked === 0 ? "All marked" : `${unmarked} to mark`}{view.revealed ? "" : " · check answers, hide anything you don't want on the TV, then reveal"}</span>
+      <span class="muted">{unmarked === 0 ? "All marked" : `${unmarked} to mark`}{view.revealed ? "" : " · hide anything you don't want on the TV, then reveal the correct answer and everyone's answers"}</span>
       {#if blanksUnmarked.length}
         <button class="small" onclick={markBlanksWrong}>Mark {blanksUnmarked.length} blank{blanksUnmarked.length === 1 ? "" : "s"} ✗</button>
       {/if}
@@ -194,6 +191,7 @@
         <p class="muted">No teams.</p>
       {/each}
     </div>
+    <NextBar {sync} {send} />
   </section>
 </div>
 
@@ -215,7 +213,6 @@
   .spacer { flex: 1; }
   .reveal { min-height: 48px; padding: 0 22px; font-size: 17px; }
   .on-tv { color: var(--good); font-weight: 600; }
-  .toggle { display: flex; gap: 6px; align-items: center; font-weight: 400; font-size: 14px; }
   .qbox { display: flex; gap: 14px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   .qimg { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }
   .small { min-height: 30px; padding: 0 10px; font-size: 13px; }
