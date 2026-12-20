@@ -26,11 +26,12 @@ type RoundRow = {
   type: RoundType;
   status: RoundStatus;
   tv_layout: TvLayout;
+  opened_at?: number | null;
 };
 
 export function loadRounds(sql: SqlStorage): RoundAdmin[] {
   const rounds = sql
-    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout FROM round ORDER BY number")
+    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout, opened_at FROM round ORDER BY number")
     .toArray();
   const questions = sql
     .exec<{ id: number; round_id: number; number: number; text: string; expected_answer: string; max_marks: number }>(
@@ -54,6 +55,7 @@ export function loadRounds(sql: SqlStorage): RoundAdmin[] {
     type: r.type,
     status: r.status,
     tvLayout: r.tv_layout,
+    openedAt: r.opened_at ?? null,
     questions: byRound.get(r.id) ?? [],
   }));
 }

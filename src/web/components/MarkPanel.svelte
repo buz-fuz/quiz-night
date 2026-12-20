@@ -10,8 +10,12 @@
   const revealedSet = $derived(new Set(sync.revealed ?? []));
   const teamCount = $derived(sync.teams.length);
 
-  /** Asked rounds and their questions, for the jump list. */
-  const asked = $derived((sync.setup?.rounds ?? []).filter((r) => r.status === "locked"));
+  /** Asked rounds and their questions, for the jump list, in the order they were asked (as the answers go). */
+  const asked = $derived(
+    (sync.setup?.rounds ?? [])
+      .filter((r) => r.status === "locked")
+      .sort((a, b) => (a.openedAt ?? Infinity) - (b.openedAt ?? Infinity) || a.number - b.number),
+  );
   const markedCount = $derived.by(() => {
     const m = new Map<number, number>();
     for (const a of sync.answers ?? []) if (a.marks !== null) m.set(a.questionId, (m.get(a.questionId) ?? 0) + 1);

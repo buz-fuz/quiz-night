@@ -34,6 +34,8 @@ export interface RoundAdmin {
   type: RoundType;
   status: RoundStatus;
   tvLayout: TvLayout;
+  /** When the round was first opened (null if never): the answers follow this order. */
+  openedAt: number | null;
   questions: QuestionAdmin[];
 }
 

@@ -211,4 +211,31 @@ describe("revealing and marking", () => {
     a.phone.send({ type: "mark.set", teamId: a.id, questionId: q1, marks: 1 });
     expect(await a.phone.nextOf("error")).toMatchObject({ code: "forbidden" });
   });
+
+  it("goes through the rounds in the order they were asked, not their numbers", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({ type: "round.add", roundType: "standard", title: "One" });
+    await admin.nextState();
+    admin.send({ type: "round.add", roundType: "standard", title: "Two" });
+    const [r1, r2] = (await admin.nextState()).setup!.rounds;
+    admin.send({ type: "round.open", roundId: r2!.id });
+    await admin.nextState();
+    await new Promise((r) => setTimeout(r, 5));
+    admin.send({ type: "round.open", roundId: r1!.id });
+    await admin.nextState();
+    admin.send({ type: "round.lockAll" });
+    await admin.nextState();
+    // Reopening keeps a round's place.
+    admin.send({ type: "round.open", roundId: r2!.id });
+    await admin.nextState();
+    admin.send({ type: "round.lockAll" });
+    await admin.nextState();
+    admin.send({ type: "answers.start" });
+    let s = await admin.nextState();
+    expect(s.answersView!.round.title).toBe("Two");
+    admin.send({ type: "answers.step", step: 1 });
+    s = await admin.nextState();
+    expect(s.answersView!.round.title).toBe("One");
+  });
 });
