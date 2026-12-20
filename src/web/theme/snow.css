@@ -2,8 +2,8 @@
  * Snowflakes. The background of the "2025 - Picture round" deck: a lattice of
  * white snowflakes on the deck's teal (#1382ac).
  *
- * TV: the teal with the lattice, knocked back by a teal wash so text on it
- * stays readable; panels are deep teal with a white hairline, like the deck's
+ * TV: the teal with the lattice, flakes at 40% so text on it stays readable,
+ * and the odd flake flipping round (see the animation setting); panels are deep teal with a white hairline, like the deck's
  * title box. Phones: pale ice with the lattice in white, teal buttons.
  */
 [data-theme="snow"] {
@@ -73,9 +73,11 @@
   --tv-qr-bg: #ffffff;
   --tv-heading: #ffffff;
   --tv-rule: rgba(255, 255, 255, 0.6);
-  /* Wash first (on top), then the lattice. Raise the wash's alpha for a fainter pattern. */
-  --tv-pattern: linear-gradient(rgba(19, 130, 172, 0.6), rgba(19, 130, 172, 0.6)), url("./snow-tile.svg");
-  --tv-pattern-size: auto, 20vw auto; /* ten flakes across, as on the slide */
+  /* The lattice is drawn flake by flake so flakes can flip (components/FlippingFlakes.svelte).
+     The alpha knocks the white back so text on it stays readable; lower it for a fainter pattern. */
+  --tv-pattern: none;
+  --tv-flake-image: url("./snow-flake.svg");
+  --tv-flake-alpha: 0.4;
   --tv-frame: none;
   --tv-corners: none;
   --tv-corners-compact: none;

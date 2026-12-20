@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hasFireworks, MOTIONS, THEMES, type MotionId, type ThemeId } from "../../shared/themes";
+  import { ANIMATION_LABELS, animationOf, MOTIONS, THEMES, type MotionId, type ThemeId } from "../../shared/themes";
 
   const {
     value,
@@ -8,6 +8,7 @@
     onmotion,
   }: { value: ThemeId; onchange: (theme: ThemeId) => void; motion: MotionId; onmotion: (motion: MotionId) => void } =
     $props();
+  const animation = $derived(animationOf(value));
 </script>
 
 <!-- Changes the TV and every phone straight away. The tiles preview the chosen theme. -->
@@ -16,8 +17,8 @@
   <select id="theme-select" {value} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value as ThemeId)}>
     {#each THEMES as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
   </select>
-  {#if hasFireworks(value)}
-    <label for="motion-select" title="TV only. Full: fireworks and celebrations. Calm: rare, dim fireworks. Off: still.">Fireworks</label>
+  {#if animation}
+    <label for="motion-select" title={ANIMATION_LABELS[animation].hint}>{ANIMATION_LABELS[animation].label}</label>
     <select id="motion-select" value={motion} onchange={(e) => onmotion((e.currentTarget as HTMLSelectElement).value as MotionId)}>
       {#each MOTIONS as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
     </select>
