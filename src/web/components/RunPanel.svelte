@@ -252,7 +252,7 @@
             </tbody>
           </table>
         </div>
-        <p class="muted" style="font-size: 13px">Absences under 5 seconds are ignored. Nothing is deducted automatically.</p>
+        <p class="muted" style="font-size: 13px">Absences under 2 seconds are ignored. Nothing is deducted automatically.</p>
       {/if}
     {/if}
   </section>

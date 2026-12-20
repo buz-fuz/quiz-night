@@ -173,13 +173,13 @@ export interface AnswersView {
   cards?: RevealCard[];
 }
 
-/** Times a team left the quiz page during a round (absences under 5 s are not counted). */
+/** Times a team left the quiz page during a round (absences under 2 s are not counted). */
 export interface AwaySummary {
   teamId: string;
   roundId: number;
   count: number;
   totalMs: number;
-  /** True while the team is away right now (and has been for 5 s or more). */
+  /** True while the team is away right now (and has been for 2 s or more). */
   awayNow: boolean;
 }
 
@@ -392,7 +392,7 @@ export function imageUrl(code: string, key: string, variant: ImageVariant): stri
 }
 
 /** Absences shorter than this are ignored. */
-export const AWAY_THRESHOLD_MS = 5000;
+export const AWAY_THRESHOLD_MS = 2000;
 
 /** True for 0.5, 1, 1.5 … up to LIMITS.maxMarks. */
 export function isValidMaxMarks(n: unknown): n is number {

@@ -295,7 +295,7 @@ export function closeAllAbsences(sql: SqlStorage, now = Date.now()): void {
   sql.exec("UPDATE absence SET ended_at = ? WHERE ended_at IS NULL", now);
 }
 
-/** Counted absences (5 s or more, including ones still running) summarised per team per round. */
+/** Counted absences (2 s or more, including ones still running) summarised per team per round. */
 export function awaySummary(sql: SqlStorage, now = Date.now()): AwaySummary[] {
   return sql
     .exec<{ team_id: string; round_id: number; n: number; total: number; away_now: number }>(
@@ -332,7 +332,7 @@ export function absences(sql: SqlStorage, now = Date.now()): Absence[] {
     }));
 }
 
-/** Earliest moment a still-running absence will cross the 5 s threshold, if any is pending. */
+/** Earliest moment a still-running absence will cross the 2 s threshold, if any is pending. */
 export function nextAwayThreshold(sql: SqlStorage, now = Date.now()): number | null {
   const r = sql
     .exec<{ t: number | null }>(
