@@ -66,7 +66,7 @@ The night has two phases: **all rounds are asked first**, then **all answers are
 
 Deters teams from looking answers up on the answering phone. It is evidence, not proof, and never deducts points by itself.
 
-- **What counts**: while any round is open, the team's answer page is not on screen — tab or app switch, home screen, closing the browser, or the screen locking (the browser cannot tell these apart). Absences under **5 seconds** are ignored.
+- **What counts**: while any round is open, the team's answer page is not on screen — tab or app switch, home screen, closing the browser, or the screen locking (the browser cannot tell these apart). Absences under **2 seconds** are ignored.
 - **How it is measured**: server-side, using server time, so a phone cannot under-report:
   - the page reports `away.start` when it is hidden and `away.end` when it is visible again (Page Visibility API);
   - if the phone's connection drops instead (common when a phone locks), the disconnect and reconnect times are used.
@@ -136,7 +136,7 @@ answer      (id, team_id, question_id, text, updated_at,
 deduction   (id, team_id, question_id?, points REAL, reason?, created_at)
 adjustment  (id, team_id, points REAL, reason?, created_at)
 absence     (id, team_id, round_id, started_at, ended_at?, source: hidden|disconnected)
-            -- only absences ≥ 5 s are counted or shown
+            -- only absences ≥ 2 s are counted or shown
 ```
 
 A small `Registry` Durable Object (single instance) lists quiz codes so the admin can find past quizzes, and throttles admin PIN guessing (5 wrong PINs → 10-minute lockout). No KV namespace needed.
@@ -202,7 +202,7 @@ Settled:
 - One phone per team (QM can move a team to a new phone with a rejoin code).
 - Docked points shown on the TV.
 - Picture rounds: big pictures on the TV, small thumbnails on the phone.
-- Away tracking: teams leaving the quiz page during an open round are shown on the TV and admin; absences under 5 seconds ignored; no automatic penalty.
+- Away tracking: teams leaving the quiz page during an open round are shown on the TV and admin; absences under 2 seconds ignored; no automatic penalty.
 - Cloudflare free tier hosting (domain already on Cloudflare), GitHub for code and CI, served at `quiz.joshcunnington.com`.
 
 Nothing open. Next step: create the GitHub repo and start milestone 1.

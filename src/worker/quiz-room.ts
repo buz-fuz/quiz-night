@@ -211,7 +211,7 @@ export class QuizRoom extends DurableObject<Env> {
     }
   }
 
-  /** Fires when a running absence reaches 5 s, so the TV and admin see it without waiting for it to end. */
+  /** Fires when a running absence reaches 2 s, so the TV and admin see it without waiting for it to end. */
   async alarm(): Promise<void> {
     this.broadcastAway();
     await this.scheduleAwayCheck();

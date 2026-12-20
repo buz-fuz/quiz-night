@@ -128,7 +128,7 @@ describe("answers", () => {
 });
 
 describe("away tracking (rules)", () => {
-  it("only counts absences of 5 s or more, only while a round is open, against the current round", async () => {
+  it("only counts absences of 2 s or more, only while a round is open, against the current round", async () => {
     const { code, admin, roundId, teamId } = await setupQuiz();
     await runInDurableObject(stub(code), (_i, state) => {
       const sql = state.storage.sql;
@@ -143,11 +143,11 @@ describe("away tracking (rules)", () => {
       const t0 = Date.now();
       expect(asking.startAbsence(sql, teamId, "hidden", t0)).toBe(true);
       expect(asking.startAbsence(sql, teamId, "disconnected", t0 + 100)).toBe(false); // already away
-      expect(asking.awaySummary(sql, t0 + 4000)).toEqual([]); // under 5 s: not yet counted
+      expect(asking.awaySummary(sql, t0 + 1500)).toEqual([]); // under 2 s: not yet counted
       expect(asking.awaySummary(sql, t0 + 6000)).toEqual([
         { teamId, roundId, count: 1, totalMs: 6000, awayNow: true },
       ]);
-      asking.endAbsence(sql, teamId, undefined, t0 + 3000); // back after 3 s
+      asking.endAbsence(sql, teamId, undefined, t0 + 1500); // back after 1.5 s
       expect(asking.awaySummary(sql, t0 + 60_000)).toEqual([]);
 
       asking.startAbsence(sql, teamId, "hidden", t0 + 10_000);
@@ -165,7 +165,7 @@ describe("away tracking (rules)", () => {
     await runInDurableObject(stub(code), (_i, state) => {
       const sql = state.storage.sql;
       const t0 = Date.now();
-      expect(asking.endAbsence(sql, teamId, 3000, t0)).toBe(false); // under 5 s
+      expect(asking.endAbsence(sql, teamId, 1500, t0)).toBe(false); // under 2 s
       expect(asking.endAbsence(sql, teamId, 8000, t0)).toBe(true);
       expect(asking.awaySummary(sql, t0)[0]).toMatchObject({ count: 1, totalMs: 8000 });
       // A disconnect absence just closed by reconnecting covers the same gap.
