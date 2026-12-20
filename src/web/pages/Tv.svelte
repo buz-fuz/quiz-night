@@ -2,7 +2,8 @@
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
   import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
-  import { hasFireworks } from "../../shared/themes";
+  import { animationOf } from "../../shared/themes";
+  import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvDivider from "../components/TvDivider.svelte";
@@ -94,8 +95,10 @@
     </footer>
   {/snippet}
   <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider}>
-    {#if theme && hasFireworks(theme)}
+    {#if theme && animationOf(theme) === "fireworks"}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
+    {:else if theme && animationOf(theme) === "flakes"}
+      <FlippingFlakes {background} />
     {/if}
     <header>
       <h1>Quiz Night</h1>
