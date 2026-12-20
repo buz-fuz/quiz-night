@@ -38,7 +38,7 @@ export function anyRoundOpen(sql: SqlStorage): boolean {
 // ---- rounds ----
 
 /** Opens a round that hasn't started, or reopens a locked one. */
-export function openRound(sql: SqlStorage, roundId: unknown): Result {
+export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): Result {
   const r = roundById(sql, roundId);
   if (!r) return "That round no longer exists";
   const p = phase(sql);
@@ -47,7 +47,8 @@ export function openRound(sql: SqlStorage, roundId: unknown): Result {
   if (r.status !== "pending" && r.status !== "locked") return "That round can't be opened now";
   const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (n === 0) return "Add at least one question before opening the round";
-  sql.exec("UPDATE round SET status = 'open' WHERE id = ?", r.id);
+  // First opening only: reopening a round to fix something keeps its place in the answers.
+  sql.exec("UPDATE round SET status = 'open', opened_at = COALESCE(opened_at, ?) WHERE id = ?", now, r.id);
   sql.exec(
     "UPDATE quiz SET phase = 'asking', tv_picture = CASE WHEN current_round_id = ? THEN tv_picture ELSE 0 END, current_round_id = ? WHERE id = 1",
     r.id,

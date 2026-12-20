@@ -112,6 +112,9 @@ export const MIGRATIONS: string[] = [
   /* 8: TV animation setting */ `
   ALTER TABLE quiz ADD COLUMN motion TEXT NOT NULL DEFAULT 'full';
   `,
+  /* 9: answers follow the order rounds were asked in */ `
+  ALTER TABLE round ADD COLUMN opened_at INTEGER;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

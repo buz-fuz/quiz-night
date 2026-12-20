@@ -17,12 +17,12 @@ function phase(sql: SqlStorage): string {
   return sql.exec<{ phase: string }>("SELECT phase FROM quiz WHERE id = 1").one().phase;
 }
 
-/** Every asked question (rounds that were opened and locked), in quiz order. */
+/** Every asked question (rounds that were opened and locked), in the order the rounds were asked. */
 export function sequence(sql: SqlStorage): Step[] {
   return sql
     .exec<{ id: number; round_id: number }>(
       `SELECT q.id, q.round_id FROM question q JOIN round r ON r.id = q.round_id
-       WHERE r.status = 'locked' ORDER BY r.number, q.number`,
+       WHERE r.status = 'locked' ORDER BY r.opened_at IS NULL, r.opened_at, r.number, q.number`,
     )
     .toArray()
     .map((q) => ({ questionId: q.id, roundId: q.round_id }));

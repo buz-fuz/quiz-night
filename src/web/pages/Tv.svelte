@@ -10,6 +10,7 @@
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
+  import { useWakeLock } from "../lib/wakeLock.svelte";
 
   const props: { code?: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -17,6 +18,8 @@
 
   let sync = $state<StateSync | null>(null);
   if (code) useQuizTheme(code, () => sync?.quiz.theme);
+  // The TV is left alone for long stretches: stop the laptop's screensaver or sleep.
+  if (code) useWakeLock();
   let qrSvg = $state("");
   let entered = $state("");
   let socket = $state<QuizSocket | null>(null);
