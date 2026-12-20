@@ -2,6 +2,7 @@
 export const THEMES = [
   { id: "classic", name: "Classic", fireworks: false },
   { id: "nye", name: "New Year's Eve", fireworks: true },
+  { id: "snow", name: "Snowflakes", fireworks: false },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];

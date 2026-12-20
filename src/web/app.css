@@ -1,5 +1,6 @@
 @import "./theme/classic.css";
 @import "./theme/nye.css";
+@import "./theme/snow.css";
 @import "./theme/admin-dark.css";
 
 :root {
@@ -8,6 +9,7 @@
   color: var(--ink);
   background: var(--bg);
   background-image: var(--page-pattern);
+  background-size: var(--page-pattern-size);
   min-height: 100%; /* so a background pattern spans the screen instead of tiling */
   -webkit-text-size-adjust: 100%;
 }

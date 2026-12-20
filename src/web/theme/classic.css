@@ -40,6 +40,7 @@
   --overlay-ink: #fff;
   --live: #22c55e;
   --page-pattern: none; /* background-image layers over --bg */
+  --page-pattern-size: auto; /* background-size for those layers */
 
   /* Screen: accent (buttons, selection, info notes) */
   --accent: #2563eb;
@@ -91,6 +92,7 @@
   --tv-heading: var(--tv-ink); /* "Quiz Night", round and question numbers, scoreboard title */
   --tv-rule: var(--tv-line); /* footer rule */
   --tv-pattern: none; /* background-image layers over --tv-bg */
+  --tv-pattern-size: auto; /* background-size for those layers */
   --tv-frame: none; /* border drawn just inside the screen edge */
   --tv-corners: none; /* background shorthand for corner ornaments on that frame */
   --tv-corners-compact: none; /* the same, for the full-screen answers, pictures and scoreboard views */
