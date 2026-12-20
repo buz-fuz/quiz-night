@@ -36,6 +36,10 @@ describe("themes", () => {
     expect((await phone.nextState()).quiz.theme).toBe("nye");
     expect(await publicTheme(code)).toBe("nye");
 
+    admin.send({ type: "quiz.theme", theme: "snow" });
+    expect((await admin.nextState()).quiz.theme).toBe("snow");
+    expect((await tv.nextState()).quiz.theme).toBe("snow");
+
     admin.send({ type: "quiz.theme", theme: "classic" });
     expect((await admin.nextState()).quiz.theme).toBe("classic");
   });

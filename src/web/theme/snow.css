@@ -1,0 +1,103 @@
+/*
+ * Snowflakes. The background of the "2025 - Picture round" deck: a lattice of
+ * white snowflakes on the deck's teal (#1382ac).
+ *
+ * TV: the teal with the lattice, knocked back by a teal wash so text on it
+ * stays readable; panels are deep teal with a white hairline, like the deck's
+ * title box. Phones: pale ice with the lattice in white, teal buttons.
+ */
+[data-theme="snow"] {
+  /* Screen (phones, join page) */
+  --bg: #d3e8f0;
+  --card: #ffffff;
+  --fill: #eaf4f8;
+  --ink: #0b2a38;
+  --ink-2: #1d4252;
+  --muted: #3c5e6d;
+  --faint: #52707e;
+  --line: #a9cbd8;
+  --line-soft: #cfe2ea;
+  --line-strong: #6f9bad;
+  --on-solid: #ffffff;
+  --on-ink: #ffffff;
+  --overlay: rgba(6, 34, 46, 0.9);
+  --overlay-ink: #ffffff;
+  --live: #1f9d55;
+  --page-pattern: url("./snow-tile.svg");
+  --page-pattern-size: 150px auto;
+
+  --accent: #0f6f94; /* the deck's teal, darkened so white button text passes contrast */
+  --accent-ink: #ffffff;
+  --link: #0d6386;
+  --accent-soft: #e6f3f8;
+  --accent-tint: #cce6f0;
+  --accent-line: #9fcde0;
+  --accent-line-strong: #4ea6c8;
+  --accent-deep: #0a4a63;
+
+  --good: #15803d;
+  --good-solid: #16a34a;
+  --good-edge: #22c55e;
+  --good-line: #86efac;
+  --good-soft: #dcfce7;
+  --good-faint: #f0fdf4;
+  --bad: #b91c1c;
+  --bad-solid: #dc2626;
+  --bad-edge: #ef4444;
+  --bad-line: #fca5a5;
+  --bad-soft: #fee2e2;
+  --bad-faint: #fef2f2;
+  --warn-solid: #d97706;
+  --warn-edge: #f59e0b;
+  --warn-line: #fcd34d;
+  --warn-soft: #fef3c7;
+  --warn-faint: #fffbeb;
+  --warn-deep: #92400e;
+  --highlight: #a16207;
+  --flash: #fef9c3;
+  --locked-soft: #e0e7ff;
+  --locked-deep: #3730a3;
+
+  /* TV */
+  --tv-bg: #1382ac;
+  --tv-ink: #ffffff;
+  --tv-ink-2: #f1f8fb;
+  --tv-ink-3: #e2f0f6;
+  --tv-muted: #cfe6ef;
+  --tv-faint: #b9dae7;
+  --tv-panel: #0c5f80;
+  --tv-line: rgba(255, 255, 255, 0.55);
+  --tv-line-dashed: rgba(255, 255, 255, 0.45);
+  --tv-scrim: rgba(8, 72, 98, 0.88);
+  --tv-on-solid: #ffffff;
+  --tv-qr-bg: #ffffff;
+  --tv-heading: #ffffff;
+  --tv-rule: rgba(255, 255, 255, 0.6);
+  /* Wash first (on top), then the lattice. Raise the wash's alpha for a fainter pattern. */
+  --tv-pattern: linear-gradient(rgba(19, 130, 172, 0.6), rgba(19, 130, 172, 0.6)), url("./snow-tile.svg");
+  --tv-pattern-size: auto, 20vw auto; /* ten flakes across, as on the slide */
+  --tv-frame: none;
+  --tv-corners: none;
+  --tv-corners-compact: none;
+  --tv-compact-pad: 2vh 2.5vw;
+
+  --tv-good-bg: #0f5a3c;
+  --tv-good-solid: #13704a;
+  --tv-good-edge: #5fe0a0;
+  --tv-good-text: #b6f5d3;
+  --tv-part-bg: #6b4a0c;
+  --tv-part-edge: #fbbf24;
+  --tv-bad-bg: #7a1f2b;
+  --tv-bad-edge: #fb7185;
+  --tv-bad-text: #ffd1d8;
+  --tv-dock: #c2283c;
+  --tv-away-bg: #0a4e6a;
+  --tv-away-edge: #fde68a;
+  --tv-away-ink: #fef3c7;
+
+  --tv-leader-bg: #0a4e6a;
+  --tv-gold: #fde047;
+  --tv-gold-text: #fef08a;
+  --tv-bar: rgba(255, 255, 255, 0.14);
+  --tv-bar-leader: rgba(253, 224, 71, 0.22);
+}

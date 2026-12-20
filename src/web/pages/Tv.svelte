@@ -162,6 +162,7 @@
     padding: 4vh 5vw;
     background: var(--tv-bg);
     background-image: var(--tv-pattern);
+    background-size: var(--tv-pattern-size);
     isolation: isolate; /* keeps the frame below the content */
     color: var(--tv-ink);
     display: flex;
