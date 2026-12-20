@@ -10,7 +10,7 @@
         ? "Final scores"
         : "Final scores…"
       : board.mode === "round"
-        ? `Round ${board.round?.number}${board.round?.title ? ` · ${board.round.title}` : ""} scores`
+        ? `Scores after Round ${board.round?.number}${board.round?.title ? ` · ${board.round.title}` : ""}`
         : "Scores so far",
   );
   /** Final: places not yet revealed are shown as blanks above the revealed ones. */
@@ -34,6 +34,9 @@
   {#if winners.length}
     <div class="winner" data-testid="tv-winner">{winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
   {/if}
+  {#if board.mode === "round"}
+    <div class="cols" class:two={twoCols} aria-hidden="true"><span>Round</span><span>Total</span></div>
+  {/if}
   <ol class="rows" class:two={twoCols} style:--n={twoCols ? Math.ceil(slots / 2) : slots}>
     {#each { length: hidden } as _, i (i)}
       <li class="row placeholder"><span class="pos">?</span><span class="name">…</span><span class="pts"></span></li>
@@ -43,6 +46,7 @@
         <span class="pos">{r.joint ? "=" : ""}{ordinal(r.position)}</span>
         <span class="name">{r.name}</span>
         <span class="bar" style:width={`${Math.max(0, (r.points / max) * 100)}%`}></span>
+        {#if r.roundPoints !== undefined}<span class="rnd" data-testid="tv-round-points">{r.roundPoints < 0 ? "−" : "+"}{formatMarks(Math.abs(r.roundPoints))}</span>{/if}
         <span class="pts">{formatMarks(r.points)}</span>
       </li>
     {/each}
@@ -85,6 +89,13 @@
   .placeholder { animation: none; opacity: 0.35; border-style: dashed; }
   .pos { flex: 0 0 4.2em; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-ink-3); z-index: 1; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--tv-name-weight, 600); z-index: 1; }
+  .cols { display: flex; justify-content: flex-end; gap: 1.5vw; padding: 0 calc(1.5vw + 2px); margin-bottom: -1vh; font-size: 1.1rem; color: var(--tv-muted); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
+  .cols span { text-align: right; }
+  .cols span:first-child { width: 9vw; }
+  .cols span:last-child { width: 6vw; }
+  .cols.two { display: none; }
+  .rnd { width: 9vw; flex: none; text-align: right; color: var(--tv-muted); font-size: 0.8em; z-index: 1; }
+  .rnd + .pts { width: 6vw; flex: none; text-align: right; }
   .pts { font-weight: var(--tv-score-weight, 800); z-index: 1; }
   .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tv-bar); transition: width 0.6s ease-out; }
   .row.first .bar { background: var(--tv-bar-leader); }

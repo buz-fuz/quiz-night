@@ -34,7 +34,7 @@ function currentQuestionId(sql: SqlStorage): number | null {
 
 function moveTo(sql: SqlStorage, step: Step): void {
   sql.exec(
-    "UPDATE quiz SET current_question_id = ?, current_round_id = ?, show_correct = 0 WHERE id = 1",
+    "UPDATE quiz SET current_question_id = ?, current_round_id = ?, show_correct = 0, divider_round_id = NULL WHERE id = 1",
     step.questionId,
     step.roundId,
   );
@@ -62,7 +62,9 @@ export function startAnswers(sql: SqlStorage): Result {
 /** Back to the asking phase (started by mistake, or a round needs reopening). Marks are kept. */
 export function stopAnswers(sql: SqlStorage): Result {
   if (phase(sql) !== "answers") return null;
-  sql.exec("UPDATE quiz SET phase = 'asking', show_correct = 0, tv_scoreboard = NULL, final_revealed = 0 WHERE id = 1");
+  sql.exec(
+    "UPDATE quiz SET phase = 'asking', show_correct = 0, tv_scoreboard = NULL, final_revealed = 0, divider_round_id = NULL WHERE id = 1",
+  );
   return null;
 }
 
@@ -86,6 +88,7 @@ export function stepQuestion(sql: SqlStorage, delta: unknown): Result {
   return null;
 }
 
+/** Shows the correct answer and every team's answer on the TV, together. */
 export function reveal(sql: SqlStorage, now = Date.now()): Result {
   const err = requireAnswers(sql);
   if (err) return err;
@@ -265,8 +268,9 @@ export function answersView(sql: SqlStorage, forAdmin: boolean): AnswersView | u
       cur,
     )
     .one();
-  const show = sql.exec<{ s: number }>("SELECT show_correct AS s FROM quiz WHERE id = 1").one().s === 1;
   const revealed = q.revealed_at !== null;
+  // The correct answer goes up with the teams' answers (or on its own, if the quiz master asks).
+  const show = revealed || sql.exec<{ s: number }>("SELECT show_correct AS s FROM quiz WHERE id = 1").one().s === 1;
 
   const view: AnswersView = {
     index,

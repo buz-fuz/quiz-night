@@ -5,6 +5,8 @@
   import { hasFireworks } from "../../shared/themes";
   import Fireworks from "../components/Fireworks.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
+  import TvDivider from "../components/TvDivider.svelte";
+  import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
   import { navigate } from "../lib/router.svelte";
@@ -50,10 +52,11 @@
 
   const theme = $derived(sync?.quiz.theme);
   const motion = $derived(sync?.quiz.motion ?? "off");
-  /** While answers or pictures are up the backdrop drops to Calm; holding screens get the full show. */
-  const background = $derived(
-    motion === "off" ? "off" : motion === "calm" || pictureMode || !!sync?.answersView ? "calm" : "full",
-  );
+  /** Questions on screen as they're read out (standard rounds). */
+  const questionList = $derived(!!current && current.type === "standard" && !!current.shown?.length);
+  /** While answers, pictures or questions are up the backdrop drops to Calm; holding screens get the full show. */
+  const busy = $derived(!sync?.divider && !sync?.scoreboard && (pictureMode || questionList || !!sync?.answersView));
+  const background = $derived(motion === "off" ? "off" : motion === "calm" || busy ? "calm" : "full");
 
   function pick(e: SubmitEvent) {
     e.preventDefault();
@@ -90,7 +93,7 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || !!sync?.answersView || !!sync?.scoreboard}>
+  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider}>
     {#if theme && hasFireworks(theme)}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {/if}
@@ -105,6 +108,8 @@
 
     {#if sync?.scoreboard}
       <TvScoreboard board={sync.scoreboard} />
+    {:else if sync?.divider}
+      <TvDivider divider={sync.divider} />
     {:else if sync?.answersView}
       <TvAnswers code={code!} view={sync.answersView} />
     {:else if current && pictureMode}
@@ -118,6 +123,9 @@
         </div>
         <TvPictures code={code!} {current} />
       </section>
+      {@render awayStrip()}
+    {:else if current && questionList}
+      <TvQuestions {current} />
       {@render awayStrip()}
     {:else if current}
       <section class="asking">

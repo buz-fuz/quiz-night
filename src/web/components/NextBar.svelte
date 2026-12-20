@@ -1,0 +1,51 @@
+<script lang="ts">
+  import type { AdminMessage, StateSync } from "../../shared/protocol";
+
+  const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
+
+  /** A plain description of what the TV is showing right now. */
+  const onTv = $derived.by(() => {
+    const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` · ${r.title}` : ""}`;
+    const b = sync.scoreboard;
+    if (b) {
+      if (b.mode === "final") return b.complete ? "Final scores" : `Final scores (${b.rows.length} of ${b.teams} places)`;
+      if (b.mode === "round" && b.round) return `Scores after ${roundName(b.round)}`;
+      return "Scores so far";
+    }
+    if (sync.divider) return `${sync.divider.answers ? "Answers title" : "Title"}: ${roundName(sync.divider.round)}`;
+    const v = sync.answersView;
+    if (sync.quiz.phase === "answers" && v)
+      return `${roundName(v.round)}, question ${v.question.number}${v.revealed ? " with the answers" : " (answers hidden)"}`;
+    const c = sync.current;
+    if (c) {
+      const lock = c.status === "locked" ? ", locked" : "";
+      if (c.type === "picture") return `${roundName(c)}, pictures${lock}`;
+      const n = c.shown?.length ?? 0;
+      return `${roundName(c)}, ${n ? `${n} question${n === 1 ? "" : "s"} shown` : "no questions shown yet"}${lock}`;
+    }
+    if (sync.quiz.phase === "finished") return "Final scores";
+    return "Join screen";
+  });
+</script>
+
+<div class="next" data-testid="next-bar">
+  <div class="now">
+    <span class="muted">On the TV now</span>
+    <b data-testid="on-tv">{onTv}</b>
+  </div>
+  {#if sync.next}
+    <button class="primary go" onclick={() => send({ type: "show.next" })} data-testid="next">
+      {sync.next.label} <span aria-hidden="true">→</span>
+    </button>
+  {:else}
+    <span class="muted done">Nothing left to do.</span>
+  {/if}
+</div>
+
+<style>
+  .next { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .now { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .now .muted { font-size: 13px; }
+  .go { min-height: 56px; padding: 0 26px; font-size: 18px; }
+  .done { font-size: 15px; }
+</style>

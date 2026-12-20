@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte";
   import type { AdminMessage, StateSync } from "../../shared/protocol";
   import EditableText from "../components/EditableText.svelte";
+  import NextBar from "../components/NextBar.svelte";
   import MarkPanel from "../components/MarkPanel.svelte";
   import RunPanel from "../components/RunPanel.svelte";
   import ScoresPanel from "../components/ScoresPanel.svelte";
@@ -112,7 +113,7 @@
       Questions ({sync?.setup?.rounds.length ?? 0} rounds)
     </button>
     <button role="tab" aria-selected={tab === "run"} class:on={tab === "run"} onclick={() => (tab = "run")}>
-      {sync?.quiz.phase === "answers" ? "Answers" : "Run"}{sync?.current?.status === "open" ? " ●" : ""}
+      Run the quiz{sync?.current?.status === "open" ? " ●" : ""}
     </button>
     <button role="tab" aria-selected={tab === "scores"} class:on={tab === "scores"} onclick={() => (tab = "scores")}>
       Scores
@@ -131,8 +132,10 @@
   {:else if tab === "run" && sync.quiz.phase === "finished"}
     <p class="muted">The quiz has finished. To change marks, use <b>Reopen marking</b> on the Scores tab.</p>
   {:else if tab === "run" && sync.quiz.phase === "answers" && sync.answersView}
+    <NextBar {sync} {send} />
     <MarkPanel {sync} {send} />
   {:else if tab === "run"}
+    <NextBar {sync} {send} />
     <RunPanel {sync} {send} />
   {:else}
     <TeamsPanel teams={sync.teams} {send} />

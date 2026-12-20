@@ -46,8 +46,11 @@ export interface TeamRound {
   title: string;
   type: RoundType;
   status: RoundStatus;
-  /** image: picture key for picture rounds (only once the round is opened). */
-  questions: { id: number; number: number; maxMarks: number; image?: string }[];
+  /**
+   * image: picture key for picture rounds (only once the round is opened).
+   * text: the question, once the quiz master has put it on screen.
+   */
+  questions: { id: number; number: number; maxMarks: number; image?: string; text?: string }[];
 }
 
 /** The round most recently opened, shown on the TV and phones. */
@@ -61,6 +64,20 @@ export interface CurrentRound {
   tvLayout: TvLayout;
   tvPicture: number;
   pictures?: { questionId: number; number: number; image: string | null }[];
+  /** TV and admin, standard rounds: questions put on screen so far, in order. */
+  shown?: { questionId: number; number: number; text: string }[];
+}
+
+/** A title slide between rounds: before asking a round, or before going through its answers. */
+export interface Divider {
+  round: { id: number; number: number; title: string; type: RoundType };
+  /** true in the answers phase ("Answers · Round 2"). */
+  answers: boolean;
+}
+
+/** Admin: what the Next button will do. */
+export interface NextStep {
+  label: string;
 }
 
 /** Admin only: one team's answer to one question. */
@@ -112,10 +129,10 @@ export type ScoreboardMode = "total" | "round" | "final";
 /** What the TV shows as a scoreboard (and the admin previews). */
 export interface Scoreboard {
   mode: ScoreboardMode;
-  /** "round" mode: which round. */
+  /** "round" mode: the round just finished (the board shows totals so far, with this round's score). */
   round?: { id: number; number: number; title: string };
-  /** Best first. In "final" mode only the rows revealed so far (from the bottom). */
-  rows: { teamId: string; name: string; points: number; position: number; joint: boolean }[];
+  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints. */
+  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number }[];
   /** Number of teams in total (so the TV can show places still to come). */
   teams: number;
   /** "final" mode: true once every place has been revealed. */
@@ -188,6 +205,10 @@ export interface StateSync {
   setup?: { rounds: RoundAdmin[] };
   /** The round most recently opened (all roles). */
   current: CurrentRound | null;
+  /** TV and admin: the divider slide, while one is up. */
+  divider?: Divider;
+  /** Admin only: what Next does now (absent when there's nothing left to do). */
+  next?: NextStep;
   /** Team only: rounds that have been opened, and this team's own answers by question id. */
   rounds?: TeamRound[];
   myAnswers?: Record<number, string>;
@@ -265,6 +286,8 @@ export type AdminMessage =
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
   | { type: "round.add"; roundType: RoundType; title?: string }
+  | { type: "show.next" }
+  | { type: "question.show"; questionId: number; shown: boolean }
   | {
       type: "round.import";
       roundType: RoundType;
