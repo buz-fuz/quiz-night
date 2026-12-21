@@ -111,5 +111,5 @@
   --tv-gold: rgba(255, 255, 255, 0.6); /* the leader row edge: white, not yellow */
   --tv-gold-text: #ffffff;
   --tv-bar: rgba(255, 255, 255, 0.14);
-  --tv-bar-leader: rgba(253, 224, 71, 0.22);
+  --tv-bar-leader: #c4553e; /* warm coral: the complement of the teal, so first place stands out (yellow went green) */
 }
