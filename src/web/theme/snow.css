@@ -87,7 +87,7 @@
      The alpha knocks the white back so text on it stays readable; lower it for a fainter pattern. */
   --tv-pattern: none;
   --tv-flake-image: url("./snow-flake.svg");
-  --tv-flake-alpha: 0.2;
+  --tv-flake-alpha: 0.1;
   /* The falling flurry (components/Snowfall.svelte) and the winners' fireworks: full colour. */
   --tv-snow: #ffffff;
   --tv-sparks: #ff6b6b #ffd166 #4ade80 #60a5fa #f472b6 #ffffff;
