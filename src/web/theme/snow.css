@@ -6,7 +6,17 @@
  * and the odd flake flipping round (see the animation setting); panels are deep teal with a white hairline, like the deck's
  * title box. Phones: pale ice with the lattice in white, teal buttons.
  */
+@import "@fontsource/dm-serif-display/400.css";
+@import "@fontsource/dm-serif-display/400-italic.css";
+
 [data-theme="snow"] {
+  /* Type: DM Serif Display for headings (one weight, so no faux bold); body stays Inter. */
+  --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
+  --display-weight: 400;
+  --display-tracking: 0.005em;
+  --display-numerals: lining-nums;
+  --tv-subtitle-style: italic;
+
   /* Screen (phones, join page) */
   --bg: #d3e8f0;
   --card: #ffffff;
@@ -98,8 +108,8 @@
   --tv-away-ink: #fef3c7;
 
   --tv-leader-bg: #0a4e6a;
-  --tv-gold: #fde047;
-  --tv-gold-text: #fef08a;
+  --tv-gold: rgba(255, 255, 255, 0.6); /* winner glow and the leader's edge: white, not yellow */
+  --tv-gold-text: #ffffff;
   --tv-bar: rgba(255, 255, 255, 0.14);
   --tv-bar-leader: rgba(253, 224, 71, 0.22);
 }
