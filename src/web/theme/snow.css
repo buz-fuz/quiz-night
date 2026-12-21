@@ -88,6 +88,12 @@
   --tv-pattern: none;
   --tv-flake-image: url("./snow-flake.svg");
   --tv-flake-alpha: 0.2;
+  /* The falling flurry (components/Snowfall.svelte) and the winners' fireworks: full colour. */
+  --tv-snow: #ffffff;
+  --tv-sparks: #ff6b6b #ffd166 #4ade80 #60a5fa #f472b6 #ffffff;
+  --tv-sparks-rare: #c084fc #fb923c;
+  --tv-sparks-weight: 2.2;
+  --tv-sparks-blend: source-over; /* plain paint: additive glow would turn every colour white on the teal */
   --tv-frame: none;
   --tv-corners: none;
   --tv-corners-compact: none;

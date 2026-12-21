@@ -2,8 +2,16 @@
   import { onMount } from "svelte";
   import { CELEBRATE_EVENT, Fireworks, type Background, type Celebration } from "../lib/fireworks";
 
-  /** background: what the backdrop does now; celebrations: whether quiz events get bursts. */
-  const { background, celebrations, theme }: { background: Background; celebrations: boolean; theme: string } = $props();
+  /**
+   * background: what the backdrop does now; celebrations: whether quiz events get bursts;
+   * only: limit celebrations to one kind (e.g. a theme that wants fireworks just for the winners).
+   */
+  const {
+    background,
+    celebrations,
+    theme,
+    only,
+  }: { background: Background; celebrations: boolean; theme: string; only?: Celebration["kind"] } = $props();
 
   let back: HTMLCanvasElement;
   let front: HTMLCanvasElement;
@@ -16,7 +24,10 @@
     const f = new Fireworks(back, front);
     fw = f;
     const onResize = () => f.resize();
-    const onCelebrate = (e: Event) => f.celebrate((e as CustomEvent<Celebration>).detail);
+    const onCelebrate = (e: Event) => {
+      const c = (e as CustomEvent<Celebration>).detail;
+      if (!only || c.kind === only) f.celebrate(c);
+    };
     const onReduced = () => (reduceMotion = reduced!.matches);
     window.addEventListener("resize", onResize);
     window.addEventListener(CELEBRATE_EVENT, onCelebrate);
@@ -32,6 +43,10 @@
   $effect(() => {
     void theme;
     fw?.readColours();
+    // The page applies the theme in its own effect, which can run after this one: read again once it has.
+    const f = fw;
+    const raf = requestAnimationFrame(() => f?.readColours());
+    return () => cancelAnimationFrame(raf);
   });
 
   $effect(() => {
