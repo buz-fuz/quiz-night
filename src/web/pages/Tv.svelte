@@ -5,6 +5,7 @@
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
+  import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvDivider from "../components/TvDivider.svelte";
   import TvQuestions from "../components/TvQuestions.svelte";
@@ -99,6 +100,8 @@
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {:else if theme && animationOf(theme) === "flakes"}
       <FlippingFlakes {background} />
+      <Snowfall {background} />
+      <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
     {/if}
     <header>
       <h1>Quiz Night</h1>

@@ -4,7 +4,7 @@
  * above the content for the small bursts on correct answers.
  *
  * Sizes and speeds are in screen heights so it looks the same on any TV. Colours come from the
- * theme's --tv-sparks and --tv-sparks-rare tokens.
+ * theme's --tv-sparks and --tv-sparks-rare tokens; --tv-sparks-blend picks how they mix with the background.
  */
 
 export type Background = "full" | "calm" | "off";
@@ -66,6 +66,10 @@ export class Fireworks {
   private front: Layer;
   private colours: string[] = [];
   private rare: string[] = [];
+  /** How sparks mix with what's behind: "lighter" glows on a dark sky, but washes colours out to white on a bright one. */
+  private blend: GlobalCompositeOperation = "lighter";
+  /** Spark thickness multiplier: plain-painted sparks need more body than glowing ones to read. */
+  private weight = 1;
   private w = 0; // CSS pixels
   private h = 0;
   private scale = 1; // canvas pixels per CSS pixel
@@ -94,6 +98,8 @@ export class Fireworks {
     this.colours = list("--tv-sparks");
     this.rare = list("--tv-sparks-rare");
     if (!this.colours.length) this.colours = [css.getPropertyValue("--tv-ink").trim() || "white"];
+    this.blend = (css.getPropertyValue("--tv-sparks-blend").trim() || "lighter") as GlobalCompositeOperation;
+    this.weight = Number(css.getPropertyValue("--tv-sparks-weight").trim()) || 1;
   }
 
   resize() {
@@ -256,7 +262,7 @@ export class Fireworks {
         age: 0,
         life: o.life * rand(0.8, 1.1),
         colour: sparkle ? glitter : o.colour,
-        width: (sparkle ? 1.4 : 2.1) * Math.max(1, this.h / 720),
+        width: (sparkle ? 1.4 : 2.1) * this.weight * Math.max(1, this.h / 720),
         alpha: o.alpha,
         twinkle: sparkle || Math.random() < 0.25,
         drag: 1.7,
@@ -292,7 +298,7 @@ export class Fireworks {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!layer.sparks.length && !layer.rockets.length) return;
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
-    ctx.globalCompositeOperation = "lighter";
+    ctx.globalCompositeOperation = this.blend;
     ctx.lineCap = "round";
 
     for (const r of layer.rockets) {
