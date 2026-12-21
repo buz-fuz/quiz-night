@@ -108,7 +108,7 @@
   --tv-away-ink: #fef3c7;
 
   --tv-leader-bg: #0a4e6a;
-  --tv-gold: rgba(255, 255, 255, 0.6); /* winner glow and the leader's edge: white, not yellow */
+  --tv-gold: rgba(255, 255, 255, 0.6); /* the leader row edge: white, not yellow */
   --tv-gold-text: #ffffff;
   --tv-bar: rgba(255, 255, 255, 0.14);
   --tv-bar-leader: rgba(253, 224, 71, 0.22);
