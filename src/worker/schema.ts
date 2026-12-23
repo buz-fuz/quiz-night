@@ -137,6 +137,9 @@ export const MIGRATIONS: string[] = [
   /* 12: quiz master can put the join QR code on the TV over anything */ `
   ALTER TABLE quiz ADD COLUMN tv_qr INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 13: a picture round can stay open on the TV while the other rounds are asked */ `
+  ALTER TABLE round ADD COLUMN keep_on_tv INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

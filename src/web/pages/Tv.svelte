@@ -66,8 +66,14 @@
   });
 
   const current = $derived(sync?.current ?? null);
+  /** A picture round kept on the TV while other rounds are asked takes over from the current round. */
+  const pictureRound = $derived(sync?.pinned ?? current);
   const pictureMode = $derived(
-    !!current && current.type === "picture" && current.status === "open" && !!current.pictures?.length,
+    !!pictureRound && pictureRound.type === "picture" && pictureRound.status === "open" && !!pictureRound.pictures?.length,
+  );
+  /** With a kept picture round up: the other round being asked, and how far it has got. */
+  const alsoAsking = $derived(
+    sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
   );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
   /** Away counts for the round on screen, most absences first. */
@@ -168,16 +174,25 @@
       <TvDivider divider={sync.divider} />
     {:else if sync?.answersView}
       <TvAnswers code={code!} view={sync.answersView} />
-    {:else if current && pictureMode}
+    {:else if pictureRound && pictureMode}
       <section class="picture-round">
         <div class="pic-head">
-          <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""} — write your answers on your phones</span>
+          <span>
+            <b>Round {pictureRound.number}</b>{pictureRound.title ? ` · ${pictureRound.title}` : ""} — {sync?.pinned ? "answer on your phones any time" : "write your answers on your phones"}
+            {#if alsoAsking}
+              <span class="also" data-testid="tv-also-asking">
+                · Now on your phones: Round {alsoAsking.number}{alsoAsking.shown?.length
+                  ? `, question ${alsoAsking.shown.at(-1)!.number}`
+                  : ""}
+              </span>
+            {/if}
+          </span>
           <span class="late">
             {#if joinOpen}Late? Join at {location.host} · code <b>{code}</b>{:else}Joining is closed{/if}
             <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
           </span>
         </div>
-        <TvPictures code={code!} {current} />
+        <TvPictures code={code!} current={pictureRound} />
       </section>
       {@render awayStrip()}
     {:else if current && questionList}
@@ -265,6 +280,7 @@
   .tv.pictures header { display: none; }
   .picture-round { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: var(--tv-ink-2); }
+  .pic-head .also { color: var(--tv-ink); }
   .pic-head .late { font-size: 1.1rem; color: var(--tv-muted); }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
   .round-no { font-family: var(--font-display); font-size: 7rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); line-height: 1; color: var(--tv-heading); }

@@ -47,11 +47,14 @@ export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   if (r.status !== "pending" && r.status !== "locked") return "That round can't be opened now";
   const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (n === 0) return "Add at least one question before opening the round";
+  // The TV starts a newly opened picture round at its first picture. A standard round leaves the
+  // position alone, so a picture round kept on the TV doesn't jump back to picture 1.
+  const restart = r.type === "picture" && tvPictureRound(sql)?.id !== r.id;
   // First opening only: reopening a round to fix something keeps its place in the answers.
   sql.exec("UPDATE round SET status = 'open', opened_at = COALESCE(opened_at, ?) WHERE id = ?", now, r.id);
   sql.exec(
-    "UPDATE quiz SET phase = 'asking', divider_round_id = NULL, tv_picture = CASE WHEN current_round_id = ? THEN tv_picture ELSE 0 END, current_round_id = ? WHERE id = 1",
-    r.id,
+    "UPDATE quiz SET phase = 'asking', divider_round_id = NULL, tv_picture = CASE WHEN ? THEN 0 ELSE tv_picture END, current_round_id = ? WHERE id = 1",
+    restart ? 1 : 0,
     r.id,
   );
   return null;
@@ -61,8 +64,14 @@ export function lockRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   const r = roundById(sql, roundId);
   if (!r) return "That round no longer exists";
   if (r.status !== "open") return null;
+  const wasKept = pinnedRound(sql)?.id === r.id;
   sql.exec("UPDATE round SET status = 'locked' WHERE id = ?", r.id);
-  if (!anyRoundOpen(sql)) closeAllAbsences(sql, now);
+  if (!anyRoundOpen(sql)) {
+    closeAllAbsences(sql, now);
+    // A picture round kept on the TV and locked last: the TV says that round is locked, rather than
+    // going back to the questions of the round before it.
+    if (wasKept) sql.exec("UPDATE quiz SET current_round_id = ? WHERE id = 1", r.id);
+  }
   return null;
 }
 
@@ -72,14 +81,9 @@ export function lockAllRounds(sql: SqlStorage, now = Date.now()): Result {
   return null;
 }
 
-/** The round most recently opened. With pictures, also what the TV should show. */
-export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
-  const r = sql
-    .exec<RoundRow & { tv_layout: TvLayout; tv_picture: number }>(
-      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
-    )
-    .toArray()[0];
-  if (!r) return null;
+type ViewRow = RoundRow & { tv_layout: TvLayout; tv_picture: number };
+
+function roundView(sql: SqlStorage, r: ViewRow, withPictures: boolean): CurrentRound {
   const current: CurrentRound = {
     id: r.id,
     number: r.number,
@@ -108,6 +112,39 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
   return current;
 }
 
+/** The round most recently opened. With pictures, also what the TV should show. */
+export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
+  const r = sql
+    .exec<ViewRow>(
+      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
+    )
+    .toArray()[0];
+  return r ? roundView(sql, r, withPictures) : null;
+}
+
+/**
+ * An open picture round set to stay on the TV while the other rounds are asked (the latest opened, if
+ * there are several). The TV shows its pictures instead of the current round's questions.
+ */
+export function pinnedRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
+  const r = sql
+    .exec<ViewRow>(
+      `SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r, quiz q
+       WHERE q.id = 1 AND q.phase = 'asking' AND r.type = 'picture' AND r.status = 'open' AND r.keep_on_tv = 1
+       ORDER BY r.opened_at DESC, r.number DESC LIMIT 1`,
+    )
+    .toArray()[0];
+  return r ? roundView(sql, r, withPictures) : null;
+}
+
+/** The picture round whose pictures are on the TV, if any: a kept one, or else the current round. */
+function tvPictureRound(sql: SqlStorage): CurrentRound | null {
+  const pinned = pinnedRound(sql);
+  if (pinned) return pinned;
+  const current = currentRound(sql);
+  return current?.type === "picture" ? current : null;
+}
+
 /** Puts a question on the TV and phones (or takes it off), once the quiz master has read it out. */
 export function showQuestion(sql: SqlStorage, questionId: unknown, shown: unknown, now = Date.now()): Result {
   if (typeof questionId !== "number") return "Bad question";
@@ -122,13 +159,13 @@ export function showQuestion(sql: SqlStorage, questionId: unknown, shown: unknow
 
 /** Steps the TV to a picture in "single" layout; wraps at either end. */
 export function setTvPicture(sql: SqlStorage, index: unknown, step?: unknown): Result {
-  const current = currentRound(sql);
+  const current = tvPictureRound(sql);
   if (step !== undefined) {
     if (step !== 1 && step !== -1) return "Bad picture step";
     index = (current?.tvPicture ?? 0) + step;
   }
   if (typeof index !== "number" || !Number.isInteger(index)) return "Bad picture number";
-  if (!current || current.type !== "picture") return "No picture round is on the TV";
+  if (!current) return "No picture round is on the TV";
   const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", current.id).one().n;
   if (n === 0) return null;
   sql.exec("UPDATE quiz SET tv_picture = ? WHERE id = 1", ((index % n) + n) % n);

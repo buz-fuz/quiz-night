@@ -34,6 +34,8 @@ export interface RoundAdmin {
   type: RoundType;
   status: RoundStatus;
   tvLayout: TvLayout;
+  /** Picture rounds: stay open and on the TV while the rounds after it are asked. */
+  keepOnTv: boolean;
   /** When the round was first opened (null if never): the answers follow this order. */
   openedAt: number | null;
   questions: QuestionAdmin[];
@@ -205,6 +207,11 @@ export interface StateSync {
   setup?: { rounds: RoundAdmin[] };
   /** The round most recently opened (all roles). */
   current: CurrentRound | null;
+  /**
+   * TV and admin: a picture round kept on the TV while other rounds are asked (open, with its pictures).
+   * The TV shows it instead of the current round's questions; the questions still go to the phones.
+   */
+  pinned?: CurrentRound;
   /** TV and admin: the divider slide, while one is up. */
   divider?: Divider;
   /** Admin only: what Next does now (absent when there's nothing left to do). */
@@ -307,7 +314,7 @@ export type AdminMessage =
       title: string;
       questions: { text: string; expectedAnswer: string; maxMarks: number }[];
     }
-  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout }
+  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout; keepOnTv?: boolean }
   | { type: "round.move"; roundId: number; direction: "up" | "down" }
   | { type: "round.delete"; roundId: number }
   | { type: "question.add"; roundId: number }

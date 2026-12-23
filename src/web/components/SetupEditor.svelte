@@ -159,6 +159,19 @@
         </div>
       </div>
 
+      {#if isPicture}
+        <label class="keep" data-testid="setup-keep-on-tv">
+          <input
+            type="checkbox"
+            checked={selected.keepOnTv}
+            disabled={selected.status === "locked" || selected.status === "revealing" || selected.status === "done"}
+            onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
+          />
+          Keep on the TV for the rest of the quiz. The pictures stay up and teams can answer them any time, while the other
+          rounds' questions go to the phones as you read them out. Next locks this round after the last round.
+        </label>
+      {/if}
+
       {#if locked}
         <p class="note">This round has been opened, so questions can't be added or removed. Wording, answers and marks can still be corrected.</p>
       {/if}
@@ -291,4 +304,6 @@
     td { border: none; }
     .num, .marks, .del { width: auto; padding-top: 6px; }
   }
+  .keep { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 4px 0 8px; }
+  .keep input { margin-top: 3px; }
 </style>

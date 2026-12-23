@@ -51,6 +51,8 @@
     return { cls: "part", label: `${formatMarks(m)} / ${formatMarks(q.maxMarks)}` };
   }
   const anyOpen = $derived(rounds.some((r) => r.status === "open"));
+  /** More than one round open (a picture round kept up all quiz): tabs mark the ones still taking answers. */
+  const openCount = $derived(rounds.filter((r) => r.status === "open").length);
   // A phone left on the table would auto-lock, which counts as leaving the page: keep the screen on during a round.
   useWakeLock(() => anyOpen);
   const selected = $derived(rounds.find((r) => r.id === selectedRoundId) ?? null);
@@ -214,7 +216,7 @@
             class:active={r.id === selectedRoundId}
             onclick={() => (selectedRoundId = r.id)}
           >
-            R{r.number}{r.status === "locked" ? " 🔒" : ""}
+            R{r.number}{r.status === "locked" ? " 🔒" : ""}{r.status === "open" && openCount > 1 ? " ✎" : ""}
           </button>
         {/each}
       </div>
@@ -231,6 +233,14 @@
           {/if}
         </div>
 
+        {#if openCount > 1}
+          <p class="muted" style="font-size: 14px" data-testid="also-open">
+            Still open, marked ✎: {rounds
+              .filter((r) => r.status === "open" && r.id !== selected.id)
+              .map((r) => `R${r.number}${r.title ? ` (${r.title})` : ""}`)
+              .join(", ")}. You can switch tabs and answer any time until it's locked.
+          </p>
+        {/if}
         {#if selected.type === "picture" && selected.status === "open"}
           <p class="muted" style="font-size: 14px">Look at the TV for the full-size pictures.</p>
         {/if}

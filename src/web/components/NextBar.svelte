@@ -17,6 +17,13 @@
     if (sync.quiz.phase === "answers" && v)
       return `${roundName(v.round)}, question ${v.question.number}${v.revealed ? " with the answers" : " (answers hidden)"}`;
     const c = sync.current;
+    const p = sync.pinned;
+    if (p) {
+      if (!c || c.id === p.id) return `${roundName(p)}, pictures (kept up all quiz)`;
+      const n = c.shown?.length ?? 0;
+      const lock = c.status === "locked" ? ", locked" : "";
+      return `${roundName(p)}, pictures (kept up). ${roundName(c)} on the phones: ${n ? `${n} question${n === 1 ? "" : "s"} shown` : "no questions shown yet"}${lock}`;
+    }
     if (c) {
       const lock = c.status === "locked" ? ", locked" : "";
       if (c.type === "picture") return `${roundName(c)}, pictures${lock}`;
