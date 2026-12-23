@@ -12,9 +12,12 @@ const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 /** Wrong PINs allowed per address in the window, and from everywhere together. */
 const LOGIN_MAX_FAILURES = 5;
 const LOGIN_MAX_FAILURES_ALL = 30;
-/** Wrong quiz codes allowed per address in the window (slows anyone working through codes). */
+/**
+ * Wrong quiz codes allowed per address in the window. Generous, because a whole pub can share one
+ * Wi-Fi address, and a guessed code now only gets a stranger onto the waiting list.
+ */
 const MISS_WINDOW_MS = 10 * 60 * 1000;
-const MISS_MAX = 20;
+const MISS_MAX = 100;
 
 /**
  * Single instance (idFromName("registry")). Lists quiz codes so the admin can find

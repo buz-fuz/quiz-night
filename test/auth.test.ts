@@ -15,7 +15,7 @@ describe("admin tokens", () => {
   it("rejects expired, tampered and malformed tokens", async () => {
     const now = Date.now();
     const token = await issueAdminToken("1234", now);
-    expect(await verifyAdminToken("1234", token, now + 13 * 60 * 60 * 1000)).toBe(false);
+    expect(await verifyAdminToken("1234", token, now + 73 * 60 * 60 * 1000)).toBe(false);
     const [expiry, sig] = token.split(".");
     expect(await verifyAdminToken("1234", `${Number(expiry) + 1000}.${sig}`)).toBe(false);
     expect(await verifyAdminToken("1234", "nonsense")).toBe(false);

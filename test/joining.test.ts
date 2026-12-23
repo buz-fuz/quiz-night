@@ -36,7 +36,7 @@ describe("joining with the QR code", () => {
     const code = await createQuiz();
     const oldKey = (await quizKeys(code)).joinKey;
     const tv = await tvSocket(code);
-    expect((await tv.nextState()).joining).toEqual({ open: true, key: oldKey });
+    expect((await tv.nextState()).joining).toEqual({ open: true, key: oldKey, showQr: false });
     const admin = await adminSocket(code);
     admin.send({ type: "joining.newKey" });
     const fresh = await tv.nextState();
@@ -101,11 +101,12 @@ describe("asking to join with the code", () => {
     expect((await ask(code, "taken")).res.status).toBe(409);
     expect((await ask(code, "Waiting", "198.51.100.2")).res.status).toBe(202);
     expect((await ask(code, "WAITING", "198.51.100.3")).res.status).toBe(409);
-    // Three waiting from one address at most…
     for (const n of ["A", "B"]) expect((await ask(code, n, "198.51.100.2")).res.status).toBe(202);
+    for (let i = 0; i < 7; i++) expect((await ask(code, `S${i}`, "198.51.100.2")).res.status).toBe(202);
+    // Ten waiting from one address at most (a pub's Wi-Fi is one address)…
     expect((await ask(code, "C", "198.51.100.2")).res.status).toBe(429);
-    // …and ten in all.
-    for (let i = 0; i < 7; i++) expect((await ask(code, `T${i}`, `203.0.113.${i}`)).res.status).toBe(202);
+    // …and twenty in all.
+    for (let i = 0; i < 10; i++) expect((await ask(code, `T${i}`, `203.0.113.${i}`)).res.status).toBe(202);
     expect((await ask(code, "One too many", "203.0.113.99")).res.status).toBe(429);
   });
 });
@@ -114,7 +115,11 @@ describe("guessing codes", () => {
   it("throttles an address that keeps trying wrong quiz codes", async () => {
     const code = await createQuiz();
     const ip = { headers: fromIp("192.0.2.50") };
-    for (let i = 0; i < 20; i++) expect((await call(`/api/quizzes/ZZZ${"ABCDEFGHJKLMNPQRSTUV"[i]}`, ip)).status).toBe(404);
+    const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    for (let i = 0; i < 100; i++) {
+      const guess = `ZZ${letters[Math.floor(i / 24)]}${letters[i % 24]}`;
+      expect((await call(`/api/quizzes/${guess}`, ip)).status).toBe(404);
+    }
     expect((await call(`/api/quizzes/${code}`, ip)).status).toBe(429);
     // Someone else is unaffected.
     expect((await call(`/api/quizzes/${code}`, { headers: fromIp("192.0.2.51") })).status).toBe(200);
@@ -128,6 +133,17 @@ describe("guessing codes", () => {
 });
 
 describe("TV screen", () => {
+  it("the quiz master can put the QR code up over anything, and take it down", async () => {
+    const code = await createQuiz();
+    const tv = await tvSocket(code);
+    expect((await tv.nextState()).joining?.showQr).toBe(false);
+    const admin = await adminSocket(code);
+    admin.send({ type: "tv.qr", show: true });
+    expect((await tv.nextState()).joining?.showQr).toBe(true);
+    admin.send({ type: "tv.qr", show: false });
+    expect((await tv.nextState()).joining?.showQr).toBe(false);
+  });
+
   it("needs the TV key or an admin login", async () => {
     const code = await createQuiz();
     for (const q of ["role=tv", "role=tv&key=guess", "role=tv&token=forged"]) {

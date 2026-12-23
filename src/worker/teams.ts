@@ -7,7 +7,7 @@ export type TeamResult =
   | { ok: false; code: string; message: string };
 
 const REJOIN_WINDOW_MS = 10 * 60 * 1000;
-const REJOIN_MAX_FAILURES = 10;
+const REJOIN_MAX_FAILURES = 20;
 
 export function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));

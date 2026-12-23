@@ -157,7 +157,7 @@ describe("team management", () => {
 
   it("throttles rejoin code guessing", async () => {
     const code = await createQuiz();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
       expect((await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: "000000" })).status).toBe(400);
     }
     expect((await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: "000000" })).status).toBe(429);

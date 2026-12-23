@@ -102,6 +102,12 @@
         <span class="status-dot" class:on={socket?.status === "open"}></span>
         {socket?.status === "open" ? "Live" : "Connecting…"}
       </span>
+      {#if sync?.joining?.open}
+        <button class:primary={sync.joining.showQr} onclick={() => send({ type: "tv.qr", show: !sync?.joining?.showQr })}
+          title="Puts the join QR code on the TV over whatever is showing, for late teams and new phones">
+          {sync.joining.showQr ? "Hide QR on TV" : "Show QR on TV"}
+        </button>
+      {/if}
       <a class="btn" href={sync?.tvKey ? `/tv/${code}#key=${encodeURIComponent(sync.tvKey)}` : `/tv/${code}`} target="_blank" rel="noopener"
         title="Opens the TV view. To use another screen, copy this link to it; keep the link private.">Open TV screen</a>
     </div>
