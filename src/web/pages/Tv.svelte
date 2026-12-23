@@ -5,6 +5,8 @@
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
+  import Mascot from "../components/Mascot.svelte";
+  import type { Reaction } from "../lib/mascot";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvDivider from "../components/TvDivider.svelte";
@@ -60,6 +62,28 @@
   const busy = $derived(!sync?.divider && !sync?.scoreboard && (pictureMode || questionList || !!sync?.answersView));
   const background = $derived(motion === "off" ? "off" : motion === "calm" || busy ? "calm" : "full");
 
+  /** Mascot reactions: a glance at each new question, surprise at each reveal, a toast for dividers and scoreboards. */
+  let cue = $state<{ kind: Reaction; n: number } | null>(null);
+  let cueN = 0;
+  let seen = { shown: 0, round: 0, revealed: "", board: "", divider: 0 };
+  $effect(() => {
+    if (!sync) return;
+    const now = {
+      shown: current?.shown?.length ?? 0,
+      round: current?.id ?? 0,
+      revealed: sync.answersView?.revealed ? String(sync.answersView.question.id) : "",
+      board: sync.scoreboard ? `${sync.scoreboard.mode}:${sync.scoreboard.round?.id ?? ""}` : "",
+      divider: sync.divider ? 1 : 0,
+    };
+    const prev = seen;
+    seen = now;
+    let kind: Reaction | null = null;
+    if ((now.board && now.board !== prev.board) || (now.divider && !prev.divider)) kind = "cheers";
+    else if (now.revealed && now.revealed !== prev.revealed) kind = "surprise";
+    else if (now.round === prev.round && now.shown > prev.shown) kind = "look";
+    if (kind) cue = { kind, n: ++cueN };
+  });
+
   function pick(e: SubmitEvent) {
     e.preventDefault();
     const c = normaliseQuizCode(entered);
@@ -102,6 +126,9 @@
       <FlippingFlakes {background} />
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
+    {/if}
+    {#if sync?.quiz.mascot}
+      <Mascot level={motion} small={busy} {cue} />
     {/if}
     <header>
       <h1>Quiz Night</h1>

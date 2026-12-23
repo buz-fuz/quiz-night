@@ -197,7 +197,8 @@ export interface Absence {
 export interface StateSync {
   type: "state.sync";
   role: Role;
-  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId };
+  /** mascot: whether the TV shows the champagne mascot in its corner. */
+  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId; mascot: boolean };
   teams: TeamSummary[];
   /** Present only for the team role: who this connection is. */
   you?: { teamId: string; name: string };
@@ -285,6 +286,7 @@ export type AdminMessage =
   | { type: "quiz.update"; title: string }
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
+  | { type: "quiz.mascot"; on: boolean }
   | { type: "round.add"; roundType: RoundType; title?: string }
   | { type: "show.next" }
   | { type: "question.show"; questionId: number; shown: boolean }

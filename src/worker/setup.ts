@@ -115,6 +115,12 @@ export function setMotion(sql: SqlStorage, motion: unknown): Result {
   return null;
 }
 
+export function setMascot(sql: SqlStorage, on: unknown): Result {
+  if (typeof on !== "boolean") return "Mascot must be on or off";
+  sql.exec("UPDATE quiz SET mascot = ? WHERE id = 1", on ? 1 : 0);
+  return null;
+}
+
 export function addRound(sql: SqlStorage, type: unknown, title: unknown): Result {
   if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
