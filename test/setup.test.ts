@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMarks, isValidMaxMarks, type StateSync } from "../src/shared/protocol";
-import { adminSocket, createQuiz, joinTeam, openSocket, post } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, openSocket, post, tvSocket } from "./helpers";
 
 describe("marks helpers", () => {
   it("accepts ½-step marks up to 20", () => {
@@ -85,7 +85,7 @@ describe("quiz setup", () => {
   it("never sends questions or answers to the TV or teams", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     admin.send({ type: "round.add", roundType: "picture", title: "Pictures" });
     await admin.nextState();
@@ -96,7 +96,7 @@ describe("quiz setup", () => {
 
   it("refuses setup messages from the TV and teams", async () => {
     const code = await createQuiz();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     tv.send({ type: "round.add", roundType: "standard" });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
@@ -147,7 +147,7 @@ describe("team management", () => {
 
   it("does not show rejoin codes to the TV", async () => {
     const { code, teamId, admin } = await setupTeam();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     admin.send({ type: "team.rejoinCode", teamId });
     await admin.nextState();

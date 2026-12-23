@@ -9,11 +9,16 @@ export interface QuizListing {
 }
 
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+/** Wrong PINs allowed per address in the window, and from everywhere together. */
 const LOGIN_MAX_FAILURES = 5;
+const LOGIN_MAX_FAILURES_ALL = 30;
+/** Wrong quiz codes allowed per address in the window (slows anyone working through codes). */
+const MISS_WINDOW_MS = 10 * 60 * 1000;
+const MISS_MAX = 20;
 
 /**
  * Single instance (idFromName("registry")). Lists quiz codes so the admin can find
- * past quizzes, hands out unique codes, and throttles admin PIN guessing.
+ * past quizzes, hands out unique codes, and throttles PIN and quiz-code guessing.
  */
 export class Registry extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -28,6 +33,9 @@ export class Registry extends DurableObject<Env> {
         created_at INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS login_failure (at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS login_failure_ip (ip TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS code_miss (ip TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS code_miss_ip ON code_miss (ip, at);
     `);
   }
 
@@ -62,19 +70,37 @@ export class Registry extends DurableObject<Env> {
     return r ? { code: r.code, title: r.title, createdAt: r.created_at } : null;
   }
 
-  /** True if another PIN attempt is allowed right now. */
-  loginAllowed(now = Date.now()): boolean {
-    this.sql.exec("DELETE FROM login_failure WHERE at < ?", now - LOGIN_WINDOW_MS);
-    const n = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure").one().n;
-    return n < LOGIN_MAX_FAILURES;
+  /**
+   * Public lookup by code, for players' pages. Wrong codes count against the caller's address;
+   * past the limit every lookup from that address fails for a while, right or wrong.
+   */
+  lookupQuiz(code: string, ip: string, now = Date.now()): QuizListing | "throttled" | null {
+    this.sql.exec("DELETE FROM code_miss WHERE at < ?", now - MISS_WINDOW_MS);
+    const misses = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM code_miss WHERE ip = ?", ip).one().n;
+    if (misses >= MISS_MAX) return "throttled";
+    const quiz = this.getQuiz(code);
+    if (!quiz) this.sql.exec("INSERT INTO code_miss (ip, at) VALUES (?, ?)", ip, now);
+    return quiz;
   }
 
-  recordLoginFailure(now = Date.now()): void {
-    this.sql.exec("INSERT INTO login_failure (at) VALUES (?)", now);
+  /** True if another PIN attempt is allowed right now from this address. */
+  loginAllowed(ip = "", now = Date.now()): boolean {
+    this.sql.exec("DELETE FROM login_failure_ip WHERE at < ?", now - LOGIN_WINDOW_MS);
+    const mine = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure_ip WHERE ip = ?", ip).one().n;
+    const all = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure_ip").one().n;
+    return mine < LOGIN_MAX_FAILURES && all < LOGIN_MAX_FAILURES_ALL;
   }
 
-  clearLoginFailures(): void {
-    this.sql.exec("DELETE FROM login_failure");
+  recordLoginFailure(ip = "", now = Date.now()): void {
+    this.sql.exec("INSERT INTO login_failure_ip (ip, at) VALUES (?, ?)", ip, now);
+  }
+
+  /** After a right PIN: forget that address's misses. With no address (tests), forget all. */
+  clearLoginFailures(ip?: string): void {
+    if (ip === undefined) {
+      this.sql.exec("DELETE FROM login_failure_ip");
+      this.sql.exec("DELETE FROM code_miss");
+    } else this.sql.exec("DELETE FROM login_failure_ip WHERE ip = ?", ip);
   }
 }
 

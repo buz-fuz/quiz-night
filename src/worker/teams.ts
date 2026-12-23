@@ -16,11 +16,11 @@ export function randomToken(): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function nameKey(name: string): string {
+export function nameKey(name: string): string {
   return name.toLocaleLowerCase("en-GB");
 }
 
-function validName(raw: unknown): string | { error: string } {
+export function validName(raw: unknown): string | { error: string } {
   const name = cleanText(raw, 1000) ?? "";
   if (name.length < 1 || name.length > LIMITS.teamName) {
     return { error: `Team name must be 1 to ${LIMITS.teamName} characters` };
@@ -28,7 +28,7 @@ function validName(raw: unknown): string | { error: string } {
   return name;
 }
 
-function nameTaken(sql: SqlStorage, name: string, exceptId?: string): boolean {
+export function nameTaken(sql: SqlStorage, name: string, exceptId?: string): boolean {
   return (
     sql.exec("SELECT 1 FROM team WHERE name_key = ? AND id != ?", nameKey(name), exceptId ?? "").toArray().length > 0
   );

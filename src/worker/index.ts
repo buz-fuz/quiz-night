@@ -3,7 +3,8 @@ import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "
 import type { ImageUpload } from "./images";
 import { bearerToken, issueAdminToken, safeEqual, verifyAdminToken } from "./auth";
 import type { Env } from "./env";
-import { ROLE_HEADER, TEAM_TOKEN_HEADER } from "./quiz-room";
+import { ROLE_HEADER, TEAM_TOKEN_HEADER, TV_AUTH_HEADER, TV_KEY_HEADER } from "./quiz-room";
+import type { QuizListing } from "./registry";
 
 export { QuizRoom } from "./quiz-room";
 export { Registry } from "./registry";
@@ -29,12 +30,33 @@ async function isAdmin(request: Request, env: Env, token?: string | null): Promi
   return verifyAdminToken(env.ADMIN_PIN, token ?? bearerToken(request));
 }
 
+function clientIp(request: Request): string {
+  return request.headers.get("CF-Connecting-IP") ?? "";
+}
+
+/** Public lookup of a quiz by the code in a URL: wrong codes are throttled per address. */
+async function findQuiz(request: Request, env: Env, rawCode: string): Promise<QuizListing | Response> {
+  const code = normaliseQuizCode(decodeURIComponent(rawCode));
+  if (!QUIZ_CODE_PATTERN.test(code)) return error(404, "no_quiz", "No quiz with that code");
+  const quiz = await registry(env).lookupQuiz(code, clientIp(request));
+  if (quiz === "throttled") return error(429, "too_many_attempts", "Too many wrong codes. Try again in 10 minutes.");
+  return quiz ?? error(404, "no_quiz", "No quiz with that code");
+}
+
 async function readJson<T>(request: Request): Promise<T | null> {
   try {
     return (await request.json()) as T;
   } catch {
     return null;
   }
+}
+
+function joinStatus(code: string): number {
+  if (code === "name_taken") return 409;
+  if (code === "bad_key" || code === "joining_closed" || code === "finished") return 403;
+  if (code === "too_many_requests") return 429;
+  if (code === "no_quiz") return 404;
+  return 400;
 }
 
 export default {
@@ -46,16 +68,17 @@ export default {
     if (path === "/api/admin/login" && request.method === "POST") {
       if (!env.ADMIN_PIN) return error(503, "no_pin", "ADMIN_PIN is not configured on the server");
       const reg = registry(env);
-      if (!(await reg.loginAllowed())) {
+      const ip = clientIp(request);
+      if (!(await reg.loginAllowed(ip))) {
         return error(429, "too_many_attempts", "Too many wrong PINs. Try again in 10 minutes.");
       }
       const body = await readJson<{ pin?: unknown }>(request);
       const pin = typeof body?.pin === "string" ? body.pin : "";
       if (!(await safeEqual(pin, env.ADMIN_PIN))) {
-        await reg.recordLoginFailure();
+        await reg.recordLoginFailure(ip);
         return error(401, "wrong_pin", "Wrong PIN");
       }
-      await reg.clearLoginFailures();
+      await reg.clearLoginFailures(ip);
       return json({ token: await issueAdminToken(env.ADMIN_PIN) });
     }
 
@@ -77,33 +100,51 @@ export default {
     const quizMatch = path.match(/^\/api\/quizzes\/([^/]+)$/);
     if (quizMatch && request.method === "GET") {
       // Public: lets the join page check a code exists before asking for a team name.
-      const code = normaliseQuizCode(decodeURIComponent(quizMatch[1]!));
-      const quiz = QUIZ_CODE_PATTERN.test(code) ? await registry(env).getQuiz(code) : null;
-      if (!quiz) return error(404, "no_quiz", "No quiz with that code");
+      const quiz = await findQuiz(request, env, quizMatch[1]!);
+      if (quiz instanceof Response) return quiz;
       const theme = (await room(env, quiz.code).publicTheme()) ?? DEFAULT_THEME;
       return json({ quiz: { code: quiz.code, title: quiz.title, theme } });
     }
 
     const teamsMatch = path.match(/^\/api\/quizzes\/([^/]+)\/teams$/);
     if (teamsMatch && request.method === "POST") {
-      const code = normaliseQuizCode(decodeURIComponent(teamsMatch[1]!));
-      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
-        return error(404, "no_quiz", "No quiz with that code");
-      }
-      const body = await readJson<{ name?: unknown }>(request);
-      const result = await room(env, code).joinTeam(typeof body?.name === "string" ? body.name : "");
-      if (!result.ok) return error(result.code === "name_taken" ? 409 : 400, result.code, result.message);
+      // Straight in, but only with the key from the TV's QR code.
+      const quiz = await findQuiz(request, env, teamsMatch[1]!);
+      if (quiz instanceof Response) return quiz;
+      const body = await readJson<{ name?: unknown; key?: unknown }>(request);
+      const result = await room(env, quiz.code).joinTeam(typeof body?.name === "string" ? body.name : "", body?.key);
+      if (!result.ok) return error(joinStatus(result.code), result.code, result.message);
       return json({ team: { id: result.teamId, name: result.name }, token: result.token }, 201);
+    }
+
+    // ---- asking to join without the QR code ----
+    const requestsMatch = path.match(/^\/api\/quizzes\/([^/]+)\/requests$/);
+    if (requestsMatch && request.method === "POST") {
+      const quiz = await findQuiz(request, env, requestsMatch[1]!);
+      if (quiz instanceof Response) return quiz;
+      const body = await readJson<{ name?: unknown }>(request);
+      const result = await room(env, quiz.code).requestJoin(typeof body?.name === "string" ? body.name : "", clientIp(request));
+      if (!result.ok) return error(joinStatus(result.code), result.code, result.message);
+      return json({ request: { id: result.id, name: result.name }, secret: result.secret }, 202);
+    }
+
+    const requestMatch = path.match(/^\/api\/quizzes\/([^/]+)\/requests\/([^/]+)$/);
+    if (requestMatch && request.method === "GET") {
+      const quiz = await findQuiz(request, env, requestMatch[1]!);
+      if (quiz instanceof Response) return quiz;
+      const r = await room(env, quiz.code).requestStatus(decodeURIComponent(requestMatch[2]!), bearerToken(request) ?? "");
+      if (r.status === "approved") {
+        return json({ status: r.status, team: { id: r.teamId, name: r.name }, token: r.token });
+      }
+      return json({ status: r.status });
     }
 
     const rejoinMatch = path.match(/^\/api\/quizzes\/([^/]+)\/rejoin$/);
     if (rejoinMatch && request.method === "POST") {
-      const code = normaliseQuizCode(decodeURIComponent(rejoinMatch[1]!));
-      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
-        return error(404, "no_quiz", "No quiz with that code");
-      }
+      const quiz = await findQuiz(request, env, rejoinMatch[1]!);
+      if (quiz instanceof Response) return quiz;
       const body = await readJson<{ rejoinCode?: unknown }>(request);
-      const result = await room(env, code).rejoinTeam(typeof body?.rejoinCode === "string" ? body.rejoinCode : "");
+      const result = await room(env, quiz.code).rejoinTeam(typeof body?.rejoinCode === "string" ? body.rejoinCode : "");
       if (!result.ok) return error(result.code === "too_many_attempts" ? 429 : 400, result.code, result.message);
       return json({ team: { id: result.teamId, name: result.name }, token: result.token });
     }
@@ -188,22 +229,27 @@ export default {
       if (request.headers.get("Upgrade") !== "websocket") {
         return error(426, "upgrade", "Expected a WebSocket upgrade");
       }
-      const code = normaliseQuizCode(decodeURIComponent(wsMatch[1]!));
-      if (!QUIZ_CODE_PATTERN.test(code) || !(await registry(env).getQuiz(code))) {
-        return error(404, "no_quiz", "No quiz with that code");
-      }
+      const quiz = await findQuiz(request, env, wsMatch[1]!);
+      if (quiz instanceof Response) return quiz;
+      const code = quiz.code;
       const role = url.searchParams.get("role");
       const token = url.searchParams.get("token");
       const headers = new Headers(request.headers);
       headers.delete(ROLE_HEADER);
       headers.delete(TEAM_TOKEN_HEADER);
+      headers.delete(TV_AUTH_HEADER);
+      headers.delete(TV_KEY_HEADER);
 
       if (role === "admin") {
         if (!(await isAdmin(request, env, token))) return error(401, "unauthorised", "Admin login required");
       } else if (role === "team") {
         if (!token) return error(401, "unauthorised", "Team token required");
         headers.set(TEAM_TOKEN_HEADER, token);
-      } else if (role !== "tv") {
+      } else if (role === "tv") {
+        // The TV view shows the join QR code, so it needs the quiz's TV key or an admin login.
+        if (token && (await isAdmin(request, env, token))) headers.set(TV_AUTH_HEADER, "admin");
+        else headers.set(TV_KEY_HEADER, url.searchParams.get("key") ?? "");
+      } else {
         return error(400, "bad_role", "role must be tv, team or admin");
       }
       headers.set(ROLE_HEADER, role);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseImport } from "../src/shared/importText";
-import { adminSocket, createQuiz, openSocket } from "./helpers";
+import { adminSocket, createQuiz, openSocket, tvSocket } from "./helpers";
 
 describe("import text", () => {
   it("parses rounds, questions, answers and marks", () => {
@@ -74,7 +74,7 @@ describe("round.import", () => {
     expect(await admin.nextOf("error")).toMatchObject({ message: "Question 2: marks must be ½ to 20, in steps of ½" });
     expect((await admin.latestState()).setup!.rounds).toHaveLength(0);
 
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     tv.send({ type: "round.import", roundType: "standard", title: "X", questions: [{ text: "Q", expectedAnswer: "A", maxMarks: 1 }] });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });

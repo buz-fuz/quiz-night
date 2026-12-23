@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { CLOSE_NOT_AUTHORISED, type StateSync } from "../src/shared/protocol";
+import { adminSocket, call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, post, quizKeys, tvSocket } from "./helpers";
+
+afterEach(clearLoginFailures);
+
+const fromIp = (ip: string) => ({ "CF-Connecting-IP": ip });
+
+function postFrom(ip: string, path: string, body: unknown) {
+  return call(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...fromIp(ip) },
+    body: JSON.stringify(body),
+  });
+}
+
+async function ask(code: string, name: string, ip = "198.51.100.1") {
+  const res = await postFrom(ip, `/api/quizzes/${code}/requests`, { name });
+  return { res, body: (await res.json()) as { request: { id: string }; secret: string; error?: { code: string } } };
+}
+
+async function status(code: string, id: string, secret: string) {
+  const res = await call(`/api/quizzes/${code}/requests/${id}`, { headers: { Authorization: `Bearer ${secret}` } });
+  return (await res.json()) as { status: string; token?: string; team?: { name: string } };
+}
+
+describe("joining with the QR code", () => {
+  it("lets a phone with the QR code's key straight in, and refuses one without it", async () => {
+    const code = await createQuiz();
+    expect((await post(`/api/quizzes/${code}/teams`, { name: "Gatecrashers" })).status).toBe(403);
+    expect((await post(`/api/quizzes/${code}/teams`, { name: "Gatecrashers", key: "guess" })).status).toBe(403);
+    expect((await joinTeam(code, "Invited")).status).toBe(201);
+  });
+
+  it("a new QR code stops the old one working, and the TV gets the new one", async () => {
+    const code = await createQuiz();
+    const oldKey = (await quizKeys(code)).joinKey;
+    const tv = await tvSocket(code);
+    expect((await tv.nextState()).joining).toEqual({ open: true, key: oldKey });
+    const admin = await adminSocket(code);
+    admin.send({ type: "joining.newKey" });
+    const fresh = await tv.nextState();
+    expect(fresh.joining?.key).not.toBe(oldKey);
+    expect((await post(`/api/quizzes/${code}/teams`, { name: "Late", key: oldKey })).status).toBe(403);
+    expect((await joinTeam(code, "Late")).status).toBe(201);
+  });
+
+  it("locking joining stops new teams by either route; teams already in can still connect", async () => {
+    const code = await createQuiz();
+    const { token } = (await (await joinTeam(code, "Early")).json()) as { token: string };
+    const admin = await adminSocket(code);
+    admin.send({ type: "joining.set", open: false });
+    expect((await admin.nextState()).joining?.open).toBe(false);
+    const res = await joinTeam(code, "Late");
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("joining_closed");
+    expect((await ask(code, "Later")).res.status).toBe(403);
+    const team = await openSocket(code, `role=team&token=${token}`);
+    expect((await team.nextState()).you?.name).toBe("Early");
+    admin.send({ type: "joining.set", open: true });
+    await admin.nextState();
+    expect((await joinTeam(code, "Late")).status).toBe(201);
+  });
+});
+
+describe("asking to join with the code", () => {
+  it("waits until the quiz master lets the team in, then hands over the phone's token", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    const { res, body } = await ask(code, "Typists");
+    expect(res.status).toBe(202);
+    const seen = await admin.nextState();
+    expect(seen.joinRequests).toEqual([expect.objectContaining({ id: body.request.id, name: "Typists" })]);
+    expect(seen.teams).toEqual([]);
+    expect(await status(code, body.request.id, body.secret)).toEqual({ status: "pending" });
+    expect((await status(code, body.request.id, "wrong")).status).toBe("declined");
+
+    admin.send({ type: "request.approve", requestId: body.request.id });
+    const after = await admin.nextState();
+    expect(after.joinRequests).toEqual([]);
+    expect(after.teams.map((t) => t.name)).toEqual(["Typists"]);
+    const ok = await status(code, body.request.id, body.secret);
+    expect(ok.status).toBe("approved");
+    const team = await openSocket(code, `role=team&token=${ok.token}`);
+    expect((await team.nextState()).you?.name).toBe("Typists");
+  });
+
+  it("a team turned away is told so and never gets a token", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    const { body } = await ask(code, "Strangers");
+    await admin.nextState();
+    admin.send({ type: "request.decline", requestId: body.request.id });
+    expect((await admin.nextState()).joinRequests).toEqual([]);
+    expect(await status(code, body.request.id, body.secret)).toEqual({ status: "declined" });
+  });
+
+  it("refuses a name already taken or already waiting, and caps how many can wait", async () => {
+    const code = await createQuiz();
+    await joinTeam(code, "Taken");
+    expect((await ask(code, "taken")).res.status).toBe(409);
+    expect((await ask(code, "Waiting", "198.51.100.2")).res.status).toBe(202);
+    expect((await ask(code, "WAITING", "198.51.100.3")).res.status).toBe(409);
+    // Three waiting from one address at most…
+    for (const n of ["A", "B"]) expect((await ask(code, n, "198.51.100.2")).res.status).toBe(202);
+    expect((await ask(code, "C", "198.51.100.2")).res.status).toBe(429);
+    // …and ten in all.
+    for (let i = 0; i < 7; i++) expect((await ask(code, `T${i}`, `203.0.113.${i}`)).res.status).toBe(202);
+    expect((await ask(code, "One too many", "203.0.113.99")).res.status).toBe(429);
+  });
+});
+
+describe("guessing codes", () => {
+  it("throttles an address that keeps trying wrong quiz codes", async () => {
+    const code = await createQuiz();
+    const ip = { headers: fromIp("192.0.2.50") };
+    for (let i = 0; i < 20; i++) expect((await call(`/api/quizzes/ZZZ${"ABCDEFGHJKLMNPQRSTUV"[i]}`, ip)).status).toBe(404);
+    expect((await call(`/api/quizzes/${code}`, ip)).status).toBe(429);
+    // Someone else is unaffected.
+    expect((await call(`/api/quizzes/${code}`, { headers: fromIp("192.0.2.51") })).status).toBe(200);
+  });
+
+  it("wrong PINs from one address don't lock out the quiz master elsewhere", async () => {
+    for (let i = 0; i < 5; i++) expect((await postFrom("192.0.2.60", "/api/admin/login", { pin: "nope" })).status).toBe(401);
+    expect((await postFrom("192.0.2.60", "/api/admin/login", { pin: "x" })).status).toBe(429);
+    expect(await login()).toMatch(/^\d+\./);
+  });
+});
+
+describe("TV screen", () => {
+  it("needs the TV key or an admin login", async () => {
+    const code = await createQuiz();
+    for (const q of ["role=tv", "role=tv&key=guess", "role=tv&token=forged"]) {
+      const s = await openSocket(code, q);
+      const m = await s.next();
+      expect(m).toMatchObject({ type: "error", code: "not_authorised" });
+      expect(await s.closed).toBe(CLOSE_NOT_AUTHORISED);
+    }
+    const viaAdmin = await openSocket(code, `role=tv&token=${encodeURIComponent(await login())}`);
+    expect(((await viaAdmin.next()) as StateSync).role).toBe("tv");
+    const viaKey = await tvSocket(code);
+    expect(((await viaKey.next()) as StateSync).role).toBe("tv");
+  });
+
+  it("never gets the TV key or the waiting list; teams get neither key", async () => {
+    const code = await createQuiz();
+    const tv = await tvSocket(code);
+    const s = (await tv.next()) as StateSync;
+    expect(s.tvKey).toBeUndefined();
+    expect(s.joinRequests).toBeUndefined();
+    const { token } = (await (await joinTeam(code, "Nosy")).json()) as { token: string };
+    const team = await openSocket(code, `role=team&token=${token}`);
+    const t = await team.nextState();
+    expect(t.joining).toBeUndefined();
+    expect(t.tvKey).toBeUndefined();
+  });
+});

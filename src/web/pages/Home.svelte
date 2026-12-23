@@ -24,6 +24,6 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="primary" type="submit">Join</button>
   </form>
-  <p class="muted">Scan the QR code on the TV, or type the code shown under it.</p>
+  <p class="muted">Scan the QR code on the TV to go straight in. Can't scan? Type the code shown on the TV and the quiz master will let you in.</p>
   <p class="muted"><a href="/admin">Quiz master</a> · <a href="/tv">TV screen</a></p>
 </main>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminSocket, call, createQuiz, joinTeam, openSocket } from "./helpers";
+import { adminSocket, call, createQuiz, joinTeam, openSocket, tvSocket } from "./helpers";
 
 async function publicTheme(code: string) {
   const res = await call(`/api/quizzes/${code}`);
@@ -11,7 +11,7 @@ describe("themes", () => {
   it("defaults to Classic for every role and on the join lookup", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     const { token } = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
     const phone = await openSocket(code, `role=team&token=${token}`);
     expect((await tv.nextState()).quiz.theme).toBe("classic");
@@ -23,7 +23,7 @@ describe("themes", () => {
   it("the quiz master's choice reaches the TV, phones and the join lookup", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     const { token } = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
     const phone = await openSocket(code, `role=team&token=${token}`);
@@ -51,7 +51,7 @@ describe("themes", () => {
     expect(await admin.nextOf("error")).toMatchObject({ message: "Unknown theme" });
     expect((await admin.latestState()).quiz.theme).toBe("classic");
 
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     tv.send({ type: "quiz.theme", theme: "nye" });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
@@ -66,7 +66,7 @@ describe("themes", () => {
   it("animation setting: defaults to Full, reaches the TV, and is the quiz master's alone", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     expect((await tv.nextState()).quiz.motion).toBe("full");
     await Promise.all([admin.drain(), tv.drain()]);
 
@@ -80,7 +80,7 @@ describe("themes", () => {
 
     tv.send({ type: "quiz.motion", motion: "off" });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
-    const tv2 = await openSocket(code, "role=tv");
+    const tv2 = await tvSocket(code);
     expect((await tv2.nextState()).quiz.motion).toBe("calm");
   });
 });

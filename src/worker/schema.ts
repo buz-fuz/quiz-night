@@ -119,6 +119,21 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE question ADD COLUMN shown_at INTEGER;
   ALTER TABLE quiz ADD COLUMN divider_round_id INTEGER;
   `,
+  /* 11: joining needs the QR code's key or the quiz master's say-so; the TV needs its own key */ `
+  ALTER TABLE quiz ADD COLUMN join_key TEXT;
+  ALTER TABLE quiz ADD COLUMN tv_key TEXT;
+  ALTER TABLE quiz ADD COLUMN joining_open INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE join_request (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    ip TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','declined')),
+    team_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

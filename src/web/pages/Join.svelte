@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
-  import { teamCredential } from "../lib/storage";
+  import { joinKey, joinRequest, takeFromHash, teamCredential, type JoinRequestCredential } from "../lib/storage";
   import { useQuizTheme } from "../lib/theme.svelte";
   import type { ThemeId } from "../../shared/themes";
 
@@ -18,11 +18,60 @@
   let mode = $state<"name" | "rejoin">("name");
   let rejoinCode = $state("");
 
+  // Scanning the TV's QR code brings the quiz's join key in the fragment. Keep it for this tab only,
+  // and take it out of the address bar so a shared link doesn't carry it.
+  const initialCode = untrack(() => code);
+  const fromQr = takeFromHash("k");
+  if (fromQr) joinKey.set(initialCode, fromQr);
+  let key = $state(fromQr ?? joinKey.get(initialCode));
+
+  /** Typed the code instead of scanning: waiting for the quiz master to let the team in. */
+  // Scanning the QR code after asking replaces the request: the team can go straight in.
+  if (fromQr) joinRequest.set(initialCode, null);
+  let waiting = $state<JoinRequestCredential | null>(joinRequest.get(initialCode));
+  let declined = $state(false);
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(pollTimer));
+
+  async function poll() {
+    const w = waiting;
+    if (!w) return;
+    try {
+      const r = await api<{ status: string; team?: { id: string; name: string }; token?: string }>(
+        `/api/quizzes/${code}/requests/${encodeURIComponent(w.id)}`,
+        { token: w.secret },
+      );
+      if (waiting !== w) return;
+      if (r.status === "approved" && r.team && r.token) {
+        joinRequest.set(code, null);
+        teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+        navigate(`/team/${code}`, true);
+        return;
+      }
+      if (r.status === "declined") {
+        joinRequest.set(code, null);
+        waiting = null;
+        declined = true;
+        return;
+      }
+    } catch {
+      // No signal for a moment: keep trying.
+    }
+    pollTimer = setTimeout(poll, 3000);
+  }
+
+  function cancelRequest() {
+    clearTimeout(pollTimer);
+    joinRequest.set(code, null);
+    waiting = null;
+  }
+
   $effect(() => {
     if (teamCredential.get(code)) {
       navigate(`/team/${code}`, true);
       return;
     }
+    if (untrack(() => waiting)) void poll();
     api<{ quiz: { title: string; theme: ThemeId } }>(`/api/quizzes/${code}`)
       .then((r) => {
         title = r.quiz.title;
@@ -57,13 +106,31 @@
       return;
     }
     busy = true;
+    declined = false;
     try {
-      const r = await api<{ team: { id: string; name: string }; token: string }>(`/api/quizzes/${code}/teams`, {
+      if (key) {
+        try {
+          const r = await api<{ team: { id: string; name: string }; token: string }>(`/api/quizzes/${code}/teams`, {
+            method: "POST",
+            body: JSON.stringify({ name, key }),
+          });
+          teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+          navigate(`/team/${code}`, true);
+          return;
+        } catch (err) {
+          // A QR code from before the quiz master made a new one: fall back to asking.
+          if ((err as ApiError).code !== "bad_key") throw err;
+          joinKey.set(code, null);
+          key = null;
+        }
+      }
+      const r = await api<{ request: { id: string; name: string }; secret: string }>(`/api/quizzes/${code}/requests`, {
         method: "POST",
         body: JSON.stringify({ name }),
       });
-      teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
-      navigate(`/team/${code}`, true);
+      waiting = { id: r.request.id, secret: r.secret, name: r.request.name };
+      joinRequest.set(code, waiting);
+      pollTimer = setTimeout(poll, 3000);
     } catch (err) {
       error = (err as ApiError).message;
     } finally {
@@ -83,6 +150,15 @@
       <p class="error" role="alert">{loadError}</p>
       <a href="/">Enter a different code</a>
     </div>
+  {:else if waiting}
+    <div class="card stack" data-testid="join-waiting">
+      <h2 style="margin: 0">Waiting to be let in</h2>
+      <p style="margin: 0">
+        <b>{waiting.name}</b> has asked to join. The quiz master will let you in shortly; keep this page open.
+      </p>
+      <p class="muted" style="margin: 0">Quicker: scan the QR code on the TV instead.</p>
+      <button type="button" onclick={cancelRequest}>Cancel and start again</button>
+    </div>
   {:else if mode === "rejoin"}
     <form class="card stack" onsubmit={rejoin}>
       <label for="rejoin">Rejoin code from the quiz master</label>
@@ -95,8 +171,15 @@
     <form class="card stack" onsubmit={join}>
       <label for="team">Team name</label>
       <input id="team" type="text" bind:value={name} maxlength="30" autocomplete="off" placeholder="e.g. Quizteama Aguilera" />
+      {#if declined}<p class="error" role="alert">The quiz master didn't let that team in. Have a word with them.</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button class="primary" type="submit" disabled={busy || title === null}>{busy ? "Joining…" : "Join quiz"}</button>
+      <button class="primary" type="submit" disabled={busy || title === null}>
+        {busy ? "Joining…" : key ? "Join quiz" : "Ask to join"}
+      </button>
+      {#if !key}
+        <p class="muted" style="margin: 0">You typed the code, so the quiz master lets you in. Scanning the QR code on the
+          TV gets you straight in.</p>
+      {/if}
     </form>
     <p class="card" style="background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-deep); margin: 0">
       One phone per team. This phone becomes your team's answer sheet. If it runs out of battery, ask the quiz master for a
