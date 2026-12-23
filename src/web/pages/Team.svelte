@@ -28,7 +28,7 @@
   /** Glowing ring round the screen when the quiz master locks a round; n restarts the animation. */
   let lockFlash = $state<{ n: number; title: string } | null>(null);
   let lockFlashTimer: ReturnType<typeof setTimeout> | undefined;
-  const LOCK_FLASH_MS = 3200;
+  const LOCK_FLASH_MS = 4500;
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -338,23 +338,23 @@
 </main>
 
 <style>
-  /* Round locked: a glowing ring hugging the screen edge, plus a note at the top. Taps go through it. */
+  /* Round locked: one flash of a glowing ring hugging the screen edge, plus a note at the top. Taps go through it. */
   .lock-flash {
+    --lock-colour: #e8650c; /* colour-ok: dark orange in every theme, Josh's pick */
     position: fixed;
     inset: 0;
     z-index: 20;
     pointer-events: none;
-    animation: lock-fade 3.2s ease-out forwards;
+    animation: lock-fade 4.5s ease-out forwards;
   }
   .lock-ring {
     position: absolute;
     inset: 0;
-    border: 5px solid var(--tv-gold);
+    border: 5px solid var(--lock-colour);
     border-radius: 22px;
     box-shadow:
-      inset 0 0 6px 1px var(--tv-gold),
-      inset 0 0 24px 2px var(--tv-gold);
-    animation: lock-pulse 1s ease-in-out 3;
+      inset 0 0 6px 1px var(--lock-colour),
+      inset 0 0 24px 2px var(--lock-colour);
   }
   .lock-pill {
     position: absolute;
@@ -371,7 +371,7 @@
     max-width: calc(100vw - 48px);
     padding: 14px 26px;
     border-radius: 999px;
-    border: 2px solid var(--tv-gold);
+    border: 2px solid var(--lock-colour);
     background: var(--accent);
     color: var(--accent-ink);
     box-shadow: 0 4px 24px var(--overlay);
@@ -388,16 +388,9 @@
   }
   @keyframes lock-fade {
     0% { opacity: 0; }
-    8% { opacity: 1; }
-    80% { opacity: 1; }
+    4% { opacity: 1; }
+    85% { opacity: 1; }
     100% { opacity: 0; }
-  }
-  @keyframes lock-pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.45; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .lock-ring { animation: none; }
   }
   /* A grid rather than a scrolling strip, so every round (the picture round above all) stays in view. */
   .round-tabs {
