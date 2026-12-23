@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
   import { untrack } from "svelte";
-  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout } from "../../shared/protocol";
+  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -110,7 +110,7 @@
     {#each rounds as r (r.id)}
       <div class="round" class:sel={r.id === selected?.id}>
         <button class="pick" onclick={() => (selectedId = r.id)}>
-          <span>R{r.number}{r.title ? ` · ${r.title}` : ""}</span>
+          <span>{roundLabel(r)}</span>
           <span class="chip {r.status}">{r.status}</span>
         </button>
         {#if !manual}

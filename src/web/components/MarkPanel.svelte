@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
   import NextBar from "./NextBar.svelte";
-  import { formatMarks, imageUrl, LIMITS, type AdminMessage, type RevealCard, type StateSync } from "../../shared/protocol";
+  import { formatMarks, imageUrl, LIMITS, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -75,7 +75,7 @@
   <aside class="jump" aria-label="Questions">
     {#each asked as r (r.id)}
       <div class="jr">
-        <div class="jr-title">R{r.number}{r.title ? ` · ${r.title}` : ""}</div>
+        <div class="jr-title">{roundLabel(r)}</div>
         <div class="jq">
           {#each r.questions as qq (qq.id)}
             {@const done = (markedCount.get(qq.id) ?? 0) >= teamCount && teamCount > 0}

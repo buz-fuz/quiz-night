@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { LIMITS, formatMarks, imageUrl, ordinal, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { LIMITS, formatMarks, imageUrl, ordinal, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
@@ -214,9 +214,16 @@
             role="tab"
             aria-selected={r.id === selectedRoundId}
             class:active={r.id === selectedRoundId}
+            class:picture={r.type === "picture"}
+            title={`Round ${r.number}: ${roundName(r)}`}
+            data-testid="round-tab"
             onclick={() => (selectedRoundId = r.id)}
           >
-            R{r.number}{r.status === "locked" ? " 🔒" : ""}{r.status === "open" && openCount > 1 ? " ✎" : ""}
+            <span class="tab-no">{r.number}</span>
+            {#if roundIcon(r.type)}<span class="tab-icon" aria-hidden="true">{roundIcon(r.type)}</span>{/if}
+            <span class="tab-name">{roundName(r)}</span>
+            {#if r.status === "locked"}<span aria-label="locked">🔒</span>{/if}
+            {#if r.status === "open" && openCount > 1}<span aria-label="still open">✎</span>{/if}
           </button>
         {/each}
       </div>
@@ -225,7 +232,7 @@
     {#if selected}
       <section class="stack">
         <div>
-          <h2 style="font-size: 18px">Round {selected.number}{selected.title ? ` · ${selected.title}` : ""}</h2>
+          <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
           {#if selected.status === "locked"}
             <p class="muted" data-testid="locked-note">Locked — answers final.</p>
           {:else}
@@ -237,7 +244,7 @@
           <p class="muted" style="font-size: 14px" data-testid="also-open">
             Still open, marked ✎: {rounds
               .filter((r) => r.status === "open" && r.id !== selected.id)
-              .map((r) => `R${r.number}${r.title ? ` (${r.title})` : ""}`)
+              .map((r) => `${roundIcon(r.type) ? `${roundIcon(r.type)} ` : ""}${roundName(r)}`)
               .join(", ")}. You can switch tabs and answer any time until it's locked.
           </p>
         {/if}
@@ -303,13 +310,39 @@
 </main>
 
 <style>
+  /* A grid rather than a scrolling strip, so every round (the picture round above all) stays in view. */
   .round-tabs {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
     gap: 6px;
-    overflow-x: auto;
   }
   .round-tabs button {
-    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: left;
+  }
+  .round-tabs .tab-no {
+    font-size: 12px;
+    opacity: 0.7;
+  }
+  .round-tabs .tab-name {
+    flex: 1;
+    min-width: 0;
+    /* Long names wrap to two lines before they're cut short. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .round-tabs button.picture:not(.active) {
+    border-color: var(--accent);
   }
   .round-tabs button.active {
     background: var(--accent);

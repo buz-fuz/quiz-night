@@ -464,3 +464,22 @@ export function cleanText(s: unknown, max: number): string | null {
   if (typeof s !== "string") return null;
   return s.replace(/\s+/g, " ").trim().slice(0, max);
 }
+
+/** Icon that marks a round's type wherever rounds are listed (empty for ordinary rounds). */
+export function roundIcon(type: RoundType): string {
+  return type === "picture" ? "🖼️" : "";
+}
+
+/** A round's short name for tabs: its title, or a fallback from its type. */
+export function roundName(r: { number: number; title: string; type: RoundType }): string {
+  if (r.title.trim()) return r.title.trim();
+  return r.type === "picture" ? "Pictures" : `Round ${r.number}`;
+}
+
+/** Admin label: "R2 · 🖼️ Pictures", or just "R2" for an untitled ordinary round. */
+export function roundLabel(r: { number: number; title: string; type: RoundType }, prefix = "R"): string {
+  const head = `${prefix}${r.number}`;
+  if (!r.title.trim() && r.type !== "picture") return head;
+  const icon = roundIcon(r.type);
+  return `${head} · ${icon ? `${icon} ` : ""}${roundName(r)}`;
+}
