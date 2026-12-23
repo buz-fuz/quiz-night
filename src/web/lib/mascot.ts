@@ -68,7 +68,7 @@ const WRIST_AT_REST = v3(-0.12, 1.24, 0.2);
  * sip rim is placed on the lips at run time.
  */
 const GLASS_POSES = {
-  sip: { rim: v3(0.025, -0.012, 0.05), tilt: new Euler(-0.9, 0, -0.6) },
+  sip: { rim: v3(0.012, -0.012, 0.06), tilt: new Euler(-1.05, 0, -0.5) },
   toast: { rim: v3(-0.34, 1.78, 0.3), tilt: new Euler(0.15, 0, -0.15) },
 };
 /** Elbow hint: out to the side and down. */
@@ -105,35 +105,31 @@ interface HeadInfo {
  */
 const HEAD_VERTEX = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const HEAD_FRAGMENT = `
-uniform sampler2D map; uniform sampler2D closed; uniform sampler2D data;
-uniform float blink; uniform vec2 turn; uniform float brow;
+uniform sampler2D map; uniform sampler2D closed; uniform sampler2D data; uniform sampler2D smile; uniform sampler2D sip;
+uniform float blink; uniform vec2 turn; uniform float brow; uniform float shut; uniform float purse;
 varying vec2 vUv;
 void main() {
   vec3 d0 = texture2D(data, vUv).rgb;
   vec2 uv = vUv - (d0.r - 0.45) * turn;
-  vec3 d = texture2D(data, uv).rgb;
+  vec4 d = texture2D(data, uv);
   uv.y -= d.g * brow;
   vec4 c = texture2D(map, uv);
-  vec4 k = texture2D(closed, uv);
-  c.rgb = mix(c.rgb, k.rgb, d.b * blink);
+  c.rgb = mix(c.rgb, texture2D(smile, uv).rgb, d.a * shut);
+  c.rgb = mix(c.rgb, texture2D(sip, uv).rgb, d.a * purse);
+  c.rgb = mix(c.rgb, texture2D(closed, uv).rgb, d.b * blink);
   gl_FragColor = c;
   #include <colorspace_fragment>
 }`;
 /** Finger curl per joint, in radians about each finger bone's own axis. */
 const FINGER_CURL = { axis: v3(1, 0, 0), finger: 1.1, thumb: 0.5, relaxed: 0.35 };
 
-/** Mouth shapes as ARKit face-unit weights. Every shape sits on top of a soft closed smile. */
-const MOUTHS: Record<Mouth, Record<string, number>> = {
-  smile: { mouthSmileLeft: 0.45, mouthSmileRight: 0.45 },
-  grin: { mouthSmileLeft: 0.95, mouthSmileRight: 0.95, jawOpen: 0.12, cheekSquintLeft: 0.4, cheekSquintRight: 0.4 },
-  o: { jawOpen: 0.3, mouthFunnel: 0.55 },
-  sip: { mouthPucker: 0.85, mouthSmileLeft: 0.15, mouthSmileRight: 0.15 },
+/** Mouths, as mixes of the head pictures over the picture's own big grin. */
+const MOUTHS: Record<Mouth, { shut: number; purse: number }> = {
+  smile: { shut: 1, purse: 0 },
+  grin: { shut: 0, purse: 0 },
+  o: { shut: 0, purse: 1 },
+  sip: { shut: 0, purse: 1 },
 };
-const FACE_KEYS = [
-  "eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeWideRight", "eyeSquintLeft", "eyeSquintRight",
-  "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "mouthSmileLeft", "mouthSmileRight",
-  "cheekSquintLeft", "cheekSquintRight", "jawOpen", "mouthFunnel", "mouthPucker",
-];
 
 /** A bone with what it looked like at rest, so each frame starts from the rest pose. */
 interface Rigged {
@@ -156,14 +152,13 @@ export class Mascot {
   // Rig.
   private model: Object3D | null = null;
   private bones = new Map<string, Rigged>();
-  private morphMeshes: Mesh[] = [];
   private liquid: Mesh | null = null;
   /** The wrist's rest orientation, the rim's rest position, and the rim relative to the wrist. */
   private glassHold: { restWorld: Quaternion; restRim: Vector3; rimLocal: Vector3 } | null = null;
   private bubbles: Mesh[] = [];
   private head: Mesh | null = null;
   private headInfo: HeadInfo | null = null;
-  private headUniforms = { map: { value: null as Texture | null }, closed: { value: null as Texture | null }, data: { value: null as Texture | null }, blink: { value: 0 }, turn: { value: new Vector2() }, brow: { value: 0 } };
+  private headUniforms = { map: { value: null as Texture | null }, closed: { value: null as Texture | null }, data: { value: null as Texture | null }, smile: { value: null as Texture | null }, sip: { value: null as Texture | null }, blink: { value: 0 }, shut: { value: 1 }, purse: { value: 0 }, turn: { value: new Vector2() }, brow: { value: 0 } };
 
   // Animated values (current) and where they're heading (target).
   private yaw = 0;
@@ -233,10 +228,17 @@ export class Mascot {
       tex("head.webp", true),
       tex("head-closed.webp", true),
       tex("head-data.png", false),
-    ]).then(([gltf, info, map, closed, data]) => {
+      tex("head-smile.webp", true),
+      tex("head-sip.webp", true),
+    ]).then(([gltf, info, map, closed, data, smile, sip]) => {
       if (this.disposed) return;
       this.headInfo = info;
-      Object.assign(this.headUniforms, { map: { value: map }, closed: { value: closed }, data: { value: data } });
+      const u = this.headUniforms;
+      u.map.value = map;
+      u.closed.value = closed;
+      u.data.value = data;
+      u.smile.value = smile;
+      u.sip.value = sip;
       this.setUp(gltf.scene);
       this.ready = true;
       this.setLevel(this.level);
@@ -278,7 +280,6 @@ export class Mascot {
       }
       // The model's own face parts would poke through the picture.
       if (/eyebrow|eyelash|high-poly|teeth|tongue|hair/i.test(o.name)) o.visible = false;
-      if (o.morphTargetDictionary) this.morphMeshes.push(o);
     });
 
     for (const name of ["spine01", "neck01", "neck02", "head", "eyeL", "eyeR", "upperarm01R", "lowerarm01R", "wristR", "upperarm01L", "lowerarm01L"]) {
@@ -586,20 +587,11 @@ export class Mascot {
     this.lid = damp(this.lid, content, 8, dt);
 
     // Face.
-    const face: Record<string, number> = {};
-    for (const k of FACE_KEYS) face[k] = 0;
     const shape = MOUTHS[mouth];
-    for (const k of new Set([...Object.keys(this.mouthMix), ...Object.keys(shape)])) {
-      this.mouthMix[k] = damp(this.mouthMix[k] ?? 0, shape[k] ?? 0, still ? 30 : 12, dt);
-      face[k] = this.mouthMix[k]!;
-    }
+    const mix = still ? 30 : 10;
+    this.mouthMix.shut = damp(this.mouthMix.shut ?? 1, shape.shut, mix, dt);
+    this.mouthMix.purse = damp(this.mouthMix.purse ?? 0, shape.purse, mix, dt);
     const shut = Math.max(blink, this.lid);
-    face.eyeBlinkLeft = face.eyeBlinkRight = shut;
-    const wide = mouth === "o" ? 0.7 : 0;
-    face.eyeWideLeft = face.eyeWideRight = wide * (1 - shut);
-    face.browInnerUp = this.browUp * 0.8 + wide * 0.3;
-    face.browOuterUpLeft = face.browOuterUpRight = this.browUp * 0.6;
-    this.applyFace(face);
 
     // Body.
     const breathe = Math.sin(t * 1.4);
@@ -632,18 +624,9 @@ export class Mascot {
     const u = this.headUniforms;
     u.turn.value.set(this.yaw * 0.06, -this.pitch * 0.06);
     u.blink.value = shut;
+    u.shut.value = this.mouthMix.shut ?? 1;
+    u.purse.value = this.mouthMix.purse ?? 0;
     u.brow.value = this.browUp * 0.008;
-  }
-
-  private applyFace(face: Record<string, number>) {
-    for (const m of this.morphMeshes) {
-      const dict = m.morphTargetDictionary!;
-      const inf = m.morphTargetInfluences!;
-      for (const [k, v] of Object.entries(face)) {
-        const i = dict[k];
-        if (i !== undefined) inf[i] = v;
-      }
-    }
   }
 
   /** Rotate a bone from its rest pose by a turn given in model axes (x nods, y turns, z tilts). */
