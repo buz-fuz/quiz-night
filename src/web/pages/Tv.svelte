@@ -270,7 +270,7 @@
   .round-state.open { color: var(--tv-good-text); }
   .mini-join { position: absolute; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; font-size: 1.1rem; color: var(--tv-ink-3); text-align: left; }
   .mini-join b { font-size: 1.6rem; letter-spacing: 0.2em; color: var(--tv-ink); }
-  .qr-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); }
+  .qr-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--tv-bg) 75%, transparent); }
   .qr-card { display: flex; gap: 4vw; align-items: center; max-width: 86vw; padding: 4vh 4vw; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 20px; color: var(--tv-ink); }
   .qr.big { width: min(56vh, 40vw); flex: none; }
   .qr-text { display: flex; flex-direction: column; gap: 2vh; font-size: 1.6rem; max-width: 34vw; }
