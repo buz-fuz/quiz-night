@@ -197,6 +197,7 @@
                   maxlength={LIMITS.expectedAnswer}
                   onsave={(v) => send({ type: "question.update", questionId: q.id, expectedAnswer: v })}
                 />
+                <div class="answer-pic"><PictureCell {code} {token} question={q} {onerror} slot="answer" /></div>
               </td>
               <td class="marks">
                 <select
@@ -232,6 +233,13 @@
         >
         <button class="danger" disabled={locked} onclick={() => deleteRound(selected)}>Delete round</button>
       </div>
+
+      {#if selected.questions.some((q) => q.answerImage)}
+        <div class="note">
+          <b>Answer pictures</b> go up on the TV with the correct answer, never before, and never on the phones. If several
+          questions are about the same thing (grape, country and year of one wine), put the picture on the last of them.
+        </div>
+      {/if}
 
       {#if isPicture}
         <div class="note">
@@ -275,6 +283,7 @@
   .ans { width: 30%; }
   .marks { width: 84px; }
   .pic { width: 140px; }
+  .answer-pic { margin-top: 4px; }
   .warn { color: var(--bad); }
   .marks select { min-height: 40px; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: inherit; }
   .del { width: 48px; }

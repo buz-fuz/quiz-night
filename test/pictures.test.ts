@@ -171,3 +171,87 @@ describe("pictures on the TV", () => {
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
   });
 });
+
+describe("answer pictures (e.g. the wine in a tasting round)", () => {
+  async function uploadAnswer(code: string, questionId: number, token?: string) {
+    return call(`/api/quizzes/${code}/questions/${questionId}/answer-image`, {
+      method: "PUT",
+      body: form(JPEG, WEBP),
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  }
+
+  it("works on standard rounds and needs an admin login", async () => {
+    const { code, admin, stdQuestion, adminToken } = await setup();
+    expect((await uploadAnswer(code, stdQuestion)).status).toBe(401);
+    const res = await uploadAnswer(code, stdQuestion, adminToken);
+    expect(res.status).toBe(201);
+    const { key } = (await res.json()) as { key: string };
+    const s = await admin.nextState();
+    const q = s.setup!.rounds[1]!.questions[0]!;
+    expect(q.answerImage).toBe(key);
+    expect(q.image).toBeUndefined();
+
+    const del = await call(`/api/quizzes/${code}/questions/${stdQuestion}/answer-image`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(del.status).toBe(200);
+    expect((await admin.nextState()).setup!.rounds[1]!.questions[0]!.answerImage).toBeUndefined();
+    expect((await call(imageUrl(code, key, "tv"))).status).toBe(404);
+  });
+
+  it("reaches the TV only with the correct answer, and never the phones", async () => {
+    const { code, admin, phone, tv, roundId, q1, stdQuestion, adminToken } = await setup();
+    const picKey = ((await (await upload(code, q1, form(JPEG, WEBP), adminToken)).json()) as { key: string }).key;
+    const key = ((await (await uploadAnswer(code, stdQuestion, adminToken)).json()) as { key: string }).key;
+    const stdRound = (await admin.nextState()).setup!.rounds[1]!.id;
+    await Promise.all([admin.drain(), tv.drain(), phone.drain()]);
+
+    const seen: string[] = [];
+    const step = async (msg: unknown) => {
+      admin.send(msg);
+      const [, t, p] = await Promise.all([admin.nextState(), tv.nextState(), phone.nextState()]);
+      seen.push(JSON.stringify(p));
+      return t;
+    };
+    for (const m of [
+      { type: "round.open", roundId },
+      { type: "round.open", roundId: stdRound },
+      { type: "question.show", questionId: stdQuestion, shown: true },
+      { type: "round.lockAll" },
+      { type: "answers.start" },
+    ]) {
+      expect(JSON.stringify(await step(m))).not.toContain(key);
+    }
+    // Picture round first: its question picture, no answer picture.
+    let t = await step({ type: "answers.goto", questionId: q1 });
+    expect(t.answersView!.question.image).toBe(picKey);
+    expect(t.answersView!.question.answerImage).toBeUndefined();
+
+    t = await step({ type: "answers.goto", questionId: stdQuestion });
+    expect(t.answersView!.question.id).toBe(stdQuestion);
+    expect(JSON.stringify(t)).not.toContain(key);
+
+    // "Show the answer" on its own brings the picture with it…
+    t = await step({ type: "answers.showCorrect", show: true });
+    expect(t.answersView!.question.answerImage).toBe(key);
+    t = await step({ type: "answers.showCorrect", show: false });
+    expect(t.answersView!.question.answerImage).toBeUndefined();
+    // …and so does revealing the answers.
+    t = await step({ type: "answers.reveal" });
+    expect(t.answersView!.question.answerImage).toBe(key);
+    expect((await call(imageUrl(code, key, "tv"))).status).toBe(200);
+
+    for (const p of seen) expect(p).not.toContain(key);
+  });
+
+  it("goes with its question", async () => {
+    const { code, admin, q2, adminToken } = await setup();
+    const { key } = (await (await uploadAnswer(code, q2, adminToken)).json()) as { key: string };
+    await admin.nextState();
+    admin.send({ type: "question.delete", questionId: q2 });
+    await admin.nextState();
+    expect((await call(imageUrl(code, key, "tv"))).status).toBe(404);
+  });
+});
