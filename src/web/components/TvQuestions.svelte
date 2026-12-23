@@ -36,7 +36,8 @@
   /* Newest at the bottom; the type shrinks (see fit) so the whole list stays on screen. */
   .list { --size: 1.7vw; flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 1.6vh; overflow: hidden; }
   li { display: flex; gap: 1.4vw; align-items: baseline; font-size: var(--size); line-height: 1.25; color: var(--tv-ink-3); padding: 0.6vh 1.2vw; border-radius: 12px; animation: rise 0.45s ease-out both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(1.5vh); } to { opacity: 1; transform: none; } }
+  /* Fade only: a moving item would overflow the list mid-animation, and fit would shrink the type to its minimum. */
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
   li.latest { color: var(--tv-ink); background: var(--tv-panel); border: 1px solid var(--tv-line); font-size: calc(var(--size) * 1.2); }
   .n { flex: 0 0 auto; min-width: 1.6em; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-muted); }
   li.latest .n { color: var(--tv-heading); }

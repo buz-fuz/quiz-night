@@ -64,10 +64,15 @@
     selected?.type === "picture" ? selected.questions.filter((q) => !q.image).length : 0,
   );
   const shownIds = $derived(new Set(isCurrent ? (sync.current?.shown ?? []).map((s) => s.questionId) : []));
-  const tvIndex = $derived(isCurrent ? (sync.current?.tvPicture ?? 0) : 0);
+  /** The picture round on the TV: one kept there while other rounds are asked, or else the current round. */
+  const tvPictures = $derived(sync.pinned ?? (sync.current?.type === "picture" ? sync.current : null));
+  const tvRound = $derived(rounds.find((r) => r.id === tvPictures?.id) ?? null);
+  const onTv = $derived(!!selected && tvPictures?.id === selected.id);
+  const tvIndex = $derived(onTv ? (tvPictures?.tvPicture ?? 0) : 0);
 
+  // Arrow keys step the pictures on the TV, whichever round is selected here.
   function step(delta: number) {
-    if (isCurrent && selected?.tvLayout === "single") send({ type: "tv.picture", step: delta });
+    if (tvRound?.tvLayout === "single") send({ type: "tv.picture", step: delta });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -160,14 +165,23 @@
             {/each}
           </div>
           {#if selected.tvLayout === "single"}
-            <button disabled={!isCurrent} onclick={() => step(-1)} aria-label="Previous picture">◀</button>
+            <button disabled={!onTv} onclick={() => step(-1)} aria-label="Previous picture">◀</button>
             <span data-testid="tv-picture-pos">
-              {isCurrent ? `Picture ${tvIndex + 1} of ${selected.questions.length}` : "Open this round to step through"}
+              {onTv ? `Picture ${tvIndex + 1} of ${selected.questions.length}` : "Open this round to step through"}
             </span>
-            <button disabled={!isCurrent} onclick={() => step(1)} aria-label="Next picture">▶</button>
+            <button disabled={!onTv} onclick={() => step(1)} aria-label="Next picture">▶</button>
             <span class="muted" style="font-size: 13px">or ← / → keys</span>
           {/if}
         </div>
+        <label class="keep" data-testid="keep-on-tv">
+          <input
+            type="checkbox"
+            checked={selected.keepOnTv}
+            disabled={selected.status === "locked" || sync.quiz.phase === "answers" || sync.quiz.phase === "finished"}
+            onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
+          />
+          Keep on the TV for the rest of the quiz: stays open on the phones while the other rounds are asked, and Next locks it last
+        </label>
         {#if missingPictures > 0}
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
         {/if}
@@ -294,6 +308,8 @@
   .seg button:last-child { border-radius: 0 8px 8px 0; }
   .seg button + button { border-left: none; }
   .seg button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .keep { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+  .keep input { margin-top: 3px; }
   .warn { color: var(--bad); margin: 0; font-size: 14px; }
   .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }

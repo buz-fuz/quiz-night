@@ -1,6 +1,7 @@
 // Running the night with one button. Works out the next step from where the quiz is, and takes it:
 //
 // Asking, for each round in order:   divider → open round → show each question → lock
+//                                    (a picture round kept on the TV stays open; it's locked after the last round)
 // Then:                               start the answers
 // Answers, for each round as asked:  divider → each question (show, then reveal answers) → running scores
 // Then:                               final scoreboard, one place at a time
@@ -26,7 +27,7 @@ type QuizRow = {
   scoreboard_round_id: number | null;
 };
 
-type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus };
+type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus; keep_on_tv: number };
 
 const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` (${r.title})` : ""}`;
 
@@ -41,7 +42,7 @@ function quiz(sql: SqlStorage): QuizRow {
 function rounds(sql: SqlStorage): (RoundRow & { questions: number })[] {
   return sql
     .exec<RoundRow & { questions: number }>(
-      `SELECT r.id, r.number, r.title, r.type, r.status, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
+      `SELECT r.id, r.number, r.title, r.type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
        FROM round r ORDER BY r.number`,
     )
     .toArray();
@@ -63,7 +64,10 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
   if (divider?.status === "pending") {
     return { label: `Open ${roundName(divider)} on the phones`, run: () => asking.openRound(sql, divider.id, now) };
   }
-  const open = all.find((r) => r.status === "open");
+  // A picture round kept on the TV stays open while the rounds after it are asked, and is locked
+  // last, once nothing else is left to ask.
+  const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
+  const open = all.find((r) => r.status === "open" && !kept(r));
   if (open) {
     if (open.type === "standard") {
       const unshown = sql
@@ -87,6 +91,10 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         return null;
       },
     };
+  }
+  const keptOpen = all.find((r) => r.status === "open");
+  if (keptOpen) {
+    return { label: `Lock ${roundName(keptOpen)}`, run: () => asking.lockRound(sql, keptOpen.id, now) };
   }
   if (all.some((r) => r.status === "locked")) {
     return {

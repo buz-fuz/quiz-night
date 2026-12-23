@@ -465,6 +465,8 @@ export class QuizRoom extends DurableObject<Env> {
       if (board) state.scoreboard = board;
       const divider = show.divider(this.sql);
       if (divider) state.divider = divider;
+      const pinned = asking.pinnedRound(this.sql, true);
+      if (pinned) state.pinned = pinned;
     }
     if (info.role !== "team") {
       state.away = asking.awaySummary(this.sql);

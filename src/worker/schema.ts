@@ -152,6 +152,9 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX answer_image_key ON answer_image (key);
   `,
+  /* 14: a picture round can stay open on the TV while the other rounds are asked */ `
+  ALTER TABLE round ADD COLUMN keep_on_tv INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {
