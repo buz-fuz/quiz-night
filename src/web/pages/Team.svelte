@@ -25,6 +25,10 @@
   /** Thumbnail being shown larger (tap to open, tap to close). */
   let zoomed = $state<{ key: string; number: number } | null>(null);
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** Glowing ring round the screen when the quiz master locks a round; n restarts the animation. */
+  let lockFlash = $state<{ n: number; title: string } | null>(null);
+  let lockFlashTimer: ReturnType<typeof setTimeout> | undefined;
+  const LOCK_FLASH_MS = 4500;
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -102,8 +106,15 @@
 
     // Buzz the phone when the quiz master locks a round the team could still answer. Android only:
     // iPhone browsers have no vibration API, and Chrome ignores it until the page has been tapped once.
-    const newlyLocked = (msg.rounds ?? []).some((r) => r.status === "locked" && prevOpen.has(r.id));
-    if (newlyLocked && !firstSync) navigator.vibrate?.([200, 100, 200]);
+    // Every phone also gets a ring round the screen (iPhones can't buzz).
+    const newlyLocked = (msg.rounds ?? []).filter((r) => r.status === "locked" && prevOpen.has(r.id));
+    if (newlyLocked.length && !firstSync) {
+      navigator.vibrate?.([200, 100, 200]);
+      const title = newlyLocked.length === 1 ? `${roundName(newlyLocked[0]!)} locked` : "Rounds locked";
+      lockFlash = { n: (lockFlash?.n ?? 0) + 1, title };
+      clearTimeout(lockFlashTimer);
+      lockFlashTimer = setTimeout(() => (lockFlash = null), LOCK_FLASH_MS);
+    }
 
     // Jump to a newly opened round; otherwise keep the team where they are.
     const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
@@ -158,6 +169,7 @@
   onDestroy(() => {
     document.removeEventListener("visibilitychange", onVisibility);
     for (const id of [...timers.keys()]) flush(id);
+    clearTimeout(lockFlashTimer);
     socket?.close();
   });
 
@@ -237,10 +249,13 @@
     {#if selected}
       <section class="stack">
         <div>
-          <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
-          {#if selected.status === "locked"}
-            <p class="muted" data-testid="locked-note">Locked — answers final.</p>
-          {:else}
+          <div class="round-head">
+            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
+            {#if selected.status === "locked"}
+              <span class="locked-badge" data-testid="locked-note"><span aria-hidden="true">🔒</span> Answers are final</span>
+            {/if}
+          </div>
+          {#if selected.status !== "locked"}
             <p class="muted" style="font-size: 14px">Answers save as you type. You can change them until the round is locked.</p>
           {/if}
         </div>
@@ -312,9 +327,74 @@
   {:else}
     <p class="muted">Connecting…</p>
   {/if}
+  {#if lockFlash}
+    {#key lockFlash.n}
+      <div class="lock-flash" role="status" data-testid="lock-flash">
+        <div class="lock-ring" aria-hidden="true"></div>
+        <div class="lock-pill">
+          <span class="lock-title">🔒 {lockFlash.title}</span>
+          <span class="lock-sub">Answers are final</span>
+        </div>
+      </div>
+    {/key}
+  {/if}
 </main>
 
 <style>
+  /* Round locked: one flash of a glowing ring hugging the screen edge, plus a note at the top. Taps go through it. */
+  .lock-flash {
+    --lock-colour: #e8650c; /* colour-ok: dark orange in every theme, Josh's pick */
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    animation: lock-fade 4.5s ease-out forwards;
+  }
+  .lock-ring {
+    position: absolute;
+    inset: 0;
+    border: 5px solid var(--lock-colour);
+    border-radius: 22px;
+    box-shadow:
+      inset 0 0 6px 1px var(--lock-colour),
+      inset 0 0 24px 2px var(--lock-colour);
+  }
+  .lock-pill {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: fit-content;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 48px);
+    padding: 14px 26px;
+    border-radius: 999px;
+    border: 2px solid var(--lock-colour);
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: 0 4px 24px var(--overlay);
+    text-align: center;
+  }
+  .lock-title {
+    font-size: 17px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .lock-sub {
+    font-size: 13px;
+    opacity: 0.85;
+  }
+  @keyframes lock-fade {
+    0% { opacity: 0; }
+    4% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { opacity: 0; }
+  }
   /* A grid rather than a scrolling strip, so every round (the picture round above all) stays in view. */
   .round-tabs {
     display: grid;
@@ -353,6 +433,18 @@
     background: var(--accent);
     color: var(--accent-ink);
     border-color: transparent;
+  }
+  .round-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .locked-badge {
+    flex-shrink: 0;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .answer {
     display: flex;
