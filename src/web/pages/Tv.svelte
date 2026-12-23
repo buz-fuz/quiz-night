@@ -49,6 +49,8 @@
 
   /** Joining by QR code: the code carries the quiz's join key, which the server checks. */
   const joinOpen = $derived(sync?.joining?.open ?? false);
+  /** The quiz master has put the QR code up over whatever is on screen. */
+  const qrOverlay = $derived(joinOpen && !!sync?.joining?.showQr);
   const joinUrl = $derived(
     code && sync?.joining?.key ? `${location.origin}/join/${code}#k=${encodeURIComponent(sync.joining.key)}` : "",
   );
@@ -135,6 +137,18 @@
       <FlippingFlakes {background} />
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
+    {/if}
+    {#if qrOverlay}
+      <div class="qr-overlay" data-testid="tv-qr-overlay">
+        <div class="qr-card">
+          <div class="qr big" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+          <div class="qr-text">
+            <div class="qr-title">Scan to join</div>
+            <div>New phone for your team? Scan, then tap <b>Got a rejoin code?</b></div>
+            <div class="qr-code">Can't scan? Go to {location.host} and ask to join with code <b>{code}</b></div>
+          </div>
+        </div>
+      </div>
     {/if}
     <header>
       <h1>Quiz Night</h1>
@@ -256,6 +270,13 @@
   .round-state.open { color: var(--tv-good-text); }
   .mini-join { position: absolute; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; font-size: 1.1rem; color: var(--tv-ink-3); text-align: left; }
   .mini-join b { font-size: 1.6rem; letter-spacing: 0.2em; color: var(--tv-ink); }
+  .qr-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--tv-bg) 75%, transparent); }
+  .qr-card { display: flex; gap: 4vw; align-items: center; max-width: 86vw; padding: 4vh 4vw; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 20px; color: var(--tv-ink); }
+  .qr.big { width: min(56vh, 40vw); flex: none; }
+  .qr-text { display: flex; flex-direction: column; gap: 2vh; font-size: 1.6rem; max-width: 34vw; }
+  .qr-title { font-family: var(--font-display); font-size: 3.4rem; color: var(--tv-heading); line-height: 1.1; }
+  .qr-code { color: var(--tv-ink-3); font-size: 1.3rem; }
+  .qr-code b { font-size: 2rem; letter-spacing: 0.2em; color: var(--tv-ink); }
   .qr.small { width: 14vh; padding: 6px; border-radius: 8px; }
   .away { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
   .away-label { color: var(--tv-muted); }

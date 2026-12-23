@@ -10,6 +10,7 @@ export interface Keys {
   joinKey: string;
   tvKey: string;
   joiningOpen: boolean;
+  showQr: boolean;
 }
 
 /** Gives the quiz its keys if it has none yet (quizzes created before keys existed). */
@@ -24,11 +25,13 @@ export function ensureKeys(sql: SqlStorage): void {
 
 export function keys(sql: SqlStorage): Keys | null {
   const row = sql
-    .exec<{ join_key: string; tv_key: string; joining_open: number }>(
-      "SELECT join_key, tv_key, joining_open FROM quiz WHERE id = 1",
+    .exec<{ join_key: string; tv_key: string; joining_open: number; tv_qr: number }>(
+      "SELECT join_key, tv_key, joining_open, tv_qr FROM quiz WHERE id = 1",
     )
     .toArray()[0];
-  return row ? { joinKey: row.join_key, tvKey: row.tv_key, joiningOpen: row.joining_open === 1 } : null;
+  return row
+    ? { joinKey: row.join_key, tvKey: row.tv_key, joiningOpen: row.joining_open === 1, showQr: row.tv_qr === 1 }
+    : null;
 }
 
 /** Constant-time comparison for keys of a known format. */
@@ -42,6 +45,12 @@ export function sameKey(a: unknown, b: string): boolean {
 export function setJoining(sql: SqlStorage, open: unknown): string | null {
   if (typeof open !== "boolean") return "Bad request";
   sql.exec("UPDATE quiz SET joining_open = ? WHERE id = 1", open ? 1 : 0);
+  return null;
+}
+
+export function setTvQr(sql: SqlStorage, show: unknown): string | null {
+  if (typeof show !== "boolean") return "Bad request";
+  sql.exec("UPDATE quiz SET tv_qr = ? WHERE id = 1", show ? 1 : 0);
   return null;
 }
 
