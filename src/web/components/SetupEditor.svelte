@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { IMPORT_EXAMPLE, parseImport } from "../../shared/importText";
-  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin } from "../../shared/protocol";
+  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, roundLabel } from "../../shared/protocol";
   import EditableText from "./EditableText.svelte";
   import PictureCell from "./PictureCell.svelte";
 
@@ -80,7 +80,7 @@
   <nav class="rounds" aria-label="Rounds">
     {#each rounds as r (r.id)}
       <button class="round" class:active={!importing && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false))}>
-        <span>Round {r.number}{r.title ? ` · ${r.title}` : ""}</span>
+        <span>{roundLabel(r, "Round ")}</span>
         <span class="meta">
           {r.type === "picture" ? "Pictures · " : ""}{r.questions.length} Qs · {statusLabel[r.status]}
         </span>
