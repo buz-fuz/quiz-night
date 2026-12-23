@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StateSync } from "../src/shared/protocol";
-import { adminSocket, createQuiz, joinTeam, openSocket } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, openSocket, tvSocket } from "./helpers";
 
 describe("running the night with Next", () => {
   it("walks dividers, questions on screen, locking, answers, running scores and the final", async () => {
@@ -22,7 +22,7 @@ describe("running the night with Next", () => {
     const { token } = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
     const phone = await openSocket(code, `role=team&token=${token}`);
     await phone.nextState();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     await Promise.all([admin.drain(), phone.drain(), tv.drain()]);
 

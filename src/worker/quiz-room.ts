@@ -1,6 +1,7 @@
 import type { MotionId, ThemeId } from "../shared/themes";
 import { DurableObject } from "cloudflare:workers";
 import {
+  CLOSE_NOT_AUTHORISED,
   CLOSE_UNKNOWN_TEAM,
   type AdminMessage,
   type ClientMessage,
@@ -17,6 +18,7 @@ import * as answers from "./answers";
 import * as asking from "./asking";
 import * as exporter from "./export";
 import * as images from "./images";
+import * as joining from "./joining";
 import * as scoring from "./scoring";
 import * as setup from "./setup";
 import * as show from "./show";
@@ -33,6 +35,9 @@ export type JoinResult = teams.TeamResult;
 /** Headers the Worker sets after authenticating; never trusted from the browser. */
 export const ROLE_HEADER = "X-Quiz-Role";
 export const TEAM_TOKEN_HEADER = "X-Quiz-Team-Token";
+/** TV sockets: "admin" when the Worker has checked an admin login; otherwise the TV key to check here. */
+export const TV_AUTH_HEADER = "X-Quiz-Tv-Auth";
+export const TV_KEY_HEADER = "X-Quiz-Tv-Key";
 
 /**
  * One instance per quiz, addressed by quiz code. Holds the quiz's database and every
@@ -44,7 +49,10 @@ export class QuizRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    ctx.storage.transactionSync(() => migrate(this.sql));
+    ctx.storage.transactionSync(() => {
+      migrate(this.sql);
+      joining.ensureKeys(this.sql);
+    });
     // Keep-alive pings are answered without waking the object from hibernation.
     ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair(JSON.stringify({ type: "ping" }), JSON.stringify({ type: "pong" })),
@@ -59,16 +67,48 @@ export class QuizRoom extends DurableObject<Env> {
       title,
       Date.now(),
     );
+    joining.ensureKeys(this.sql);
   }
 
-  /** A phone registers a team. The token returned is that phone's credential. */
-  joinTeam(rawName: string): JoinResult {
+  /** Why a new team can't join right now, or null if it can. */
+  private joinRefusal(): { ok: false; code: string; message: string } | null {
     const quiz = this.quizRow();
     if (!quiz) return { ok: false, code: "no_quiz", message: "No quiz with that code" };
     if (quiz.phase === "finished") return { ok: false, code: "finished", message: "This quiz has finished" };
+    if (!joining.keys(this.sql)!.joiningOpen) {
+      return { ok: false, code: "joining_closed", message: "Joining is closed. Ask the quiz master." };
+    }
+    return null;
+  }
+
+  /**
+   * A phone that scanned the QR code registers a team. Without the QR code's key it is refused
+   * (the phone then asks to join instead). The token returned is that phone's credential.
+   */
+  joinTeam(rawName: string, joinKey: unknown): JoinResult {
+    const refusal = this.joinRefusal();
+    if (refusal) return refusal;
+    if (!joining.sameKey(joinKey, joining.keys(this.sql)!.joinKey)) {
+      return { ok: false, code: "bad_key", message: "That QR code is out of date. Ask to join instead." };
+    }
     const result = this.ctx.storage.transactionSync(() => teams.joinTeam(this.sql, rawName));
     if (result.ok) this.broadcastState();
     return result;
+  }
+
+  /** A phone that typed the quiz code asks the quiz master to let its team in. */
+  requestJoin(rawName: string, ip: string): joining.RequestResult {
+    const refusal = this.joinRefusal();
+    if (refusal) return refusal;
+    const result = this.ctx.storage.transactionSync(() => joining.requestJoin(this.sql, rawName, ip));
+    if (result.ok) this.broadcastState(["admin"]);
+    return result;
+  }
+
+  /** The waiting phone checks whether it has been let in. */
+  requestStatus(id: string, secret: string): joining.RequestStatus {
+    if (!this.quizRow()) return { status: "declined" };
+    return this.ctx.storage.transactionSync(() => joining.requestStatus(this.sql, id, secret));
   }
 
   /** A new phone takes over a team using a code from the quiz master. The old phone is disconnected. */
@@ -94,6 +134,11 @@ export class QuizRoom extends DurableObject<Env> {
     const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId));
     if (!err) this.broadcastState();
     return err;
+  }
+
+  /** For the Worker's tests only (not reachable over HTTP): the quiz's keys. */
+  keysForTest(): joining.Keys | null {
+    return joining.keys(this.sql);
   }
 
   /** Public: the join page styles itself before a team has a connection. */
@@ -124,6 +169,16 @@ export class QuizRoom extends DurableObject<Env> {
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
+
+    if (role === "tv" && request.headers.get(TV_AUTH_HEADER) !== "admin") {
+      const key = request.headers.get(TV_KEY_HEADER) ?? "";
+      if (!joining.sameKey(key, joining.keys(this.sql)!.tvKey)) {
+        server.accept();
+        this.send(server, { type: "error", code: "not_authorised", message: "Open the TV screen from the quiz master page" });
+        server.close(CLOSE_NOT_AUTHORISED, "not authorised");
+        return new Response(null, { status: 101, webSocket: client });
+      }
+    }
 
     const info: SocketInfo = { role };
     if (role === "team") {
@@ -326,6 +381,14 @@ export class QuizRoom extends DurableObject<Env> {
         return scoring.stepFinal(this.sql, msg.all);
       case "quiz.reopen":
         return scoring.reopen(this.sql);
+      case "joining.set":
+        return joining.setJoining(this.sql, msg.open);
+      case "joining.newKey":
+        return joining.newJoinKey(this.sql);
+      case "request.approve":
+        return joining.approve(this.sql, msg.requestId);
+      case "request.decline":
+        return joining.decline(this.sql, msg.requestId);
       case "team.rejoinCode": {
         const r = teams.issueRejoinCode(this.sql, msg.teamId);
         return typeof r === "string" ? null : r.error;
@@ -396,7 +459,15 @@ export class QuizRoom extends DurableObject<Env> {
       const divider = show.divider(this.sql);
       if (divider) state.divider = divider;
     }
-    if (info.role !== "team") state.away = asking.awaySummary(this.sql);
+    if (info.role !== "team") {
+      state.away = asking.awaySummary(this.sql);
+      const k = joining.keys(this.sql)!;
+      state.joining = { open: k.joiningOpen, key: k.joinKey };
+      if (isAdmin) {
+        state.tvKey = k.tvKey;
+        state.joinRequests = joining.pendingRequests(this.sql);
+      }
+    }
     if (info.role === "team" && info.teamId) {
       const t = this.sql.exec<{ name: string }>("SELECT name FROM team WHERE id = ?", info.teamId).toArray()[0];
       if (t) state.you = { teamId: info.teamId, name: t.name };

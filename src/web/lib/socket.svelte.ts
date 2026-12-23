@@ -1,4 +1,4 @@
-import { CLOSE_UNKNOWN_TEAM, type ClientMessage, type Role, type ServerMessage } from "../../shared/protocol";
+import { CLOSE_NOT_AUTHORISED, CLOSE_UNKNOWN_TEAM, type ClientMessage, type Role, type ServerMessage } from "../../shared/protocol";
 
 export type SocketStatus = "connecting" | "open" | "reconnecting" | "rejected";
 
@@ -22,6 +22,8 @@ export class QuizSocket {
     private role: Role,
     private token: string | null,
     private onMessage: (msg: ServerMessage) => void,
+    /** TV only: the quiz's TV key, from the link on the admin page. */
+    private key: string | null = null,
   ) {
     document.addEventListener("visibilitychange", this.onVisible);
     this.connect();
@@ -45,6 +47,7 @@ export class QuizSocket {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const params = new URLSearchParams({ role: this.role });
     if (this.token) params.set("token", this.token);
+    if (this.key) params.set("key", this.key);
     const ws = new WebSocket(`${proto}//${location.host}/ws/${encodeURIComponent(this.code)}?${params}`);
     this.ws = ws;
     ws.onopen = () => {
@@ -63,7 +66,7 @@ export class QuizSocket {
     ws.onclose = (e) => {
       clearInterval(this.pingTimer);
       if (this.ws !== ws || this.stopped) return;
-      if (e.code === CLOSE_UNKNOWN_TEAM) {
+      if (e.code === CLOSE_UNKNOWN_TEAM || e.code === CLOSE_NOT_AUTHORISED) {
         this.status = "rejected";
         return;
       }

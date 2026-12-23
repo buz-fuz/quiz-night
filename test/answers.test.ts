@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StateSync } from "../src/shared/protocol";
-import { adminSocket, createQuiz, joinTeam, openSocket } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, openSocket, tvSocket } from "./helpers";
 
 type Sock = Awaited<ReturnType<typeof openSocket>>;
 
@@ -38,7 +38,7 @@ async function askedQuiz() {
 
   const a = await addTeam(code, admin, "Alpha");
   const b = await addTeam(code, admin, "Bravo");
-  const tv = await openSocket(code, "role=tv");
+  const tv = await tvSocket(code);
   await tv.nextState();
 
   admin.send({ type: "round.open", roundId: r1!.id });

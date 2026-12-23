@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ordinal } from "../src/shared/protocol";
 import { rank } from "../src/worker/scoring";
-import { adminSocket, call, createQuiz, joinTeam, login, openSocket } from "./helpers";
+import { adminSocket, call, createQuiz, joinTeam, login, openSocket, tvSocket } from "./helpers";
 
 type Sock = Awaited<ReturnType<typeof openSocket>>;
 
@@ -35,7 +35,7 @@ async function quizInAnswers() {
   const a = await addTeam(code, admin, "Alpha");
   const b = await addTeam(code, admin, "Bravo");
   const c = await addTeam(code, admin, "Charlie");
-  const tv = await openSocket(code, "role=tv");
+  const tv = await tvSocket(code);
   await tv.nextState();
   for (const r of [r1!, r2!]) {
     admin.send({ type: "round.open", roundId: r.id });

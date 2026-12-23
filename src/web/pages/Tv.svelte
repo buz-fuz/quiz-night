@@ -13,6 +13,7 @@
   import TvScoreboard from "../components/TvScoreboard.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
+  import { adminToken, takeFromHash, tvKey } from "../lib/storage";
   import { useQuizTheme } from "../lib/theme.svelte";
   import { useWakeLock } from "../lib/wakeLock.svelte";
 
@@ -28,17 +29,39 @@
   let entered = $state("");
   let socket = $state<QuizSocket | null>(null);
 
-  const joinUrl = code ? `${location.origin}/join/${code}` : "";
-
   if (code) {
-    socket = new QuizSocket(code, "tv", null, (msg) => {
-      if (msg.type === "state.sync") sync = msg;
-      else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
-      else if (msg.type === "away.updated" && sync) sync.away = msg.away;
-    });
-    QRCode.toString(joinUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((svg) => (qrSvg = svg));
+    // The admin page's link carries the TV key in the fragment; keep it so a reload still works.
+    const fromLink = takeFromHash("key");
+    if (fromLink) tvKey.set(code, fromLink);
+    socket = new QuizSocket(
+      code,
+      "tv",
+      adminToken.get(),
+      (msg) => {
+        if (msg.type === "state.sync") sync = msg;
+        else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
+        else if (msg.type === "away.updated" && sync) sync.away = msg.away;
+      },
+      fromLink ?? tvKey.get(code),
+    );
   }
   onDestroy(() => socket?.close());
+
+  /** Joining by QR code: the code carries the quiz's join key, which the server checks. */
+  const joinOpen = $derived(sync?.joining?.open ?? false);
+  const joinUrl = $derived(
+    code && sync?.joining?.key ? `${location.origin}/join/${code}#k=${encodeURIComponent(sync.joining.key)}` : "",
+  );
+  $effect(() => {
+    const url = joinUrl;
+    if (!url) {
+      qrSvg = "";
+      return;
+    }
+    QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((svg) => {
+      if (url === joinUrl) qrSvg = svg;
+    });
+  });
 
   const current = $derived(sync?.current ?? null);
   const pictureMode = $derived(
@@ -71,9 +94,19 @@
   }
 </script>
 
-{#if !code}
+{#if code && socket?.status === "rejected"}
   <main class="page">
     <h1>TV screen</h1>
+    <div class="card stack">
+      <p class="error" role="alert">This screen isn't set up to show quiz {code}.</p>
+      <p>On the quiz master page, use <b>Open TV screen</b>, or copy that link to this screen's browser.</p>
+    </div>
+  </main>
+{:else if !code}
+  <main class="page">
+    <h1>TV screen</h1>
+    <p class="muted">Easiest: on the quiz master page, use <b>Open TV screen</b>. Typing the code here only works in a browser
+      signed in as quiz master.</p>
     <form class="card stack" onsubmit={pick}>
       <label for="tvcode">Quiz code</label>
       <input id="tvcode" type="text" bind:value={entered} maxlength="4" autocapitalize="characters" placeholder="ABCD" />
@@ -123,7 +156,7 @@
         <div class="pic-head">
           <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""} — write your answers on your phones</span>
           <span class="late">
-            Late? Join at {location.host} · code <b>{code}</b>
+            {#if joinOpen}Late? Join at {location.host} · code <b>{code}</b>{:else}Joining is closed{/if}
             <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
           </span>
         </div>
@@ -142,18 +175,25 @@
         {:else}
           <div class="round-state" data-testid="tv-round-state">Round {current.number} locked — answers are in</div>
         {/if}
-        <div class="mini-join">
-          <div class="qr small" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
-          <div>Late? Scan to join<br /><b>{code}</b></div>
-        </div>
+        {#if joinOpen}
+          <div class="mini-join">
+            <div class="qr small" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+            <div>Late? Scan to join<br /><b>{code}</b></div>
+          </div>
+        {/if}
       </section>
       {@render awayStrip()}
     {:else}
       <section class="body">
         <div class="join">
-          <div class="qr" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
-          <div class="url">Scan to join, or go to<br /><b>{location.host}</b></div>
-          <div class="code">Quiz code <b>{code}</b></div>
+          {#if joinOpen || !sync}
+            <div class="qr" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+            <div class="url">Scan to join</div>
+            <div class="code">Can't scan? Go to <b class="host">{location.host}</b><br />and ask to join with code <b>{code}</b></div>
+          {:else}
+            <div class="url">Joining is closed</div>
+            <div class="code">Arrived late? Ask the quiz master.</div>
+          {/if}
         </div>
         <div class="teams">
           <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
@@ -195,6 +235,8 @@
   .qr :global(svg) { width: 100%; height: 100%; display: block; }
   .url { font-size: 1.4rem; text-align: center; }
   .code { font-size: 1.3rem; color: var(--tv-ink-3); }
+  .code { text-align: center; line-height: 1.5; }
+  .code b.host { font-size: inherit; letter-spacing: normal; margin: 0; }
   .code b { font-size: 2.2rem; color: var(--tv-ink); letter-spacing: 0.3em; margin-left: 8px; }
   .teams { flex: 1; display: flex; flex-direction: column; gap: 16px; }
   .teams h2 { font-size: 1.8rem; }

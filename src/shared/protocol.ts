@@ -234,6 +234,18 @@ export interface StateSync {
   /** Admin only: full standings and adjustments. */
   standings?: Standing[];
   adjustments?: Adjustment[];
+  /** TV and admin: whether new teams can join, and the secret the TV's QR code carries. */
+  joining?: { open: boolean; key?: string };
+  /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
+  tvKey?: string;
+  joinRequests?: JoinRequest[];
+}
+
+/** A team that typed the quiz code (rather than scanning the QR code) and is waiting to be let in. */
+export interface JoinRequest {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 /** Team: the server stored this answer. */
@@ -303,6 +315,12 @@ export type AdminMessage =
   | { type: "team.rename"; teamId: string; name: string }
   | { type: "team.remove"; teamId: string }
   | { type: "team.rejoinCode"; teamId: string }
+  /** Lock or unlock joining for new teams. Teams already in are unaffected. */
+  | { type: "joining.set"; open: boolean }
+  /** New QR code: the old one (and any photo of it) stops working. */
+  | { type: "joining.newKey" }
+  | { type: "request.approve"; requestId: string }
+  | { type: "request.decline"; requestId: string }
   | { type: "round.open"; roundId: number }
   | { type: "round.lock"; roundId: number }
   | { type: "round.lockAll" }
@@ -359,6 +377,11 @@ export const LIMITS = {
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */
 export const CLOSE_UNKNOWN_TEAM = 4003;
+/** WebSocket close code: this screen is not authorised to show the TV view. */
+export const CLOSE_NOT_AUTHORISED = 4001;
+
+/** Teams waiting to be let in: how many at once, and how long a request lasts. */
+export const JOIN_REQUESTS = { maxPending: 10, maxPendingPerIp: 3, ttlMs: 30 * 60 * 1000 } as const;
 
 /** Quiz codes: 4 letters, no I or O to avoid confusion with 1 and 0. */
 export const QUIZ_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";

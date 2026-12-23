@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { imageUrl } from "../src/shared/protocol";
 import { sniff } from "../src/worker/images";
-import { adminSocket, call, createQuiz, joinTeam, login, openSocket } from "./helpers";
+import { adminSocket, call, createQuiz, joinTeam, login, openSocket, tvSocket } from "./helpers";
 
 // Smallest valid-looking files: the server checks magic bytes, not full decoding.
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
@@ -43,7 +43,7 @@ async function setup() {
   await admin.nextState();
   const phone = await openSocket(code, `role=team&token=${token}`);
   await phone.nextState();
-  const tv = await openSocket(code, "role=tv");
+  const tv = await tvSocket(code);
   await tv.nextState();
   return { code, admin, phone, tv, roundId: pic.id, q1: q1!, q2: q2!, stdQuestion: std.questions[0]!.id, adminToken: await login() };
 }

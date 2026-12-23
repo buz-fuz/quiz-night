@@ -5,7 +5,7 @@ import type { AnswerUpdated, AwayUpdated, ServerMessage, StateSync } from "../sr
 import * as asking from "../src/worker/asking";
 import type { Env } from "../src/worker/env";
 import type { QuizRoom } from "../src/worker/quiz-room";
-import { adminSocket, createQuiz, joinTeam, login, openSocket } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, login, openSocket, tvSocket } from "./helpers";
 
 type Sock = Awaited<ReturnType<typeof openSocket>>;
 const nextOf = <T extends ServerMessage["type"]>(s: Sock, type: T) => s.nextOf(type);
@@ -118,7 +118,7 @@ describe("answers", () => {
 
   it("refuses answer messages from the TV and admin-only messages from teams", async () => {
     const { code, phone, roundId, q1 } = await setupQuiz();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     tv.send({ type: "answer.save", questionId: q1, text: "hi" });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
@@ -195,7 +195,7 @@ describe("away tracking (rules)", () => {
 describe("away tracking (live)", () => {
   it("shows the TV and admin when a team's phone reports a long absence", async () => {
     const { code, admin, phone, roundId, teamId } = await setupQuiz();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     admin.send({ type: "round.open", roundId });
     await tv.nextState();

@@ -1,8 +1,24 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { LIMITS, type AdminMessage, type TeamSummary } from "../../shared/protocol";
+  import { LIMITS, type AdminMessage, type JoinRequest, type TeamSummary } from "../../shared/protocol";
 
-  let { teams, send }: { teams: TeamSummary[]; send: (m: AdminMessage) => void } = $props();
+  let {
+    teams,
+    joining,
+    requests,
+    send,
+  }: {
+    teams: TeamSummary[];
+    joining: { open: boolean } | undefined;
+    requests: JoinRequest[];
+    send: (m: AdminMessage) => void;
+  } = $props();
+
+  function newQr() {
+    if (confirm("Make a new QR code? The TV updates at once. Anyone holding a photo or link of the old one can then only ask to join.")) {
+      send({ type: "joining.newKey" });
+    }
+  }
 
   let editingId = $state<string | null>(null);
   let draft = $state("");
@@ -36,6 +52,35 @@
 </script>
 
 <section class="stack">
+  <div class="joining card" data-testid="joining">
+    <div class="stack" style="gap: 2px; flex: 1; min-width: 240px">
+      <b>{joining?.open ? "Joining is open" : "Joining is locked"}</b>
+      <span class="muted" style="font-size: 14px">
+        {joining?.open
+          ? "Scanning the QR code on the TV lets a team straight in. Typing the code puts them on the waiting list below."
+          : "No new teams can join or ask to. Teams already in can still reconnect."}
+      </span>
+    </div>
+    <div class="row" style="gap: 8px">
+      <button onclick={() => send({ type: "joining.set", open: !joining?.open })}>
+        {joining?.open ? "Lock joining" : "Open joining"}
+      </button>
+      <button onclick={newQr}>New QR code</button>
+    </div>
+  </div>
+
+  {#each requests as r (r.id)}
+    <div class="team card request" data-testid="join-request">
+      <div class="row" style="gap: 8px; flex: 1; min-width: 200px">
+        <b>{r.name}</b><span class="muted" style="font-size: 13px">typed the code and is waiting to be let in</span>
+      </div>
+      <div class="row" style="gap: 8px">
+        <button class="primary" onclick={() => send({ type: "request.approve", requestId: r.id })}>Let in</button>
+        <button class="danger" onclick={() => send({ type: "request.decline", requestId: r.id })}>Turn away</button>
+      </div>
+    </div>
+  {/each}
+
   {#if teams.length === 0}
     <p class="muted">No teams yet. Put the TV screen up so teams can scan the QR code.</p>
   {/if}
@@ -79,4 +124,6 @@
   .rejoin { flex-basis: 100%; padding: 10px 12px; background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 8px; color: var(--accent-deep); }
   .rejoin b { font-size: 22px; letter-spacing: 0.08em; margin: 0 6px; }
   .danger { color: var(--bad); }
+  .joining { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; }
+  .request { border-color: var(--accent-line); background: var(--accent-soft); }
 </style>
