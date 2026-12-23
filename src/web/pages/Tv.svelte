@@ -71,6 +71,7 @@
   );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
   /** Away counts for the round on screen, most absences first. */
+  const AWAY_CHIPS = 8;
   const awayRows = $derived(
     (sync?.away ?? [])
       .filter((a) => a.roundId === current?.id && teamName.has(a.teamId))
@@ -122,11 +123,13 @@
       {#if awayRows.length === 0}
         <span class="muted-tv">nobody</span>
       {:else}
-        {#each awayRows as a (a.teamId)}
+        <!-- Kept to a couple of lines so the questions or pictures above keep their room. -->
+        {#each awayRows.slice(0, AWAY_CHIPS) as a (a.teamId)}
           <span class="away-chip" class:now={a.awayNow} title={formatDuration(a.totalMs)}>
-            {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · away now" : ""}
+            {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · now" : ""}
           </span>
         {/each}
+        {#if awayRows.length > AWAY_CHIPS}<span class="muted-tv">and {awayRows.length - AWAY_CHIPS} more</span>{/if}
       {/if}
     </footer>
   {/snippet}
@@ -278,10 +281,10 @@
   .qr-code { color: var(--tv-ink-3); font-size: 1.3rem; }
   .qr-code b { font-size: 2rem; letter-spacing: 0.2em; color: var(--tv-ink); }
   .qr.small { width: 14vh; padding: 6px; border-radius: 8px; }
-  .away { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .away { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 1.05rem; }
   .away-label { color: var(--tv-muted); }
   .muted-tv { color: var(--tv-faint); }
-  .away-chip { padding: 4px 12px; border-radius: 999px; background: var(--tv-away-bg); border: 1px solid var(--tv-away-edge); color: var(--tv-away-ink); }
+  .away-chip { padding: 2px 10px; border-radius: 999px; background: var(--tv-away-bg); border: 1px solid var(--tv-away-edge); color: var(--tv-away-ink); }
   .away-chip.now { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); color: var(--tv-bad-text); }
   footer { font-size: 1.3rem; color: var(--tv-ink-3); border-top: 1px solid var(--tv-rule); padding-top: 14px; }
 </style>

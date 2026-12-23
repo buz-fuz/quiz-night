@@ -7,6 +7,15 @@
 
   const rounds = $derived(sync.setup?.rounds ?? []);
   let selectedId = $state<number | null>(untrack(() => sync.current?.id ?? sync.setup?.rounds[0]?.id ?? null));
+  // Follow the round on the TV: when a new round is opened, show it (the quiz master can still look back at others).
+  let followedId = untrack(() => sync.current?.id ?? null);
+  $effect(() => {
+    const id = sync.current?.id ?? null;
+    if (id !== null && id !== followedId) {
+      followedId = id;
+      selectedId = id;
+    }
+  });
   let awayDetail = $state<string | null>(null);
   /** Round open/lock buttons: the Next button does this in order, so they're tucked away. */
   let manual = $state(false);

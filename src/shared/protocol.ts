@@ -298,7 +298,8 @@ export type AdminMessage =
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
   | { type: "round.add"; roundType: RoundType; title?: string }
-  | { type: "show.next" }
+  /** expect: the Next label the quiz master pressed. If the step has already moved on (a double tap), nothing happens. */
+  | { type: "show.next"; expect?: string }
   | { type: "question.show"; questionId: number; shown: boolean }
   | {
       type: "round.import";

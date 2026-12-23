@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatMarks, imageUrl, type AnswersView, type RevealCard } from "../../shared/protocol";
   import { celebrate } from "../lib/fireworks";
+  import { fit } from "../lib/fit";
 
   const { code, view }: { code: string; view: AnswersView } = $props();
 
@@ -94,7 +95,7 @@
                   <span class="name">{c.teamName}</span>
                   {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
                 </div>
-                <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null}>
+                <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
                   {c.text === null ? "Hidden by the quiz master" : c.text.trim() || "—"}
                 </div>
                 <div class="foot">

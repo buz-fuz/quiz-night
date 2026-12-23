@@ -4,6 +4,7 @@
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
+  import { useWakeLock } from "../lib/wakeLock.svelte";
   import { teamCredential } from "../lib/storage";
 
   const props: { code: string } = $props();
@@ -50,6 +51,8 @@
     return { cls: "part", label: `${formatMarks(m)} / ${formatMarks(q.maxMarks)}` };
   }
   const anyOpen = $derived(rounds.some((r) => r.status === "open"));
+  // A phone left on the table would auto-lock, which counts as leaving the page: keep the screen on during a round.
+  useWakeLock(() => anyOpen);
   const selected = $derived(rounds.find((r) => r.id === selectedRoundId) ?? null);
   const unsaved = $derived(
     rounds
@@ -282,7 +285,7 @@
       </button>
     {/if}
     {#if anyOpen}
-      <p class="muted away-note">Leaving this page during a round is logged and shown on the TV.</p>
+      <p class="muted away-note">The screen stays on while a round is open. Leaving this page (or locking the phone) is logged and shown on the TV.</p>
     {/if}
   {:else}
     <p class="muted">Connecting…</p>
