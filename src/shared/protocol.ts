@@ -25,6 +25,8 @@ export interface QuestionAdmin {
   maxMarks: number;
   /** Picture key, if one has been uploaded (see imageUrl). */
   image?: string;
+  /** Answer picture key (any round): shown on the TV with the correct answer. */
+  answerImage?: string;
 }
 
 export interface RoundAdmin {
@@ -168,6 +170,8 @@ export interface AnswersView {
     image?: string;
     /** The correct answer: always for admin; for the TV only while showCorrect is on. */
     correct?: string;
+    /** Answer picture key (e.g. the wine), on the same terms as correct. */
+    answerImage?: string;
   };
   revealed: boolean;
   showCorrect: boolean;

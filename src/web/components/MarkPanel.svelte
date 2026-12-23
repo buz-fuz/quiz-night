@@ -112,6 +112,7 @@
 
     <div class="qbox">
       {#if q.image}<img class="qimg" src={imageUrl(sync.quiz.code, q.image, "thumb")} alt="" />{/if}
+      {#if q.answerImage}<img class="qimg" src={imageUrl(sync.quiz.code, q.answerImage, "thumb")} alt="" title="Answer: goes up on the TV with the answer" />{/if}
       <div class="stack" style="gap: 4px">
         <div>{q.text || "(no question text)"}</div>
         <div><span class="muted">Correct answer:</span> <b>{q.correct || "—"}</b> <span class="muted">· {formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span></div>

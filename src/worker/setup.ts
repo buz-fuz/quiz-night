@@ -40,12 +40,15 @@ export function loadRounds(sql: SqlStorage): RoundAdmin[] {
     )
     .toArray();
   const keys = imageKeys(sql);
+  const answerKeys = imageKeys(sql, "answer");
   const byRound = new Map<number, QuestionAdmin[]>();
   for (const q of questions) {
     const list = byRound.get(q.round_id) ?? [];
     const item: QuestionAdmin = { id: q.id, number: q.number, text: q.text, expectedAnswer: q.expected_answer, maxMarks: q.max_marks };
     const key = keys.get(q.id);
     if (key) item.image = key;
+    const answerKey = answerKeys.get(q.id);
+    if (answerKey) item.answerImage = answerKey;
     list.push(item);
     byRound.set(q.round_id, list);
   }
@@ -93,6 +96,7 @@ function closeQuestionGap(sql: SqlStorage, roundId: number, after: number): void
 /** Deletes a question and everything hanging off it (don't rely on FK cascades). */
 function purgeQuestion(sql: SqlStorage, questionId: number): void {
   sql.exec("DELETE FROM image WHERE question_id = ?", questionId);
+  sql.exec("DELETE FROM answer_image WHERE question_id = ?", questionId);
   sql.exec("DELETE FROM answer WHERE question_id = ?", questionId);
   sql.exec("UPDATE deduction SET question_id = NULL WHERE question_id = ?", questionId);
   sql.exec("DELETE FROM question WHERE id = ?", questionId);

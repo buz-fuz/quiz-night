@@ -4,7 +4,7 @@
 
 import { cleanText, LIMITS, type AnswersView, type Deduction, type RevealCard, type RoundType } from "../shared/protocol";
 import { awaySummary } from "./asking";
-import { imageKeys } from "./images";
+import { answerImageKey, imageKeys } from "./images";
 
 type Result = string | null;
 
@@ -284,7 +284,12 @@ export function answersView(sql: SqlStorage, forAdmin: boolean): AnswersView | u
     const key = imageKeys(sql).get(q.id);
     if (key) view.question.image = key;
   }
-  if (forAdmin || show) view.question.correct = q.expected_answer;
+  if (forAdmin || show) {
+    view.question.correct = q.expected_answer;
+    // The answer picture (e.g. the wine) is as much a giveaway as the answer, so it goes up with it.
+    const answerKey = answerImageKey(sql, q.id);
+    if (answerKey) view.question.answerImage = answerKey;
+  }
 
   if (forAdmin || revealed) {
     const answers = new Map(
