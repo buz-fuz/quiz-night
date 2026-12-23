@@ -8,7 +8,21 @@
     token,
     question,
     onerror,
-  }: { code: string; token: string; question: QuestionAdmin; onerror: (message: string) => void } = $props();
+    slot = "question",
+  }: {
+    code: string;
+    token: string;
+    question: QuestionAdmin;
+    onerror: (message: string) => void;
+    /** "answer": the picture shown on the TV with the correct answer (e.g. the wine). */
+    slot?: "question" | "answer";
+  } = $props();
+
+  const isAnswer = $derived(slot === "answer");
+  const key = $derived(isAnswer ? question.answerImage : question.image);
+  const path = $derived(`/api/quizzes/${code}/questions/${question.id}/${isAnswer ? "answer-image" : "image"}`);
+  const what = $derived(isAnswer ? "answer picture" : "picture");
+  const testid = $derived(`${isAnswer ? "answer-" : ""}${question.number}`);
 
   let busy = $state(false);
   let dragging = $state(false);
@@ -19,7 +33,7 @@
     busy = true;
     try {
       const body = await preparePicture(file);
-      await api(`/api/quizzes/${code}/questions/${question.id}/image`, { method: "PUT", token, body });
+      await api(path, { method: "PUT", token, body });
     } catch (e) {
       onerror(e instanceof ApiError || e instanceof Error ? e.message : "Upload failed");
     } finally {
@@ -29,12 +43,12 @@
   }
 
   async function remove() {
-    if (busy || !confirm(`Remove the picture for question ${question.number}?`)) return;
+    if (busy || !confirm(`Remove the ${what} for question ${question.number}?`)) return;
     busy = true;
     try {
-      await api(`/api/quizzes/${code}/questions/${question.id}/image`, { method: "DELETE", token });
+      await api(path, { method: "DELETE", token });
     } catch (e) {
-      onerror(e instanceof Error ? e.message : "Couldn't remove the picture");
+      onerror(e instanceof Error ? e.message : `Couldn't remove the ${what}`);
     } finally {
       busy = false;
     }
@@ -50,8 +64,9 @@
 <div
   class="cell"
   class:dragging
+  class:compact={isAnswer && !key}
   role="group"
-  aria-label={`Picture for question ${question.number}`}
+  aria-label={`${isAnswer ? "Answer picture" : "Picture"} for question ${question.number}`}
   ondragover={(e) => {
     e.preventDefault();
     dragging = true;
@@ -59,18 +74,24 @@
   ondragleave={() => (dragging = false)}
   ondrop={drop}
 >
-  {#if question.image}
-    <a href={imageUrl(code, question.image, "tv")} target="_blank" rel="noopener" title="Open full size">
-      <img src={imageUrl(code, question.image, "thumb")} alt={`Picture ${question.number}`} />
+  {#if key}
+    <a href={imageUrl(code, key, "tv")} target="_blank" rel="noopener" title="Open full size">
+      <img src={imageUrl(code, key, "thumb")} alt={`${isAnswer ? "Answer picture" : "Picture"} ${question.number}`} />
     </a>
-  {:else}
+  {:else if !isAnswer}
     <div class="empty">{busy ? "…" : "No picture"}</div>
   {/if}
   <div class="actions">
-    <button type="button" disabled={busy} onclick={() => input.click()} data-testid="upload-{question.number}">
-      {busy ? "Uploading…" : question.image ? "Replace" : "Upload"}
+    <button
+      type="button"
+      disabled={busy}
+      onclick={() => input.click()}
+      data-testid="upload-{testid}"
+      title={isAnswer && !key ? "A picture shown on the TV with the correct answer, e.g. the bottle in a wine tasting" : undefined}
+    >
+      {busy ? "Uploading…" : key ? "Replace" : isAnswer ? "+ Answer picture" : "Upload"}
     </button>
-    {#if question.image}
+    {#if key}
       <button type="button" class="link" disabled={busy} onclick={remove}>Remove</button>
     {/if}
   </div>
@@ -80,16 +101,18 @@
     accept="image/*"
     hidden
     onchange={(e) => upload(e.currentTarget.files?.[0])}
-    data-testid="file-{question.number}"
+    data-testid="file-{testid}"
   />
 </div>
 
 <style>
   .cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border-radius: 8px; padding: 4px; border: 2px dashed transparent; }
+  .cell.compact { padding: 0; }
   .cell.dragging { border-color: var(--accent); background: var(--accent-soft); }
   img, .empty { width: 120px; height: 80px; border-radius: 6px; object-fit: cover; display: block; background: var(--fill); }
   .empty { display: grid; place-items: center; font-size: 12px; color: var(--muted); border: 1px dashed var(--line-strong); }
   .actions { display: flex; gap: 6px; align-items: center; }
   .actions button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+  .compact .actions button { min-height: 28px; font-size: 12px; color: var(--muted); border-style: dashed; }
   .link { border: none; background: none; color: var(--bad); padding: 0 4px; }
 </style>

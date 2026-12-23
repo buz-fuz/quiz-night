@@ -137,6 +137,21 @@ export const MIGRATIONS: string[] = [
   /* 12: quiz master can put the join QR code on the TV over anything */ `
   ALTER TABLE quiz ADD COLUMN tv_qr INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 13: answer pictures (e.g. the bottle in a wine tasting), shown on the TV with the correct answer */ `
+  CREATE TABLE answer_image (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+    variant TEXT NOT NULL CHECK (variant IN ('tv','thumb')),
+    mime TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (question_id, variant)
+  );
+  CREATE INDEX answer_image_key ON answer_image (key);
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

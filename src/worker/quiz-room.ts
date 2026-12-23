@@ -123,15 +123,20 @@ export class QuizRoom extends DurableObject<Env> {
   }
 
   /** Admin upload (the Worker has checked the login). */
-  putImage(questionId: number, tv: images.ImageUpload, thumb: images.ImageUpload): images.ImageResult {
+  putImage(
+    questionId: number,
+    tv: images.ImageUpload,
+    thumb: images.ImageUpload,
+    slot: images.ImageSlot = "question",
+  ): images.ImageResult {
     if (!this.quizRow()) return { ok: false, error: "No quiz with that code" };
-    const result = this.ctx.storage.transactionSync(() => images.putImage(this.sql, questionId, tv, thumb));
+    const result = this.ctx.storage.transactionSync(() => images.putImage(this.sql, questionId, tv, thumb, Date.now(), slot));
     if (result.ok) this.broadcastState();
     return result;
   }
 
-  deleteImage(questionId: number): string | null {
-    const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId));
+  deleteImage(questionId: number, slot: images.ImageSlot = "question"): string | null {
+    const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId, slot));
     if (!err) this.broadcastState();
     return err;
   }

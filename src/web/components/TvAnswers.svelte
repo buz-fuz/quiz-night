@@ -7,6 +7,8 @@
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
+  /** The answer picture (e.g. the wine) takes over from the question's picture once the answer is up. */
+  const pic = $derived(q.answerImage ?? q.image);
   let width = $state(0);
   let height = $state(0);
 
@@ -73,9 +75,13 @@
     <span class="progress">{view.index + 1} / {view.total}</span>
   </div>
 
-  <div class="body" class:with-pic={!!q.image}>
-    {#if q.image}
-      <div class="pic"><img src={imageUrl(code, q.image, "tv")} alt={`Picture ${q.number}`} /></div>
+  <div class="body" class:with-pic={!!pic}>
+    {#if pic}
+      {#key pic}
+        <div class="pic" class:answer-pic={!!q.answerImage} data-testid={q.answerImage ? "tv-answer-picture" : undefined}>
+          <img src={imageUrl(code, pic, "tv")} alt={q.answerImage ? `Answer: ${q.correct ?? ""}` : `Picture ${q.number}`} />
+        </div>
+      {/key}
     {/if}
 
     <div class="right">
@@ -126,6 +132,8 @@
   .body { flex: 1; min-height: 0; display: flex; gap: 2vw; }
   .pic { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; min-height: 0; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+  .answer-pic { animation: unveil 0.6s ease-out both; }
+  @keyframes unveil { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .qtext { font-size: 2rem; color: var(--tv-ink); }
   .qtext.big { font-size: 3rem; text-align: center; margin-top: 4vh; }

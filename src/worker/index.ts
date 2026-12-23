@@ -1,6 +1,6 @@
 import { DEFAULT_THEME } from "../shared/themes";
 import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "../shared/protocol";
-import type { ImageUpload } from "./images";
+import type { ImageSlot, ImageUpload } from "./images";
 import { bearerToken, issueAdminToken, safeEqual, verifyAdminToken } from "./auth";
 import type { Env } from "./env";
 import { ROLE_HEADER, TEAM_TOKEN_HEADER, TV_AUTH_HEADER, TV_KEY_HEADER } from "./quiz-room";
@@ -152,7 +152,8 @@ export default {
     // ---- pictures ----
     const imageMatch = path.match(/^\/api\/quizzes\/([^/]+)\/images\/([^/]+)\/(tv|thumb)$/);
     if (imageMatch && request.method === "GET") {
-      // Anyone with the key: keys are random and only sent out once the round is opened.
+      // Anyone with the key: keys are random. Question pictures' keys go out once the round is opened;
+      // answer pictures' only to the TV, once that answer is on screen.
       const code = normaliseQuizCode(decodeURIComponent(imageMatch[1]!));
       if (!QUIZ_CODE_PATTERN.test(code)) return error(404, "not_found", "Not found");
       const img = await room(env, code).getImage(imageMatch[2]!, imageMatch[3] as ImageVariant);
@@ -167,7 +168,8 @@ export default {
       });
     }
 
-    const uploadMatch = path.match(/^\/api\/quizzes\/([^/]+)\/questions\/(\d+)\/image$/);
+    // .../image is the picture-round picture; .../answer-image is shown with the answer (any round).
+    const uploadMatch = path.match(/^\/api\/quizzes\/([^/]+)\/questions\/(\d+)\/(image|answer-image)$/);
     if (uploadMatch && (request.method === "PUT" || request.method === "DELETE")) {
       if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
       const code = normaliseQuizCode(decodeURIComponent(uploadMatch[1]!));
@@ -175,8 +177,9 @@ export default {
         return error(404, "no_quiz", "No quiz with that code");
       }
       const questionId = Number(uploadMatch[2]);
+      const slot: ImageSlot = uploadMatch[3] === "answer-image" ? "answer" : "question";
       if (request.method === "DELETE") {
-        const err = await room(env, code).deleteImage(questionId);
+        const err = await room(env, code).deleteImage(questionId, slot);
         return err ? error(400, "rejected", err) : json({ ok: true });
       }
       const length = Number(request.headers.get("Content-Length") ?? 0);
@@ -200,7 +203,7 @@ export default {
       const tv = await part("tv");
       const thumb = await part("thumb");
       if (!tv || !thumb) return error(400, "bad_upload", "Upload needs a picture and a thumbnail");
-      const result = await room(env, code).putImage(questionId, tv, thumb);
+      const result = await room(env, code).putImage(questionId, tv, thumb, slot);
       return result.ok ? json({ key: result.key }, 201) : error(400, "rejected", result.error);
     }
 
