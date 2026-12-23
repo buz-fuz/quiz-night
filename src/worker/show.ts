@@ -154,8 +154,13 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   return { label: `Show the scores after ${name(cur.roundId)}`, run: () => scoring.showScoreboard(sql, "round", cur.roundId) };
 }
 
-export function next(sql: SqlStorage, now = Date.now()): Result {
+/**
+ * Takes the next step. With expect (the label the quiz master pressed), does nothing unless that is
+ * still the next step, so a double tap or a second admin device can't skip a step.
+ */
+export function next(sql: SqlStorage, now = Date.now(), expect?: string): Result {
   const step = nextStep(sql, now);
+  if (expect !== undefined && step?.label !== expect) return null;
   return step ? step.run() : "Nothing left to do";
 }
 

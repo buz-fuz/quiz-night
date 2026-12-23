@@ -315,7 +315,7 @@ export class QuizRoom extends DurableObject<Env> {
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
       case "show.next":
-        return show.next(this.sql);
+        return show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
       case "question.show":
         return asking.showQuestion(this.sql, msg.questionId, msg.shown);
       case "round.import":

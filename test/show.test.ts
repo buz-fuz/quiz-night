@@ -131,4 +131,19 @@ describe("running the night with Next", () => {
     expect(s.current!.shown).toEqual([]);
     void qa;
   });
+  it("ignores a double tap on Next: the second press names a step that has already happened", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({ type: "round.import", roundType: "standard", title: "A", questions: [{ text: "Q1", expectedAnswer: "x", maxMarks: 1 }] });
+    let s = await admin.nextState();
+    const label = s.next!.label;
+    expect(label).toBe("Introduce Round 1 (A)");
+    admin.send({ type: "show.next", expect: label });
+    admin.send({ type: "show.next", expect: label });
+    s = await admin.nextState();
+    s = await admin.nextState();
+    expect(s.divider?.round.number).toBe(1);
+    expect(s.current).toBeNull();
+    expect(s.next?.label).toBe("Open Round 1 (A) on the phones");
+  });
 });

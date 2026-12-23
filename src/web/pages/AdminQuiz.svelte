@@ -69,6 +69,21 @@
         } else showNotice(e.message);
       });
   }
+  // If the connection drops and won't come back, the login may have expired (the server refuses the
+  // reconnect): check, and send the quiz master to the login page instead of "Connecting…" for ever.
+  $effect(() => {
+    if (!socket || socket.status === "open") return;
+    const t = setInterval(() => {
+      api("/api/quizzes", { token })
+        .then(() => {})
+        .catch((e: ApiError) => {
+          if (e.status !== 401) return;
+          adminToken.set(null);
+          navigate("/admin", true);
+        });
+    }, 5000);
+    return () => clearInterval(t);
+  });
   onDestroy(() => {
     socket?.close();
     clearTimeout(noticeTimer);

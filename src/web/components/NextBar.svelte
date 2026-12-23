@@ -34,7 +34,7 @@
     <b data-testid="on-tv">{onTv}</b>
   </div>
   {#if sync.next}
-    <button class="primary go" onclick={() => send({ type: "show.next" })} data-testid="next">
+    <button class="primary go" onclick={() => sync.next && send({ type: "show.next", expect: sync.next.label })} data-testid="next">
       {sync.next.label} <span aria-hidden="true">→</span>
     </button>
   {:else}
