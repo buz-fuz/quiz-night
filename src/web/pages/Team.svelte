@@ -249,10 +249,13 @@
     {#if selected}
       <section class="stack">
         <div>
-          <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
-          {#if selected.status === "locked"}
-            <p class="muted" data-testid="locked-note">Locked — answers final.</p>
-          {:else}
+          <div class="round-head">
+            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
+            {#if selected.status === "locked"}
+              <span class="locked-badge" data-testid="locked-note"><span aria-hidden="true">🔒</span> Answers are final</span>
+            {/if}
+          </div>
+          {#if selected.status !== "locked"}
             <p class="muted" style="font-size: 14px">Answers save as you type. You can change them until the round is locked.</p>
           {/if}
         </div>
@@ -430,6 +433,18 @@
     background: var(--accent);
     color: var(--accent-ink);
     border-color: transparent;
+  }
+  .round-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .locked-badge {
+    flex-shrink: 0;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .answer {
     display: flex;
