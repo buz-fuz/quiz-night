@@ -83,4 +83,24 @@ describe("themes", () => {
     const tv2 = await openSocket(code, "role=tv");
     expect((await tv2.nextState()).quiz.motion).toBe("calm");
   });
+
+  it("mascot: off by default, switched by the quiz master, shown to the TV", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    const tv = await openSocket(code, "role=tv");
+    expect((await tv.nextState()).quiz.mascot).toBe(false);
+    await Promise.all([admin.drain(), tv.drain()]);
+
+    admin.send({ type: "quiz.mascot", on: true });
+    expect((await admin.nextState()).quiz.mascot).toBe(true);
+    expect((await tv.nextState()).quiz.mascot).toBe(true);
+
+    admin.send({ type: "quiz.mascot", on: "yes" as unknown as boolean });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "Mascot must be on or off" });
+
+    tv.send({ type: "quiz.mascot", on: false });
+    expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
+    const tv2 = await openSocket(code, "role=tv");
+    expect((await tv2.nextState()).quiz.mascot).toBe(true);
+  });
 });

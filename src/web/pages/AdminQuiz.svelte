@@ -97,6 +97,8 @@
           onchange={(theme) => send({ type: "quiz.theme", theme })}
           motion={sync.quiz.motion}
           onmotion={(motion) => send({ type: "quiz.motion", motion })}
+          mascot={sync.quiz.mascot}
+          onmascot={(on) => send({ type: "quiz.mascot", on })}
         />{/if}
       <span class="muted row" style="gap: 6px; font-size: 14px">
         <span class="status-dot" class:on={socket?.status === "open"}></span>

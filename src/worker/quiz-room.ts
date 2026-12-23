@@ -257,6 +257,8 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.setTheme(this.sql, msg.theme);
       case "quiz.motion":
         return setup.setMotion(this.sql, msg.motion);
+      case "quiz.mascot":
+        return setup.setMascot(this.sql, msg.on);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
       case "show.next":
@@ -337,12 +339,13 @@ export class QuizRoom extends DurableObject<Env> {
 
   // ---- state ----
 
-  private quizRow(): { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId } | undefined {
-    return this.sql
-      .exec<{ code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId }>(
-        "SELECT code, title, phase, theme, motion FROM quiz WHERE id = 1",
+  private quizRow(): StateSync["quiz"] | undefined {
+    const row = this.sql
+      .exec<{ code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId; mascot: number }>(
+        "SELECT code, title, phase, theme, motion, mascot FROM quiz WHERE id = 1",
       )
       .toArray()[0];
+    return row && { ...row, mascot: row.mascot === 1 };
   }
 
   private teams(includeRejoin: boolean, closing?: WebSocket): TeamSummary[] {

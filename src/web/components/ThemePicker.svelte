@@ -6,8 +6,16 @@
     onchange,
     motion,
     onmotion,
-  }: { value: ThemeId; onchange: (theme: ThemeId) => void; motion: MotionId; onmotion: (motion: MotionId) => void } =
-    $props();
+    mascot,
+    onmascot,
+  }: {
+    value: ThemeId;
+    onchange: (theme: ThemeId) => void;
+    motion: MotionId;
+    onmotion: (motion: MotionId) => void;
+    mascot: boolean;
+    onmascot: (on: boolean) => void;
+  } = $props();
   const animation = $derived(animationOf(value));
 </script>
 
@@ -23,6 +31,10 @@
       {#each MOTIONS as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
     </select>
   {/if}
+  <label class="check" title="TV only: a 3D head in the corner that looks about, sips champagne and reacts to the quiz. Follows the animation setting.">
+    <input type="checkbox" checked={mascot} onchange={(e) => onmascot((e.currentTarget as HTMLInputElement).checked)} />
+    Mascot
+  </label>
   <div class="previews" data-theme={value} aria-hidden="true" title="Preview: TV and phone">
     <div class="tv-tile">
       <span class="q">Q1</span>
@@ -38,6 +50,7 @@
 <style>
   .picker { gap: 8px; font-size: 14px; }
   label { font-weight: 600; }
+  .check { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   select { flex: none; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--card); color: var(--ink); padding: 0 6px; }
   .previews { display: inline-flex; gap: 6px; align-items: flex-end; }
   .tv-tile { width: 64px; height: 36px; border-radius: 4px; background: var(--tv-bg); border: 1px solid var(--tv-line); padding: 3px 4px; display: flex; flex-direction: column; justify-content: space-between; }

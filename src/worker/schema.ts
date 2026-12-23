@@ -119,6 +119,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE question ADD COLUMN shown_at INTEGER;
   ALTER TABLE quiz ADD COLUMN divider_round_id INTEGER;
   `,
+  /* 11: the champagne mascot in the TV's corner */ `
+  ALTER TABLE quiz ADD COLUMN mascot INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {
