@@ -100,6 +100,11 @@
       }
     }
 
+    // Buzz the phone when the quiz master locks a round the team could still answer. Android only:
+    // iPhone browsers have no vibration API, and Chrome ignores it until the page has been tapped once.
+    const newlyLocked = (msg.rounds ?? []).some((r) => r.status === "locked" && prevOpen.has(r.id));
+    if (newlyLocked && !firstSync) navigator.vibrate?.([200, 100, 200]);
+
     // Jump to a newly opened round; otherwise keep the team where they are.
     const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
     const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
