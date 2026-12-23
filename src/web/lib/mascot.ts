@@ -1,36 +1,49 @@
-// The TV mascot: a stylised 3D head and shoulders, built from simple shapes in Three.js,
-// holding a flute of champagne. It idles (breathes, blinks, glances round, sips) and reacts
-// to the quiz. Loaded on the TV only, as its own chunk, so phones never download Three.js.
+// The TV mascot: a cartoon head (a flat picture, given depth for small turns and a second
+// picture for blinks) on a live 3D body in black tie, made with MakeHuman (MPFB in Blender, CC0
+// assets) and loaded as a rigged GLB. It idles (breathes, blinks, glances round, sips champagne)
+// and reacts to the quiz. Loaded on the TV only, as its own chunk, so phones never download
+// Three.js or the model.
 
 import {
   ACESFilmicToneMapping,
-  CapsuleGeometry,
+  Bone,
   Color,
-  CylinderGeometry,
   DirectionalLight,
   DoubleSide,
+  Euler,
   Group,
   HemisphereLight,
   LatheGeometry,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
+  Object3D,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Quaternion,
   Scene,
+  ShaderMaterial,
+  Shape,
+  ExtrudeGeometry,
   SphereGeometry,
   SRGBColorSpace,
-  TorusGeometry,
+  TextureLoader,
+  type Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
   type Material,
 } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { DEFAULT_APPEARANCE, MASCOT_COLOURS as C, type Appearance } from "../theme/mascot-look";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { MASCOT_COLOURS as C } from "../theme/mascot-look";
 
-export { DEFAULT_APPEARANCE, type Appearance };
+/** The body, built by scripts/mascot/build.py. */
+export const MASCOT_MODEL_URL = "/mascot/mascot.glb";
+/** The head pictures and their measurements, made by scripts/mascot/puppet.py. */
+export const MASCOT_HEAD_URL = "/mascot/";
 
 /** full: idles and reacts. calm: blinks, glances and the odd sip, no reactions. off: a still pose. */
 export type MascotLevel = "full" | "calm" | "off";
@@ -45,35 +58,112 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const v3 = (x: number, y: number, z: number) => new Vector3(x, y, z);
 
-/** Pose of the glass hand: rest by the chest, at the lips, raised for a toast. */
-const HAND = {
-  rest: { pos: new Vector3(0.62, 0.42, 0.8), rot: new Vector3(0, 0, -0.08) },
-  sip: { pos: new Vector3(0.46, 1.24, 1.08), rot: new Vector3(-0.3, 0, 1.12) },
-  toast: { pos: new Vector3(0.98, 1.5, 0.75), rot: new Vector3(0.05, 0, -0.18) },
+/** Where the right wrist sits at rest (model space, metres; the model faces +z): glass by the chest. */
+const WRIST_AT_REST = v3(-0.12, 1.24, 0.2);
+/**
+ * Where the rim of the glass goes, and how the glass tilts (x: top towards the face is negative;
+ * z: top out to the side). Rest is wherever the rim ends up with the wrist at WRIST_AT_REST; the
+ * sip rim is placed on the lips at run time.
+ */
+const GLASS_POSES = {
+  sip: { rim: v3(0.025, -0.012, 0.05), tilt: new Euler(-0.9, 0, -0.6) },
+  toast: { rim: v3(-0.34, 1.78, 0.3), tilt: new Euler(0.15, 0, -0.15) },
 };
-const SHOULDER = new Vector3(0.78, 0.6, 0.05);
+/** Elbow hint: out to the side and down. */
+const ELBOW_POLE = v3(-0.6, 0.7, -0.1);
+/** The model's own head is shrunk out of sight under the picture. */
+const HEAD_SCALE = 0.02;
+/** The neck is thickened so the collar fits round the picture's (caricature) neck. */
+const NECK_SCALE = v3(1.8, 1, 1.6);
+/** Where the picture's neck point sits, from the top neck bone (model space). */
+const HEAD_AT = v3(0, -0.058, 0.0);
+/** Bow tie position, from the bow tie the model would have had: forward of the thicker neck. */
+const BOW_TIE_AT = v3(0, 1.466, 0.14);
+/** The flute, bigger than life to suit the head. */
+const GLASS_SCALE = 1.4;
+/** Nudges the glass from the palm so the stem sits in the fingers. */
+const GLASS_OFFSET = v3(0, -0.07, 0.01);
+/** The model's own neck is hidden inside this box (model space), behind the picture. */
+const NECK_HIDE = { x: 0.14, y: 1.4, z: 0.15 };
+
+interface HeadInfo {
+  width: number;
+  height: number;
+  /** Pixel points: where the neck meets the collar, and the middle of the mouth. */
+  neck: [number, number];
+  mouth: [number, number];
+  /** Millimetres per pixel. */
+  mmPerPx: number;
+}
+
+/**
+ * The picture shader. Depth in the data map shifts near parts (the nose) further than far ones
+ * (the ears) as the head turns, a cheap parallax that reads as a small 3D turn. The blink
+ * picture is mixed in over the lids, and the brows can lift.
+ */
+const HEAD_VERTEX = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const HEAD_FRAGMENT = `
+uniform sampler2D map; uniform sampler2D closed; uniform sampler2D data;
+uniform float blink; uniform vec2 turn; uniform float brow;
+varying vec2 vUv;
+void main() {
+  vec3 d0 = texture2D(data, vUv).rgb;
+  vec2 uv = vUv - (d0.r - 0.45) * turn;
+  vec3 d = texture2D(data, uv).rgb;
+  uv.y -= d.g * brow;
+  vec4 c = texture2D(map, uv);
+  vec4 k = texture2D(closed, uv);
+  c.rgb = mix(c.rgb, k.rgb, d.b * blink);
+  gl_FragColor = c;
+  #include <colorspace_fragment>
+}`;
+/** Finger curl per joint, in radians about each finger bone's own axis. */
+const FINGER_CURL = { axis: v3(1, 0, 0), finger: 1.1, thumb: 0.5, relaxed: 0.35 };
+
+/** Mouth shapes as ARKit face-unit weights. Every shape sits on top of a soft closed smile. */
+const MOUTHS: Record<Mouth, Record<string, number>> = {
+  smile: { mouthSmileLeft: 0.45, mouthSmileRight: 0.45 },
+  grin: { mouthSmileLeft: 0.95, mouthSmileRight: 0.95, jawOpen: 0.12, cheekSquintLeft: 0.4, cheekSquintRight: 0.4 },
+  o: { jawOpen: 0.3, mouthFunnel: 0.55 },
+  sip: { mouthPucker: 0.85, mouthSmileLeft: 0.15, mouthSmileRight: 0.15 },
+};
+const FACE_KEYS = [
+  "eyeBlinkLeft", "eyeBlinkRight", "eyeWideLeft", "eyeWideRight", "eyeSquintLeft", "eyeSquintRight",
+  "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "mouthSmileLeft", "mouthSmileRight",
+  "cheekSquintLeft", "cheekSquintRight", "jawOpen", "mouthFunnel", "mouthPucker",
+];
+
+/** A bone with what it looked like at rest, so each frame starts from the rest pose. */
+interface Rigged {
+  bone: Bone;
+  rest: Quaternion;
+  restWorld: Quaternion;
+}
 
 export class Mascot {
   private renderer: WebGLRenderer;
   private scene = new Scene();
-  private camera = new PerspectiveCamera(30, 1, 0.1, 50);
+  private camera = new PerspectiveCamera(26, 1, 0.05, 20);
   private frame = 0;
   private last = 0;
   private level: MascotLevel = "full";
+  private disposed = false;
   private materials: Material[] = [];
+  private ready = false;
 
-  // Rig parts.
-  private torso!: Mesh;
-  private headPivot = new Group();
-  private eyeGroups: Group[] = [];
-  private lids: Mesh[] = [];
-  private brows: Mesh[] = [];
-  private mouths = {} as Record<Mouth, Mesh>;
-  private hand = new Group();
-  private arm!: Mesh;
-  private liquid!: Mesh;
+  // Rig.
+  private model: Object3D | null = null;
+  private bones = new Map<string, Rigged>();
+  private morphMeshes: Mesh[] = [];
+  private liquid: Mesh | null = null;
+  /** The wrist's rest orientation, the rim's rest position, and the rim relative to the wrist. */
+  private glassHold: { restWorld: Quaternion; restRim: Vector3; rimLocal: Vector3 } | null = null;
   private bubbles: Mesh[] = [];
+  private head: Mesh | null = null;
+  private headInfo: HeadInfo | null = null;
+  private headUniforms = { map: { value: null as Texture | null }, closed: { value: null as Texture | null }, data: { value: null as Texture | null }, blink: { value: 0 }, turn: { value: new Vector2() }, brow: { value: 0 } };
 
   // Animated values (current) and where they're heading (target).
   private yaw = 0;
@@ -81,9 +171,10 @@ export class Mascot {
   private roll = 0;
   private gazeX = 0;
   private gazeY = 0;
-  private lid = 0; // 0 open, 1 shut
+  private lid = 0;
   private browUp = 0;
   private mouth: Mouth = "smile";
+  private mouthMix: Record<string, number> = {};
   private lean = 0;
   private target = { yaw: 0, pitch: 0, roll: 0, gazeX: 0, gazeY: 0, browUp: 0, lean: 0 };
 
@@ -95,261 +186,243 @@ export class Mascot {
   private glanceUntil = 0;
   private nextSip = rand(8, 14);
   private expressionUntil = 0;
-  /** The current hand move: from, to, start time, length; with an optional hold at the end. */
   private move: { kind: "sip" | "toast"; start: number; length: number } | null = null;
   private level0 = 0.9; // champagne level, 0 empty .. 1 full
-  private refillFrom = -1;
+  private refilling = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private look: Appearance = DEFAULT_APPEARANCE,
+    modelUrl = MASCOT_MODEL_URL,
+    headUrl = MASCOT_HEAD_URL,
   ) {
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.setClearColor(0, 0);
 
     const pmrem = new PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.45;
+    this.scene.environmentIntensity = 0.6;
     pmrem.dispose();
 
-    this.scene.add(new HemisphereLight(C.skyLight, C.groundLight, 0.6));
-    const key = new DirectionalLight(C.keyLight, 1.8);
-    key.position.set(2.5, 4, 5);
-    const rim = new DirectionalLight(C.rimLight, 1.3);
-    rim.position.set(-4, 3, -3);
+    this.scene.add(new HemisphereLight(C.skyLight, C.groundLight, 0.5));
+    // Key light from our left, as in the head picture.
+    const key = new DirectionalLight(C.keyLight, 2.1);
+    key.position.set(-2, 3, 4);
+    const rim = new DirectionalLight(C.rimLight, 1.4);
+    rim.position.set(3, 3, -3);
     const fill = new DirectionalLight(C.fillLight, 0.6);
-    fill.position.set(-4, 0.5, 3);
+    fill.position.set(3, 1.5, 2);
     this.scene.add(key, rim, fill);
 
-    this.camera.position.set(0.1, 1.45, 7);
-    this.camera.lookAt(0.12, 1.22, 0);
-
-    this.build();
+    this.camera.position.set(-0.08, 1.66, 2.25);
+    this.camera.lookAt(-0.08, 1.62, 0);
     this.resize();
-    this.update(0);
-    this.render();
+
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const tex = (name: string, colour: boolean) =>
+      new TextureLoader().loadAsync(headUrl + name).then((t) => {
+        if (colour) t.colorSpace = SRGBColorSpace;
+        return t;
+      });
+    Promise.all([
+      loader.loadAsync(modelUrl),
+      fetch(headUrl + "head.json").then((r) => r.json() as Promise<HeadInfo>),
+      tex("head.webp", true),
+      tex("head-closed.webp", true),
+      tex("head-data.png", false),
+    ]).then(([gltf, info, map, closed, data]) => {
+      if (this.disposed) return;
+      this.headInfo = info;
+      Object.assign(this.headUniforms, { map: { value: map }, closed: { value: closed }, data: { value: data } });
+      this.setUp(gltf.scene);
+      this.ready = true;
+      this.setLevel(this.level);
+    });
   }
 
   // ---- building ----
 
-  private mat(color: string, opts: Partial<ConstructorParameters<typeof MeshPhysicalMaterial>[0]> = {}) {
-    const m = new MeshPhysicalMaterial({ color: new Color(color), roughness: 0.55, ...opts });
+  private setUp(model: Object3D) {
+    this.model = model;
+    this.scene.add(model);
+    model.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.frustumCulled = false;
+      const m = o.material as MeshStandardMaterial;
+      this.materials.push(m);
+      // The exporter marks everything as alpha-blended; only strand-like parts need a cut-out.
+      const cutout = /eyebrow|eyelash|high-poly/i.test(o.name);
+      m.transparent = false;
+      m.depthWrite = true;
+      m.alphaTest = cutout ? 0.5 : 0;
+      if (/eyebrow|eyelash/i.test(o.name)) m.side = DoubleSide;
+      if (/eyebrow/i.test(o.name)) m.color.set(C.brows);
+      if (/hair/i.test(o.name)) {
+        m.color.set(C.hair);
+        m.roughness = 0.55;
+        m.metalness = 0;
+      }
+      if (o.name === "Human") {
+        m.color.set(C.skinTint);
+        m.roughness = 0.45;
+        m.normalMap = null;
+        hideNeck(m);
+      }
+      if (/suit/i.test(o.name)) {
+        // A dinner jacket: deep black with a soft sheen, not grey from reflections.
+        m.roughness = 0.6;
+        m.envMapIntensity = 0.3;
+      }
+      // The model's own face parts would poke through the picture.
+      if (/eyebrow|eyelash|high-poly|teeth|tongue|hair/i.test(o.name)) o.visible = false;
+      if (o.morphTargetDictionary) this.morphMeshes.push(o);
+    });
+
+    for (const name of ["spine01", "neck01", "neck02", "head", "eyeL", "eyeR", "upperarm01R", "lowerarm01R", "wristR", "upperarm01L", "lowerarm01L"]) {
+      const bone = model.getObjectByName(name) as Bone | undefined;
+      if (bone) this.bones.set(name, { bone, rest: bone.quaternion.clone(), restWorld: new Quaternion() });
+    }
+    this.bones.get("head")?.bone.scale.setScalar(HEAD_SCALE);
+    this.bones.get("neck01")?.bone.scale.copy(NECK_SCALE);
+    model.updateMatrixWorld(true);
+    for (const r of this.bones.values()) r.bone.getWorldQuaternion(r.restWorld);
+
+    this.addHead();
+    this.addBowTie();
+    this.curlFingers();
+    // Pose the arm at rest before fitting the glass into the hand.
+    this.reachWrist(WRIST_AT_REST);
+    this.addGlass();
+  }
+
+  /** Close the right hand round the stem (and relax the left), once: the fingers don't move after. */
+  private curlFingers() {
+    if (!this.model) return;
+    for (const side of ["R", "L"]) {
+      for (let f = 1; f <= 5; f++) {
+        for (let seg = 1; seg <= 3; seg++) {
+          const bone = this.model.getObjectByName(`finger${f}-${seg}${side}`);
+          if (!bone) continue;
+          const amount = side === "R" ? (f === 1 ? FINGER_CURL.thumb : FINGER_CURL.finger) : FINGER_CURL.relaxed;
+          bone.quaternion.multiply(new Quaternion().setFromAxisAngle(FINGER_CURL.axis, amount * (seg === 1 ? 0.8 : 1)));
+        }
+      }
+    }
+    this.model.updateMatrixWorld(true);
+  }
+
+  private mat<T extends Material>(m: T): T {
     this.materials.push(m);
     return m;
   }
 
-  private mesh(geo: ConstructorParameters<typeof Mesh>[0], mat: Material, x = 0, y = 0, z = 0) {
-    const m = new Mesh(geo, mat);
-    m.position.set(x, y, z);
-    return m;
+  /** The cartoon head: a picture on a plane facing the camera, pivoting at the neck. */
+  private addHead() {
+    const info = this.headInfo;
+    if (!info) return;
+    const k = info.mmPerPx / 1000;
+    const geo = new PlaneGeometry(info.width * k, info.height * k);
+    // Put the neck point at the plane's origin, so it turns about the neck.
+    geo.translate((info.width / 2 - info.neck[0]) * k, (info.neck[1] - info.height / 2) * k, 0);
+    const mat = this.mat(new ShaderMaterial({ uniforms: this.headUniforms, vertexShader: HEAD_VERTEX, fragmentShader: HEAD_FRAGMENT, transparent: true, depthWrite: false, toneMapped: false }));
+    this.head = new Mesh(geo, mat);
+    this.head.frustumCulled = false;
+    this.scene.add(this.head);
   }
 
-  private build() {
-    const L = this.look;
-    const skin = this.mat(L.skin, { roughness: 0.5, sheen: 0.4, sheenColor: new Color(C.skinSheen), clearcoat: 0.08 });
-    const hair = this.mat(L.hair, { roughness: 0.6, sheen: 0.25, sheenColor: new Color(L.hair).offsetHSL(0, 0, 0.12), envMapIntensity: 0.4 });
-    const jacket = this.mat(L.jacket, { roughness: 0.7, sheen: 0.5, sheenColor: new Color(C.jacketSheen) });
-    const white = this.mat(C.eyeWhite, { roughness: 0.15, clearcoat: 1 });
-    const dark = this.mat(C.pupil, { roughness: 0.2, clearcoat: 1 });
-    const iris = this.mat(L.eyes, { roughness: 0.25, clearcoat: 1 });
-    const lip = this.mat(C.lip, { roughness: 0.45 });
-    const brow = this.mat(L.brows, { roughness: 0.8 });
-    const blush = this.mat(C.blush, { transparent: true, opacity: 0.18, roughness: 1, depthWrite: false });
+  /** Where the middle of the mouth is now, in front of the picture. */
+  private mouthAt(): Vector3 {
+    const info = this.headInfo;
+    if (!this.head || !info) return v3(0, 1.65, 0.05);
+    const k = info.mmPerPx / 1000;
+    return this.head.localToWorld(v3((info.mouth[0] - info.neck[0]) * k, (info.neck[1] - info.mouth[1]) * k, 0));
+  }
 
-    const root = new Group();
-    this.scene.add(root);
-
-    // Body: rounded shoulders in a waxed jacket with a corduroy collar, over a zip-neck top and a white T-shirt.
-    this.torso = this.mesh(new SphereGeometry(1, 48, 32), jacket, 0, 0.05, 0);
-    this.torso.scale.set(0.98, 0.78, 0.66);
-    root.add(this.torso);
-    const top = this.mat(L.top, { roughness: 0.85, sheen: 0.4, sheenColor: new Color(L.top).offsetHSL(0, 0, 0.2) });
-    const tee = this.mesh(new SphereGeometry(0.36, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), this.mat(C.shirt, { roughness: 0.7 }), 0, 0.62, 0.12);
-    tee.scale.set(0.9, 0.5, 0.95);
-    root.add(tee);
-    root.add(this.mesh(new CylinderGeometry(0.27, 0.3, 0.4, 32), skin, 0, 0.82, 0.02));
-    // Zip-neck: an open funnel collar round the neck.
-    const funnel = this.mesh(new CylinderGeometry(0.36, 0.42, 0.3, 32, 1, true, Math.PI * 0.18, Math.PI * 1.64), top, 0, 0.74, 0.0);
-    root.add(funnel);
-    const cord = this.mat(L.collar, { roughness: 0.9, sheen: 0.7, sheenColor: new Color(L.collar).offsetHSL(0, 0, 0.2) });
-    for (const sd of [-1, 1]) {
-      const lapel = this.mesh(new CapsuleGeometry(0.1, 0.5, 8, 16), cord, sd * 0.46, 0.55, 0.3);
-      lapel.scale.set(1, 1, 0.45);
-      lapel.rotation.set(-0.25, sd * 0.35, sd * 0.75);
-      root.add(lapel);
-    }
-    if (L.bowTie) {
-      const bow = this.mat(L.bowTie, { roughness: 0.4, clearcoat: 0.6 });
-      for (const sd of [-1, 1]) {
-        const wing = this.mesh(new SphereGeometry(0.12, 24, 16), bow, sd * 0.12, 0.76, 0.5);
-        wing.scale.set(1.1, 0.75, 0.5);
-        wing.rotation.z = sd * 0.25;
-        root.add(wing);
-      }
-      root.add(this.mesh(new SphereGeometry(0.055, 16, 12), bow, 0, 0.76, 0.55));
-    }
-
-    // Head: everything above the neck turns and nods from this pivot.
-    this.headPivot.position.set(0, 0.92, 0);
-    root.add(this.headPivot);
-    const head = new Group();
-    head.position.set(0, 0.82, 0);
-    this.headPivot.add(head);
-
-    const skull = this.mesh(new SphereGeometry(0.85, 64, 48), skin);
-    skull.scale.set(0.96, 1.1, 0.95);
-    head.add(skull);
-    const jaw = this.mesh(new SphereGeometry(0.6, 48, 32), skin, 0, -0.36, 0.1);
-    jaw.scale.set(1.12, 0.8, 1.02);
-    head.add(jaw);
-
+  /** A self-tied bow tie at the collar, riding on the upper spine. */
+  private addBowTie() {
+    const spine = this.bones.get("spine01")?.bone;
+    if (!spine) return;
+    const silk = this.mat(new MeshPhysicalMaterial({ color: new Color(C.bowTie), roughness: 0.4, envMapIntensity: 0.4 }));
+    const tie = new Group();
+    // Each wing: narrow at the knot, flaring out to a rounded end.
+    const wing = new Shape();
+    wing.moveTo(0, -0.008);
+    wing.bezierCurveTo(0.02, -0.012, 0.035, -0.026, 0.05, -0.024);
+    wing.bezierCurveTo(0.062, -0.02, 0.062, 0.02, 0.05, 0.024);
+    wing.bezierCurveTo(0.035, 0.026, 0.02, 0.012, 0, 0.008);
+    wing.lineTo(0, -0.008);
+    const wingGeo = new ExtrudeGeometry(wing, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 6, curveSegments: 24 });
+    wingGeo.translate(0, 0, -0.003);
     for (const s of [-1, 1]) {
-      const ear = this.mesh(new SphereGeometry(0.19, 24, 16), skin, s * 0.8, 0.0, -0.04);
-      ear.scale.set(0.45, 1, 0.75);
-      head.add(ear);
-      head.add(this.mesh(new SphereGeometry(0.12, 16, 12), blush, s * 0.45, -0.18, 0.62));
+      const w = new Mesh(wingGeo, silk);
+      w.scale.x = s;
+      w.rotation.y = -s * 0.25;
+      tie.add(w);
     }
+    const knot = new Mesh(new SphereGeometry(0.011, 20, 14), silk);
+    knot.scale.set(0.85, 1.05, 0.75);
+    knot.position.z = 0.006;
+    tie.add(knot);
+    tie.scale.setScalar(1.05);
+    tie.position.copy(BOW_TIE_AT);
+    this.scene.add(tie);
+    spine.attach(tie);
+  }
 
-    // Hair: short back and sides, tousled volume on top, a forelock with the temples set back.
-    const cap = this.mesh(new SphereGeometry(0.87, 64, 32, 0, Math.PI * 2, 0, 1.6), hair, 0, 0.06, -0.04);
-    cap.scale.set(1.0, 1.1, 1.0);
-    cap.rotation.x = -0.72;
-    head.add(cap);
-    const tufts: [number, number, number, number, number][] = [
-      // x, y, z, size, tilt
-      [-0.05, 0.86, 0.22, 0.34, 0.3], [0.25, 0.82, 0.2, 0.3, -0.4], [-0.32, 0.78, 0.12, 0.28, 0.5],
-      [0.05, 0.9, -0.12, 0.36, 0.1], [0.4, 0.7, -0.05, 0.26, -0.6], [-0.45, 0.68, -0.1, 0.26, 0.6],
-      [0.02, 0.7, 0.5, 0.26, 0.2],
-    ];
-    for (const [x, y, z, r, tilt] of tufts) {
-      const t = this.mesh(new SphereGeometry(r, 32, 16), hair, x, y, z);
-      t.scale.set(1.15, 0.55, 0.9);
-      t.rotation.set(-0.4, 0, tilt);
-      head.add(t);
-    }
-    if (L.stubble) {
-      const stub = this.mat(L.hair, { transparent: true, opacity: 0.13, roughness: 1, depthWrite: false });
-      const beard = this.mesh(new SphereGeometry(0.62, 48, 24, 0, Math.PI * 2, Math.PI * 0.42, Math.PI * 0.58), stub, 0, -0.34, 0.12);
-      beard.scale.set(1.15, 0.84, 1.05);
-      head.add(beard);
-    }
-
-    // Eyes: white, then iris, pupil and catchlight in a group that turns to look about.
-    for (const s of [-1, 1]) {
-      const eye = new Group();
-      eye.position.set(s * 0.3, 0.1, 0.6);
-      head.add(eye);
-      eye.add(this.mesh(new SphereGeometry(0.19, 32, 24), white));
-      const gaze = new Group();
-      eye.add(gaze);
-      const ir = this.mesh(new SphereGeometry(0.125, 32, 16), iris, 0, 0, 0.14);
-      ir.scale.z = 0.45;
-      gaze.add(ir);
-      const pu = this.mesh(new SphereGeometry(0.058, 24, 12), dark, 0, 0, 0.185);
-      pu.scale.z = 0.4;
-      gaze.add(pu);
-      gaze.add(this.mesh(new SphereGeometry(0.022, 12, 8), white, 0.035, 0.04, 0.2));
-      this.eyeGroups.push(gaze);
-      // Upper lid: a skin-coloured cap that swings down over the eye to blink.
-      const lid = this.mesh(new SphereGeometry(0.2, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), skin);
-      eye.add(lid);
-      this.lids.push(lid);
-      const br = this.mesh(new CapsuleGeometry(0.05, 0.24, 6, 12), brow, s * 0.31, 0.33, 0.74);
-      br.scale.z = 0.6;
-      br.rotation.z = Math.PI / 2 + s * 0.06;
-      head.add(br);
-      this.brows.push(br);
-    }
-
-    const bridge = this.mesh(new CapsuleGeometry(0.07, 0.24, 8, 16), skin, 0, 0.0, 0.8);
-    bridge.rotation.x = -0.25;
-    head.add(bridge);
-    const nose = this.mesh(new SphereGeometry(0.12, 24, 16), skin, 0, -0.14, 0.86);
-    nose.scale.set(1.05, 0.9, 0.95);
-    head.add(nose);
-
-    // Mouths: one shown at a time.
-    const smile = this.mesh(new TorusGeometry(0.14, 0.024, 12, 32, Math.PI), lip, 0, -0.4, 0.74);
-    smile.rotation.set(-0.35, 0, Math.PI);
-    head.add(smile);
-    const grin = this.mesh(new SphereGeometry(0.17, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), this.mat(C.mouthInside, { roughness: 0.6 }), 0, -0.36, 0.71);
-    grin.scale.set(1.1, 0.75, 0.5);
-    grin.rotation.x = -0.25;
-    head.add(grin);
-    const o = this.mesh(new SphereGeometry(0.085, 24, 16), this.mat(C.mouthInside, { roughness: 0.6 }), 0, -0.42, 0.75);
-    o.scale.set(0.9, 1.15, 0.45);
-    head.add(o);
-    const sip = this.mesh(new SphereGeometry(0.06, 24, 16), lip, 0, -0.41, 0.77);
-    sip.scale.set(1.3, 0.75, 0.6);
-    head.add(sip);
-    this.mouths = { smile, grin, o, sip };
-
-    if (L.glasses) {
-      const frame = this.mat(C.glassesFrame, { roughness: 0.3, clearcoat: 1 });
-      for (const s of [-1, 1]) {
-        const ring = this.mesh(new TorusGeometry(0.2, 0.022, 12, 40), frame, s * 0.3, 0.1, 0.8);
-        head.add(ring);
-        const arm = this.mesh(new CylinderGeometry(0.015, 0.015, 0.75, 8), frame, s * 0.55, 0.12, 0.42);
-        arm.rotation.x = Math.PI / 2;
-        arm.rotation.z = s * 0.25;
-        head.add(arm);
-      }
-      const bridge = this.mesh(new TorusGeometry(0.06, 0.018, 8, 16, Math.PI), frame, 0, 0.12, 0.84);
-      head.add(bridge);
-    }
-
-    // The glass hand: a sleeve from the shoulder, a hand, and a champagne flute.
-    this.arm = this.mesh(new CapsuleGeometry(0.17, 1, 8, 16), jacket);
-    root.add(this.arm);
-    root.add(this.hand);
-    const palm = this.mesh(new SphereGeometry(0.15, 24, 16), skin);
-    palm.scale.set(1, 1.05, 0.85);
-    this.hand.add(palm);
-    const thumb = this.mesh(new CapsuleGeometry(0.045, 0.1, 6, 12), skin, -0.1, 0.06, 0.07);
-    thumb.rotation.z = -0.6;
-    this.hand.add(thumb);
-
+  /** A champagne flute in the right hand, with champagne whose level drops as it's drunk. */
+  private addGlass() {
+    const wrist = this.bones.get("wristR")?.bone;
+    if (!wrist || !this.model) return;
     const glass = new Group();
-    glass.position.set(0, -0.28, 0);
-    glass.scale.setScalar(1.4);
-    this.hand.add(glass);
     const profile = [
-      [0, 0], [0.13, 0], [0.135, 0.012], [0.03, 0.03], [0.016, 0.06], [0.016, 0.3],
-      [0.03, 0.33], [0.068, 0.4], [0.085, 0.5], [0.09, 0.6], [0.092, 0.7],
+      [0, 0], [0.032, 0], [0.033, 0.003], [0.008, 0.008], [0.004, 0.015], [0.004, 0.075],
+      [0.008, 0.083], [0.017, 0.1], [0.021, 0.125], [0.0225, 0.15], [0.023, 0.175],
     ].map(([x, y]) => new Vector2(x, y));
-    const crystal = new MeshStandardMaterial({ color: C.crystal, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false });
-    this.materials.push(crystal);
+    const crystal = this.mat(new MeshStandardMaterial({ color: C.crystal, roughness: 0.05, transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false }));
     glass.add(new Mesh(new LatheGeometry(profile, 40), crystal));
-    // Champagne: the bowl's shape a touch smaller, scaled from the bottom of the bowl to show the level.
-    const bowl = profile.slice(6).map((p) => new Vector2(p.x * 0.9, p.y - 0.33));
+    const bowl = profile.slice(6).map((p) => new Vector2(p.x * 0.9, p.y - 0.083));
     bowl.unshift(new Vector2(0, 0));
-    const fizz = new MeshPhysicalMaterial({ color: C.champagne, emissive: C.champagneGlow, roughness: 0.1, transparent: true, opacity: 0.85, clearcoat: 1 });
-    this.materials.push(fizz);
+    const fizz = this.mat(new MeshPhysicalMaterial({ color: C.champagne, emissive: C.champagneGlow, roughness: 0.1, transparent: true, opacity: 0.85, clearcoat: 1 }));
     this.liquid = new Mesh(new LatheGeometry(bowl, 40), fizz);
-    this.liquid.position.y = 0.335;
+    this.liquid.position.y = 0.084;
     glass.add(this.liquid);
-    const bubble = new MeshStandardMaterial({ color: C.bubble, emissive: C.bubbleGlow, roughness: 0.2, transparent: true, opacity: 0.9 });
-    this.materials.push(bubble);
+    const bubble = this.mat(new MeshStandardMaterial({ color: C.bubble, emissive: C.bubbleGlow, roughness: 0.2, transparent: true, opacity: 0.9 }));
     for (let i = 0; i < 7; i++) {
-      const b = new Mesh(new SphereGeometry(0.008 + Math.random() * 0.006, 8, 6), bubble);
-      b.userData = { phase: Math.random(), speed: rand(0.25, 0.45), x: rand(-0.035, 0.035), z: rand(-0.035, 0.035) };
+      const b = new Mesh(new SphereGeometry(0.002 + Math.random() * 0.0015, 8, 6), bubble);
+      b.userData = { phase: Math.random(), speed: rand(0.25, 0.45), x: rand(-0.009, 0.009), z: rand(-0.009, 0.009) };
       glass.add(b);
       this.bubbles.push(b);
     }
+    // Upright, with the stem in the palm: just past the wrist, towards the fingers.
+    const palm = new Vector3();
+    const finger = this.model.getObjectByName("finger3-1R");
+    wrist.getWorldPosition(palm);
+    if (finger) palm.lerp(finger.getWorldPosition(new Vector3()), 0.7);
+    glass.position.copy(palm).add(GLASS_OFFSET);
+    glass.scale.setScalar(GLASS_SCALE);
+    this.scene.add(glass);
+    wrist.attach(glass);
+    // Remember how the glass sits in the hand, so poses can be given for the glass itself.
+    this.model.updateMatrixWorld(true);
+    const rimWorld = glass.localToWorld(v3(0, 0.175, 0));
+    const wristPos = wrist.getWorldPosition(new Vector3());
+    const restWorld = wrist.getWorldQuaternion(new Quaternion());
+    this.glassHold = { restWorld, restRim: rimWorld.clone(), rimLocal: rimWorld.sub(wristPos).applyQuaternion(restWorld.clone().invert()) };
   }
 
   // ---- control ----
 
   setLevel(level: MascotLevel) {
     this.level = level;
+    if (!this.ready) return;
     if (level === "off") {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
       this.move = null;
-      this.target = { yaw: -0.12, pitch: -0.04, roll: 0.04, gazeX: -0.1, gazeY: 0.05, browUp: 0, lean: 0 };
+      this.target = { yaw: 0.12, pitch: -0.02, roll: -0.03, gazeX: 0.12, gazeY: 0, browUp: 0, lean: 0 };
       this.settle();
     } else if (!this.frame) {
       this.last = performance.now();
@@ -358,20 +431,21 @@ export class Mascot {
   }
 
   react(kind: Reaction) {
-    if (this.level !== "full") return;
+    if (this.level !== "full" || !this.ready) return;
     const t = this.time;
     if (kind === "look") {
-      this.glanceAt(rand(-0.45, -0.25), rand(-0.22, -0.1), 2.5);
+      // Content is up and to the mascot's left (our left), so it turns that way.
+      this.glanceAt(rand(0.25, 0.45), rand(-0.18, -0.08), 2.5);
       this.target.browUp = 0.5;
       this.expression("smile", 2.5);
     } else if (kind === "surprise") {
-      this.glanceAt(-0.3, -0.12, 2.2);
+      this.glanceAt(0.3, -0.1, 2.2);
       this.target.browUp = 1;
       this.target.lean = 1;
       this.expression("o", 1.6);
     } else if (kind === "cheers") {
       this.move = { kind: "toast", start: t, length: 4.2 };
-      this.target.browUp = 0.8;
+      this.target.browUp = 0.7;
       this.expression("grin", 2.2);
       this.nextSip = t + rand(18, 30);
     }
@@ -384,15 +458,19 @@ export class Mascot {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    if (this.level === "off") this.render();
+    if (this.level === "off" && this.ready) this.render();
   }
 
   destroy() {
+    this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.scene.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
     });
-    for (const m of this.materials) m.dispose();
+    for (const m of this.materials) {
+      for (const v of Object.values(m)) if (v && typeof v === "object" && "isTexture" in v) (v as { dispose(): void }).dispose();
+      m.dispose();
+    }
     this.scene.environment?.dispose();
     this.renderer.dispose();
   }
@@ -433,15 +511,13 @@ export class Mascot {
     const calm = this.level === "calm";
 
     if (!still) {
-      // Blinks every few seconds, now and then a double.
       if (t >= this.nextBlink && this.blinkStart < 0) {
         this.blinkStart = t;
         this.nextBlink = t + (Math.random() < 0.2 ? 0.35 : rand(2.5, 6));
       }
-      // Glances round the room, then back to the front.
       if (t >= this.nextGlance && !this.move) {
         const side = Math.random();
-        this.glanceAt(side < 0.45 ? rand(-0.5, -0.2) : side < 0.85 ? rand(0.2, 0.45) : rand(-0.1, 0.1), rand(-0.2, 0.12), rand(1.2, 3));
+        this.glanceAt(side < 0.45 ? rand(0.2, 0.45) : side < 0.85 ? rand(-0.4, -0.15) : rand(-0.08, 0.08), rand(-0.15, 0.1), rand(1.2, 3));
       }
       if (t >= this.glanceUntil && this.glanceUntil > 0) {
         this.glanceUntil = 0;
@@ -455,101 +531,210 @@ export class Mascot {
         this.target.browUp = 0;
         this.target.lean = 0;
       }
-      // A sip every so often.
       if (t >= this.nextSip && !this.move) {
-        this.move = { kind: "sip", start: t, length: 3.4 };
+        this.move = { kind: "sip", start: t, length: 3.6 };
         this.nextSip = t + (calm ? rand(60, 110) : rand(22, 45));
       }
     }
 
     // Hand: 0 at rest .. 1 at the pose, eased in, held, eased out.
     let reach = 0;
-    let pose = HAND.sip;
+    let pose: { rim: Vector3; tilt: Euler } = { rim: this.mouthAt().add(GLASS_POSES.sip.rim), tilt: GLASS_POSES.sip.tilt };
+    let mouth = this.mouth;
     if (this.move) {
       const p = (t - this.move.start) / this.move.length;
       if (p >= 1) {
-        if (this.move.kind === "toast") this.move = { kind: "sip", start: t, length: 3.4 };
-        else this.move = null;
+        this.move = this.move.kind === "toast" ? { kind: "sip", start: t, length: 3.6 } : null;
       } else {
-        pose = this.move.kind === "sip" ? HAND.sip : HAND.toast;
         reach = smooth(clamp01(p < 0.3 ? p / 0.3 : p > 0.75 ? (1 - p) / 0.25 : 1));
         if (this.move.kind === "sip") {
-          const drinking = p > 0.32 && p < 0.72;
-          if (drinking) this.level0 = Math.max(0.12, this.level0 - dt * 0.06);
-          this.mouth = drinking ? "sip" : this.expressionUntil ? this.mouth : "smile";
-        } else if (p > 0.15 && p < 0.8) {
-          // A little wave of the glass at the room.
-          pose = { pos: HAND.toast.pos.clone().add(new Vector3(Math.sin(t * 7) * 0.03, Math.sin(t * 14) * 0.02, 0)), rot: HAND.toast.rot };
+          const drinking = p > 0.33 && p < 0.72;
+          if (drinking) {
+            this.level0 = Math.max(0.12, this.level0 - dt * 0.06);
+            mouth = "sip";
+          }
+        } else {
+          const wave = p > 0.15 && p < 0.8 ? 1 : 0;
+          pose = { rim: GLASS_POSES.toast.rim.clone().add(v3(Math.sin(t * 7) * 0.01 * wave, Math.sin(t * 14) * 0.006 * wave, 0)), tilt: GLASS_POSES.toast.tilt };
         }
       }
     }
-    // Refill when nearly empty and back at rest.
-    if (this.level0 < 0.3 && !this.move && this.refillFrom < 0) this.refillFrom = t;
-    if (this.refillFrom >= 0) {
+    if (this.level0 < 0.3 && !this.move) this.refilling = true;
+    if (this.refilling) {
       this.level0 = Math.min(0.92, this.level0 + dt * 0.5);
-      if (this.level0 >= 0.92) this.refillFrom = -1;
+      if (this.level0 >= 0.92) this.refilling = false;
     }
 
     const rate = still ? 30 : 4;
     const sipping = this.move?.kind === "sip" ? reach : 0;
     const tgt = this.target;
-    this.yaw = damp(this.yaw, tgt.yaw + sipping * 0.18, rate, dt);
-    this.pitch = damp(this.pitch, tgt.pitch - sipping * 0.22, rate, dt);
-    this.roll = damp(this.roll, tgt.roll + sipping * 0.08 + Math.sin(t * 0.6) * 0.02, rate * 0.6, dt);
-    this.gazeX = damp(this.gazeX, sipping ? 0.15 : tgt.gazeX, rate * 3, dt);
-    this.gazeY = damp(this.gazeY, sipping ? 0.1 : tgt.gazeY, rate * 3, dt);
+    this.yaw = damp(this.yaw, tgt.yaw - sipping * 0.1, rate, dt);
+    this.pitch = damp(this.pitch, tgt.pitch - sipping * 0.3, rate, dt);
+    this.roll = damp(this.roll, tgt.roll + Math.sin(t * 0.6) * 0.02, rate * 0.6, dt);
+    this.gazeX = damp(this.gazeX, sipping ? -0.1 : tgt.gazeX, rate * 3, dt);
+    this.gazeY = damp(this.gazeY, sipping ? 0.15 : tgt.gazeY, rate * 3, dt);
     this.browUp = damp(this.browUp, tgt.browUp, rate * 1.5, dt);
     this.lean = damp(this.lean, tgt.lean, rate, dt);
 
-    // Blink: shut quickly, open a little slower. Eyes half close with contentment mid-sip.
     let blink = 0;
     if (this.blinkStart >= 0) {
       const b = (t - this.blinkStart) / 0.18;
       blink = b < 0.4 ? b / 0.4 : Math.max(0, 1 - (b - 0.4) / 0.6);
       if (b >= 1) this.blinkStart = -1;
     }
-    const content = this.mouth === "sip" ? 0.75 : this.mouth === "grin" ? 0.35 : 0.22;
-    const wide = this.mouth === "o" ? -0.45 : 0;
-    this.lid = Math.max(blink, damp(this.lid, content + wide, 8, dt));
+    const content = mouth === "sip" ? 1 : 0;
+    this.lid = damp(this.lid, content, 8, dt);
 
-    // Apply.
+    // Face.
+    const face: Record<string, number> = {};
+    for (const k of FACE_KEYS) face[k] = 0;
+    const shape = MOUTHS[mouth];
+    for (const k of new Set([...Object.keys(this.mouthMix), ...Object.keys(shape)])) {
+      this.mouthMix[k] = damp(this.mouthMix[k] ?? 0, shape[k] ?? 0, still ? 30 : 12, dt);
+      face[k] = this.mouthMix[k]!;
+    }
+    const shut = Math.max(blink, this.lid);
+    face.eyeBlinkLeft = face.eyeBlinkRight = shut;
+    const wide = mouth === "o" ? 0.7 : 0;
+    face.eyeWideLeft = face.eyeWideRight = wide * (1 - shut);
+    face.browInnerUp = this.browUp * 0.8 + wide * 0.3;
+    face.browOuterUpLeft = face.browOuterUpRight = this.browUp * 0.6;
+    this.applyFace(face);
+
+    // Body.
     const breathe = Math.sin(t * 1.4);
-    this.torso.scale.y = 0.78 * (1 + breathe * 0.012);
-    this.headPivot.position.y = 0.92 + breathe * 0.008;
-    this.headPivot.rotation.set(this.pitch - this.lean * 0.12, this.yaw, this.roll);
-    this.headPivot.position.z = this.lean * 0.12;
-    for (const g of this.eyeGroups) g.rotation.set(this.gazeY, this.gazeX, 0);
-    // Lid angle: -1.0 rad is tucked back (open), +1.6 covers the front (shut).
-    for (const lid of this.lids) lid.rotation.x = -1.0 + Math.max(-0.25, this.lid) * 2.6;
-    this.brows.forEach((b, i) => {
-      b.position.y = 0.33 + this.browUp * 0.07;
-      b.rotation.z = Math.PI / 2 + (i ? 1 : -1) * (0.06 - this.browUp * 0.08);
-    });
-    for (const [k, m] of Object.entries(this.mouths)) m.visible = k === this.mouth;
+    this.turn("spine01", new Euler(-0.015 * breathe - this.lean * 0.06, this.yaw * 0.15, 0));
+    this.turn("neck01", new Euler(this.pitch * 0.3 - this.lean * 0.05, this.yaw * 0.3, this.roll * 0.3));
+    this.turn("head", new Euler(this.pitch * 0.7, this.yaw * 0.7, this.roll * 0.7));
+    this.placeHead(shut);
 
-    const pos = HAND.rest.pos.clone().lerp(pose.pos, reach);
-    const rot = HAND.rest.rot.clone().lerp(pose.rot, reach);
-    this.hand.position.copy(pos);
-    this.hand.rotation.set(rot.x, rot.y, rot.z);
-    // Sleeve from the shoulder to the wrist.
-    const wrist = pos.clone().add(new Vector3(0.05, -0.12, -0.05));
-    const dir = wrist.clone().sub(SHOULDER);
-    const len = dir.length();
-    this.arm.position.copy(SHOULDER).addScaledVector(dir, 0.5);
-    this.arm.scale.set(1, Math.max(0.2, len - 0.2), 1);
-    this.arm.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir.normalize()));
+    this.holdGlass(pose.rim, pose.tilt, reach);
 
-    this.liquid.scale.y = Math.max(0.05, this.level0);
-    const top = 0.335 + 0.37 * this.level0;
+    if (this.liquid) this.liquid.scale.y = Math.max(0.05, this.level0);
+    const top = 0.084 + 0.09 * this.level0;
     for (const b of this.bubbles) {
       const d = b.userData as { phase: number; speed: number; x: number; z: number };
-      const y = 0.34 + (((t * d.speed + d.phase) % 1) * (top - 0.34));
-      b.position.set(d.x * (0.5 + (y - 0.33) * 2), y, d.z);
+      const y = 0.085 + ((t * d.speed + d.phase) % 1) * (top - 0.085);
+      b.position.set(d.x * (0.5 + (y - 0.083) * 8), y, d.z);
       b.visible = this.level !== "off";
     }
+  }
+
+  /** Sit the picture on the neck, facing the camera, and turn it by parallax. */
+  private placeHead(shut: number) {
+    const neck = this.bones.get("neck02")?.bone;
+    if (!this.head || !neck) return;
+    neck.getWorldPosition(this.head.position).add(HEAD_AT);
+    // A turn also slides the head a little, as a real head would.
+    this.head.position.x -= this.yaw * 0.05;
+    this.head.position.y -= Math.max(0, this.pitch) * 0.04;
+    this.head.quaternion.copy(this.camera.quaternion).multiply(new Quaternion().setFromEuler(new Euler(0, 0, -this.roll * 1.2 - this.yaw * 0.08)));
+    const u = this.headUniforms;
+    u.turn.value.set(this.yaw * 0.06, -this.pitch * 0.06);
+    u.blink.value = shut;
+    u.brow.value = this.browUp * 0.008;
+  }
+
+  private applyFace(face: Record<string, number>) {
+    for (const m of this.morphMeshes) {
+      const dict = m.morphTargetDictionary!;
+      const inf = m.morphTargetInfluences!;
+      for (const [k, v] of Object.entries(face)) {
+        const i = dict[k];
+        if (i !== undefined) inf[i] = v;
+      }
+    }
+  }
+
+  /** Rotate a bone from its rest pose by a turn given in model axes (x nods, y turns, z tilts). */
+  private turn(name: string, e: Euler) {
+    const r = this.bones.get(name);
+    if (!r) return;
+    const qWorld = new Quaternion().setFromEuler(e);
+    // Express the model-space turn in the bone's own rest frame, then apply it on top of rest.
+    const local = r.restWorld.clone().invert().multiply(qWorld).multiply(r.restWorld);
+    r.bone.quaternion.copy(r.rest).multiply(local);
+    r.bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * Move the glass: `reach` 0 holds it at rest, 1 puts its rim at `rim` with the glass turned by
+   * `tilt`. The wrist follows from the glass, and the arm from the wrist.
+   */
+  private holdGlass(rim: Vector3, tilt: Euler, reach: number) {
+    const wrist = this.bones.get("wristR");
+    if (!wrist || !this.glassHold) return;
+    const { restWorld, rimLocal, restRim } = this.glassHold;
+    const turn = new Quaternion().slerp(new Quaternion().setFromEuler(tilt), reach);
+    const wristWorld = turn.multiply(restWorld);
+    const rimAt = restRim.clone().lerp(rim, reach);
+    this.reachWrist(rimAt.sub(rimLocal.clone().applyQuaternion(wristWorld)));
+    const parentQ = wrist.bone.parent!.getWorldQuaternion(new Quaternion());
+    wrist.bone.quaternion.copy(parentQ.invert().multiply(wristWorld));
+    this.model!.updateMatrixWorld(true);
+  }
+
+  /** Two-bone reach: the right wrist to `target`, elbow out; the left arm hangs relaxed. */
+  private reachWrist(target: Vector3) {
+    const upper = this.bones.get("upperarm01R");
+    const lower = this.bones.get("lowerarm01R");
+    const wrist = this.bones.get("wristR");
+    if (!upper || !lower || !wrist || !this.model) return;
+    for (const r of [upper, lower, wrist]) r.bone.quaternion.copy(r.rest);
+    this.model.updateMatrixWorld(true);
+
+    const s = upper.bone.getWorldPosition(new Vector3());
+    const e = lower.bone.getWorldPosition(new Vector3());
+    const w = wrist.bone.getWorldPosition(new Vector3());
+    const a = s.distanceTo(e);
+    const b = e.distanceTo(w);
+    const toT = target.clone().sub(s);
+    const d = Math.min(toT.length(), a + b - 1e-4);
+    const dir = toT.normalize();
+    // Elbow: along the reach by the law of cosines, pushed towards the pole.
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, a * a - along * along));
+    const pole = ELBOW_POLE.clone().sub(s);
+    const side = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+    const elbow = s.clone().addScaledVector(dir, along).addScaledVector(side, h);
+
+    this.aim(upper.bone, e, elbow);
+    this.model.updateMatrixWorld(true);
+    const e2 = lower.bone.getWorldPosition(new Vector3());
+    const w2 = wrist.bone.getWorldPosition(new Vector3());
+    this.aim(lower.bone, w2, e2.clone().add(target.clone().sub(e2).normalize().multiplyScalar(b)));
+
+    // Left arm: drop it from the A-pose to hang by the side.
+    this.turn("upperarm01L", new Euler(0.1, 0, -0.75));
+    this.turn("lowerarm01L", new Euler(-0.25, 0, 0));
+    this.model.updateMatrixWorld(true);
+  }
+
+  /** Rotate `bone` so the point now at `from` (a child joint) swings round to `to`. */
+  private aim(bone: Object3D, from: Vector3, to: Vector3) {
+    const pivot = bone.getWorldPosition(new Vector3());
+    const q = new Quaternion().setFromUnitVectors(from.clone().sub(pivot).normalize(), to.clone().sub(pivot).normalize());
+    const world = bone.getWorldQuaternion(new Quaternion());
+    const parentQ = bone.parent!.getWorldQuaternion(new Quaternion());
+    bone.quaternion.copy(parentQ.invert().multiply(q).multiply(world));
   }
 
   private render() {
     this.renderer.render(this.scene, this.camera);
   }
+}
+
+/** Cut the model's own neck away inside NECK_HIDE, so the picture's neck shows instead. */
+function hideNeck(m: MeshStandardMaterial) {
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHidePos;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvHidePos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vHidePos;")
+      .replace(
+        "void main() {",
+        `void main() {\n  if (abs(vHidePos.x) < ${NECK_HIDE.x.toFixed(3)} && vHidePos.y > ${NECK_HIDE.y.toFixed(3)} && vHidePos.z < ${NECK_HIDE.z.toFixed(3)}) discard;`,
+      );
+  };
 }
