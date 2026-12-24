@@ -117,6 +117,20 @@
   --tv-away-edge: #34425f;
   --tv-away-ink: #e3ded3;
 
+  --tv-answer-font: var(--font-display);
+  --tv-card-bg: rgba(17, 26, 46, 0.6);
+  --tv-card-edge: #24304a;
+  --tv-card-right-bg: linear-gradient(160deg, #1d2338, #121a2d);
+  --tv-card-right-edge: #d2bd94;
+  --tv-card-right-glow: 0 0 0 1px rgba(210, 189, 148, 0.35), 0 0 3vh rgba(210, 189, 148, 0.18);
+  --tv-card-right-ink: #e8d9b9;
+  --tv-card-part-edge: rgba(210, 189, 148, 0.45);
+  --tv-card-wrong-bg: transparent;
+  --tv-card-wrong-edge: rgba(36, 48, 74, 0.6);
+  --tv-card-wrong-ink: #7a8396;
+  --tv-correct-label: #d2bd94;
+  --tv-correct-ink: #e8d9b9;
+
   --tv-leader-bg: #131c31;
   --tv-gold: #d2bd94;
   --tv-gold-text: #e8d9b9;

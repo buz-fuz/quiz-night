@@ -97,6 +97,7 @@
           <div class="grid" bind:this={gridEl} style:grid-template-columns={`repeat(${cols}, 1fr)`} style:grid-template-rows={`repeat(${rows}, 1fr)`}>
             {#each cards as c, i (c.teamId)}
               <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
+                {#if c.marks !== null}<span class="mark" data-testid="tv-mark">{markLabel(c)}</span>{/if}
                 <div class="team">
                   <span class="name">{c.teamName}</span>
                   {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
@@ -108,8 +109,6 @@
                   {#each c.deductions as d (d.id)}
                     <span class="dock" data-testid="tv-dock">−{formatMarks(d.points)}{d.reason ? ` ${d.reason}` : ""}</span>
                   {/each}
-                  <span class="spacer"></span>
-                  {#if c.marks !== null}<span class="mark" data-testid="tv-mark">{markLabel(c)}</span>{/if}
                 </div>
               </div>
             {/each}
@@ -118,7 +117,7 @@
       {/if}
 
       {#if view.showCorrect && q.correct}
-        <div class="correct" data-testid="tv-correct">Answer: <b>{q.correct}</b></div>
+        <div class="correct" data-testid="tv-correct"><span class="label">Answer</span> <b>{q.correct}</b></div>
       {/if}
     </div>
   </div>
@@ -144,30 +143,39 @@
   .grid { position: absolute; inset: 0; display: grid; gap: 1.2vh 1vw; }
   .card {
     container-type: size;
+    position: relative;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 1.2vh 1vw;
-    border-radius: 12px;
-    background: var(--tv-panel);
-    border: 3px solid var(--tv-line);
-    transition: background 0.3s, border-color 0.3s;
+    padding: 1.6vh 1.2vw;
+    border-radius: 10px;
+    background: var(--tv-card-bg);
+    border: 1px solid var(--tv-card-edge);
+    transition: background 0.3s, border-color 0.3s, box-shadow 0.3s;
     animation: pop 0.35s ease-out both;
   }
   @keyframes pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
-  .card.right { background: var(--tv-good-bg); border-color: var(--tv-good-edge); }
-  .card.part { background: var(--tv-part-bg); border-color: var(--tv-part-edge); }
-  .card.wrong { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); }
-  .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: var(--tv-ink-3); white-space: nowrap; overflow: hidden; }
+  /* Right answers are spotlit; part marks get a dashed edge; wrong answers fade back but stay readable. */
+  .card.right { background: var(--tv-card-right-bg); border-color: var(--tv-card-right-edge); box-shadow: var(--tv-card-right-glow); }
+  .card.part { border-color: var(--tv-card-part-edge); border-style: dashed; }
+  .card.wrong { background: var(--tv-card-wrong-bg); border-color: var(--tv-card-wrong-edge); }
+  .team { display: flex; gap: 0.6em; align-items: center; padding-right: 3em; font-size: clamp(0.8rem, 10cqh, 1.35rem); font-weight: 500; color: var(--tv-muted); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); white-space: nowrap; overflow: hidden; }
+  .card.right .team { color: var(--tv-card-right-ink); }
+  .card.wrong .team { color: var(--tv-card-wrong-ink); }
   .name { overflow: hidden; text-overflow: ellipsis; }
-  .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: var(--tv-away-bg); color: var(--tv-away-ink); }
-  .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
-  .text.blank { color: var(--tv-faint); }
-  .text.hidden { font-size: clamp(0.9rem, 12cqh, 1.6rem); font-style: italic; font-weight: 400; color: var(--tv-muted); }
-  .foot { display: flex; gap: 0.5em; align-items: center; min-height: 0; font-size: clamp(0.9rem, 14cqh, 2rem); }
-  .spacer { flex: 1; }
-  .mark { font-weight: 800; color: var(--tv-on-solid); }
-  .dock { padding: 0 0.5em; border-radius: 999px; background: var(--tv-dock); color: var(--tv-on-solid); font-weight: 800; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
-  .correct { padding: 1.2vh 1.5vw; border-radius: 12px; background: var(--tv-good-solid); border: 2px solid var(--tv-good-edge); font-size: 2.2rem; text-align: center; }
+  .away { flex: none; font-size: 0.85em; letter-spacing: normal; text-transform: none; color: var(--tv-away-ink); }
+  .text { flex: 1; min-height: 0; display: flex; align-items: center; margin-top: 0.6vh; font-family: var(--tv-answer-font, var(--font-body)); font-size: clamp(1rem, 28cqh, 4.4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
+  .card.wrong .text { color: var(--tv-card-wrong-ink); }
+  .text.blank, .card.wrong .text.blank { color: var(--tv-faint); }
+  .text.hidden { font-family: var(--font-body); font-size: clamp(0.9rem, 12cqh, 1.6rem); font-style: italic; font-weight: 400; color: var(--tv-muted); }
+  .foot { display: flex; gap: 0.8em; align-items: center; min-height: 0; font-size: clamp(0.8rem, 10cqh, 1.3rem); }
+  .foot:empty { display: none; }
+  .mark { position: absolute; top: 1.2vh; right: 1vw; font-family: var(--font-display); font-size: clamp(1.2rem, 16cqh, 2.4rem); line-height: 1; font-weight: var(--display-weight, 800); color: var(--tv-card-right-ink); white-space: nowrap; }
+  .card.part .mark { font-size: clamp(1rem, 13cqh, 2rem); }
+  .card.wrong .mark { color: var(--tv-card-wrong-ink); font-size: clamp(1rem, 13cqh, 2rem); }
+  .dock { color: var(--tv-bad-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .correct { display: flex; align-items: baseline; justify-content: center; gap: 1.2vw; padding: 0.6vh 1.5vw; }
+  .correct .label { font-size: 1.3rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.2em; color: var(--tv-correct-label); }
+  .correct b { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-size: 3.2rem; line-height: 1.1; color: var(--tv-correct-ink); }
 </style>
