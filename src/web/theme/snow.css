@@ -73,16 +73,16 @@
   --locked-deep: #3730a3;
 
   /* TV */
-  --tv-bg: #1382ac;
+  --tv-bg: #0b5575; /* darker than the phones' teal so TV cards and faded answers read over the flakes */
   --tv-ink: #ffffff;
   --tv-ink-2: #f1f8fb;
   --tv-ink-3: #e2f0f6;
   --tv-muted: #cfe6ef;
   --tv-faint: #b9dae7;
-  --tv-panel: #0c5f80;
+  --tv-panel: #0e6789;
   --tv-line: rgba(255, 255, 255, 0.55);
   --tv-line-dashed: rgba(255, 255, 255, 0.45);
-  --tv-scrim: rgba(8, 72, 98, 0.88);
+  --tv-scrim: rgba(8, 64, 88, 0.88);
   --tv-on-solid: #ffffff;
   --tv-qr-bg: #ffffff;
   --tv-heading: #ffffff;
@@ -91,7 +91,7 @@
      The alpha knocks the white back so text on it stays readable; lower it for a fainter pattern. */
   --tv-pattern: none;
   --tv-flake-image: url("./snow-flake.svg");
-  --tv-flake-alpha: 0.1;
+  --tv-flake-alpha: 0.06;
   /* The falling flurry (components/Snowfall.svelte) and the winners' fireworks: full colour. */
   --tv-snow: #ffffff;
   --tv-sparks: #ff6b6b #ffd166 #4ade80 #60a5fa #f472b6 #ffffff;
@@ -114,11 +114,25 @@
   --tv-bad-edge: #e88a9e;
   --tv-bad-text: #fbd3dc;
   --tv-dock: #9a2a45;
-  --tv-away-bg: #0a4e6a;
+  --tv-away-bg: #0e6789;
   --tv-away-edge: #fde68a;
   --tv-away-ink: #fef3c7;
 
-  --tv-leader-bg: #0a4e6a;
+  --tv-answer-font: var(--font-body);
+  --tv-card-bg: rgba(14, 103, 137, 0.7);
+  --tv-card-edge: rgba(255, 255, 255, 0.35);
+  --tv-card-right-bg: #0e6789;
+  --tv-card-right-edge: #ffffff;
+  --tv-card-right-glow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 3vh rgba(255, 255, 255, 0.35);
+  --tv-card-right-ink: #ffffff;
+  --tv-card-part-edge: rgba(255, 255, 255, 0.6);
+  --tv-card-wrong-bg: transparent;
+  --tv-card-wrong-edge: rgba(255, 255, 255, 0.22);
+  --tv-card-wrong-ink: rgba(255, 255, 255, 0.6);
+  --tv-correct-label: #ffffff;
+  --tv-correct-ink: #ffffff;
+
+  --tv-leader-bg: #0e6789;
   --tv-gold: rgba(255, 255, 255, 0.6); /* the leader row edge: white, not yellow */
   --tv-gold-text: #ffffff;
   --tv-bar: rgba(255, 255, 255, 0.14);

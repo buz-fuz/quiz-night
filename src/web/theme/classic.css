@@ -116,6 +116,21 @@
   --tv-away-edge: #a16207;
   --tv-away-ink: #fde68a;
 
+  /* TV: team answer cards. Right answers are spotlit, wrong ones fade back. */
+  --tv-answer-font: var(--font-body);
+  --tv-card-bg: var(--tv-panel);
+  --tv-card-edge: var(--tv-line);
+  --tv-card-right-bg: #243042;
+  --tv-card-right-edge: #facc15;
+  --tv-card-right-glow: 0 0 0 1px rgba(250, 204, 21, 0.35), 0 0 3vh rgba(250, 204, 21, 0.18);
+  --tv-card-right-ink: #fde047; /* team name and tick */
+  --tv-card-part-edge: rgba(250, 204, 21, 0.5); /* dashed */
+  --tv-card-wrong-bg: transparent;
+  --tv-card-wrong-edge: rgba(55, 65, 81, 0.6);
+  --tv-card-wrong-ink: #7c8594;
+  --tv-correct-label: #facc15; /* the "Answer" label under the cards */
+  --tv-correct-ink: #fde047;
+
   /* TV: scoreboard */
   --tv-leader-bg: #422006;
   --tv-gold: #facc15;
