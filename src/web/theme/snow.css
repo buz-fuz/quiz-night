@@ -103,17 +103,17 @@
   --tv-corners-compact: none;
   --tv-compact-pad: 2vh 2.5vw;
 
-  /* Answer boxes: jewel tones that sit with the teal (sea green, gold, plum) rather than traffic lights. */
+  /* Answer boxes: jewel tones that sit with the teal (sea green, gold, wine red) rather than traffic lights. */
   --tv-good-bg: #0f6b62;
   --tv-good-solid: #0f6b62;
   --tv-good-edge: #8ff0d6;
   --tv-good-text: #c9fff0;
   --tv-part-bg: #7a6420;
   --tv-part-edge: #ffe08a;
-  --tv-bad-bg: #5e2f63;
-  --tv-bad-edge: #e6a8ee;
-  --tv-bad-text: #f6d6fa;
-  --tv-dock: #8e3d8f;
+  --tv-bad-bg: #5a1a30; /* deep wine red */
+  --tv-bad-edge: #e88a9e;
+  --tv-bad-text: #fbd3dc;
+  --tv-dock: #9a2a45;
   --tv-away-bg: #0a4e6a;
   --tv-away-edge: #fde68a;
   --tv-away-ink: #fef3c7;
