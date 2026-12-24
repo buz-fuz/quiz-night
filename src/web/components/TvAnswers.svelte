@@ -134,7 +134,7 @@
   .answer-pic { animation: unveil 0.6s ease-out both; }
   @keyframes unveil { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
-  .qtext { font-size: 2.8rem; font-weight: 700; line-height: 1.15; color: var(--tv-ink); }
+  .qtext { font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.8rem; font-weight: var(--tv-qtext-weight, 700); line-height: 1.15; color: var(--tv-ink); }
   .qtext.big { font-size: 3.6rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
   .qno { font-family: var(--font-display); font-size: 6rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-heading); }
@@ -175,7 +175,7 @@
   .card.part .mark { font-size: clamp(1rem, 13cqh, 2rem); }
   .card.wrong .mark { color: var(--tv-card-wrong-ink); font-size: clamp(1rem, 13cqh, 2rem); }
   .dock { color: var(--tv-bad-text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  /* Sits straight under the question. Body font, which has a true italic in every theme. */
-  .correct { margin-top: -0.5vh; font-size: 2.4rem; font-style: italic; line-height: 1.15; color: var(--tv-good-text); animation: unveil 0.4s ease-out both; }
-  .correct b { font-weight: 700; color: var(--tv-ink); }
+  /* Sits straight under the question, in the question's font. That font needs a true italic. */
+  .correct { margin-top: -0.5vh; font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.4rem; font-style: italic; line-height: 1.15; color: var(--tv-good-text); animation: unveil 0.4s ease-out both; }
+  .correct b { font-weight: var(--tv-qtext-weight, 700); color: var(--tv-ink); }
 </style>
