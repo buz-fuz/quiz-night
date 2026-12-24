@@ -103,16 +103,17 @@
   --tv-corners-compact: none;
   --tv-compact-pad: 2vh 2.5vw;
 
-  --tv-good-bg: #0f5a3c;
-  --tv-good-solid: #13704a;
-  --tv-good-edge: #5fe0a0;
-  --tv-good-text: #b6f5d3;
-  --tv-part-bg: #6b4a0c;
-  --tv-part-edge: #fbbf24;
-  --tv-bad-bg: #7a1f2b;
-  --tv-bad-edge: #fb7185;
-  --tv-bad-text: #ffd1d8;
-  --tv-dock: #c2283c;
+  /* Answer boxes: jewel tones that sit with the teal (sea green, gold, plum) rather than traffic lights. */
+  --tv-good-bg: #0f6b62;
+  --tv-good-solid: #0f6b62;
+  --tv-good-edge: #8ff0d6;
+  --tv-good-text: #c9fff0;
+  --tv-part-bg: #7a6420;
+  --tv-part-edge: #ffe08a;
+  --tv-bad-bg: #5e2f63;
+  --tv-bad-edge: #e6a8ee;
+  --tv-bad-text: #f6d6fa;
+  --tv-dock: #8e3d8f;
   --tv-away-bg: #0a4e6a;
   --tv-away-edge: #fde68a;
   --tv-away-ink: #fef3c7;
