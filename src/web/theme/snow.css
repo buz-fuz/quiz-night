@@ -17,6 +17,9 @@
   --display-tracking: 0.005em;
   --display-numerals: lining-nums;
   --tv-subtitle-style: italic;
+  /* TV answers screen: question and answer in DM Serif (one weight, real italic imported above); team answers stay Inter. */
+  --tv-qtext-font: var(--font-display);
+  --tv-qtext-weight: 400;
 
   /* Screen (phones, join page) */
   --bg: #d3e8f0;
