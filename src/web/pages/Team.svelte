@@ -181,7 +181,7 @@
 
 <main class="page team">
   <div class="row" style="justify-content: space-between">
-    <h1 style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
+    <h1 class="team-name" style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
     {#if socket}
       <span class="muted row" style="gap: 6px; font-size: 14px" data-testid="save-status">
         <span class="status-dot" class:on={socket.status === "open"}></span>
@@ -463,6 +463,11 @@
   }
   .answer input:disabled {
     opacity: 0.75;
+  }
+  /* Bold, so the team name stands out from the round title below it. */
+  .team-name {
+    font-family: var(--team-name-font, var(--font-display));
+    font-weight: var(--team-name-weight, bold);
   }
   .final {
     text-align: center;
