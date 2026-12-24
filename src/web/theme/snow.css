@@ -13,6 +13,7 @@
   /* Type: DM Serif Display for headings (one weight, so no faux bold); body stays Inter. */
   --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
   --display-weight: 400;
+  --team-name-weight: 400; /* DM Serif Display has one weight and is already heavy; avoid faux bold */
   --display-tracking: 0.005em;
   --display-numerals: lining-nums;
   --tv-subtitle-style: italic;

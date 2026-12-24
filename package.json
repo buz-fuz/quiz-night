@@ -19,6 +19,7 @@
     "@cloudflare/vitest-plugin": "^1.10.3",
     "@cloudflare/workers-types": "^5.20261203.1",
     "@fontsource-variable/raleway": "^5.3.1",
+    "@fontsource/bodoni-moda": "^5.3.1",
     "@fontsource/gilda-display": "^5.3.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/qrcode": "^1.5.6",

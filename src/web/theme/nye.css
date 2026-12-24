@@ -3,10 +3,12 @@
  * little pale champagne, kept to hairlines, the leader and a few labels.
  *
  * Type: Gilda Display (headings, numbers) and Raleway, light (everything else),
+ * plus Bodoni Moda bold for the team name on phones (Gilda has no bold),
  * both SIL OFL 1.1, self-hosted, only downloaded when this theme is in use.
  * The fireworks come in stage 4.
  */
 @import "@fontsource/gilda-display/400.css";
+@import "@fontsource/bodoni-moda/700.css";
 @import "@fontsource-variable/raleway/wght.css";
 @import "@fontsource-variable/raleway/wght-italic.css";
 
@@ -17,6 +19,8 @@
   --font-display: "Gilda Display", Didot, "Bodoni 72", Georgia, serif;
   --body-weight: 300;
   --display-weight: 400; /* Gilda has one weight; avoid faux bold */
+  --team-name-font: "Bodoni Moda", "Gilda Display", Didot, Georgia, serif;
+  --team-name-weight: 700;
   --display-tracking: 0.01em;
   --tv-subtitle-style: normal; /* Gilda has no italic; avoid faux italic */
   --tv-label-case: uppercase;

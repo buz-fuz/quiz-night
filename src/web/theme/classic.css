@@ -20,6 +20,7 @@
      --tv-subtitle-style                   round title and winner line (e.g. italic)
      --tv-label-case, --tv-label-tracking  small TV labels (e.g. uppercase, 0.12em)
      --tv-label-strong-weight              bold text inside those labels
+     --team-name-font, --team-name-weight  team name at the top of the phone (default: display font, bold)
      --display-numerals                    font-variant-numeric for display text (e.g. lining-nums)
      --tv-answer-weight, --tv-name-weight, --tv-score-weight  TV answer text, scoreboard names and points */
 
