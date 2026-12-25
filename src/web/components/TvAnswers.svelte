@@ -102,7 +102,7 @@
               <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
                 <div class="team">
                   <span class="name">{c.teamName}</span>
-                  {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
+                  {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
                 </div>
                 <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
                   {c.text === null ? "Hidden by the quiz master" : c.text.trim() || "—"}

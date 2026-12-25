@@ -131,7 +131,7 @@
         <div class="card {cardStatus(c)}" data-testid="card-{c.teamName}">
           <div class="chead">
             <b>{c.teamName}</b>
-            {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}×</span>{/if}
+            {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
             <span class="spacer"></span>
             <button
               class="small ghost"
