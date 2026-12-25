@@ -125,7 +125,7 @@
 {:else}
   {#snippet awayStrip()}
     <footer class="away" data-testid="tv-away">
-      <span class="away-label">Away from the quiz page:</span>
+      <span class="away-label">Left quiz:</span>
       {#if awayRows.length === 0}
         <span class="muted-tv">nobody</span>
       {:else}

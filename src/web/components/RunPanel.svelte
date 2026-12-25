@@ -226,7 +226,7 @@
                   </th>
                 {/each}
                 <th>Done</th>
-                <th>Away</th>
+                <th>Left quiz</th>
               </tr>
             </thead>
             <tbody>
