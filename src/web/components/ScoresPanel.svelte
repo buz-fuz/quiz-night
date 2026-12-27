@@ -187,9 +187,9 @@
           Reveal {ordinal(nextFinal.position)}{nextFinal.names.length > 1 ? " (tie)" : ""}
         </button>
         <p class="muted" style="font-size: 13px">Next up: {nextFinal.names.join(", ")}</p>
-        <button onclick={() => send({ type: "final.step", all: true })}>Reveal all</button>
+        <button onclick={() => confirm("Reveal every place at once, including the winner? This finishes the quiz.") && send({ type: "final.step", all: true })}>Reveal all</button>
       {/if}
-      <button class="small ghost" onclick={() => send({ type: "quiz.reopen" })}>Cancel final, back to answers</button>
+      <button class="small ghost" onclick={() => confirm("Cancel the final scores and go back to the answers? The places revealed so far are hidden again.") && send({ type: "quiz.reopen" })}>Cancel final, back to answers</button>
     {:else}
       <p class="muted" style="font-size: 13px">TV now: {board ? (board.mode === "total" ? "running total" : `Round ${board.round?.number} scores`) : "the answers"}</p>
       <button class:on={board?.mode === "total"} onclick={() => send({ type: "scoreboard.show", mode: "total" })} data-testid="show-total">Show running total</button>

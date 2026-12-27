@@ -62,7 +62,7 @@ export function update(sql: SqlStorage, msg: { text?: unknown; answer?: unknown 
 
 /** Puts the question to these teams (the ones tied for 1st). */
 export function ask(sql: SqlStorage, teamIds: string[]): Result {
-  if (!isReady(sql)) return "Write the tie-breaker question and its answer in Setup first";
+  if (!isReady(sql)) return "Write the tie-breaker question and its answer first (Questions → Tie-breaker)";
   if (teamIds.length < 2) return "There's no tie for 1st";
   sql.exec("DELETE FROM tiebreak_entry");
   for (const id of teamIds) sql.exec("INSERT INTO tiebreak_entry (team_id) VALUES (?)", id);
