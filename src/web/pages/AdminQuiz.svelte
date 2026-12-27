@@ -153,7 +153,7 @@
   {#if !sync}
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
-    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
+    <SetupEditor rounds={sync.setup?.rounds ?? []} tiebreak={sync.tiebreakSetup} {send} {code} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "scores"}
     <ScoresPanel {sync} {send} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "run" && sync.quiz.phase === "finished"}

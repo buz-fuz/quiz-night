@@ -3,6 +3,7 @@
 // (Marks given before a question is revealed stay private and don't count yet.)
 
 import { cleanText, LIMITS, type Adjustment, type Scoreboard, type Standing } from "../shared/protocol";
+import * as tiebreak from "./tiebreak";
 
 type Result = string | null;
 
@@ -53,17 +54,23 @@ export function adjustments(sql: SqlStorage): Adjustment[] {
 
 // ---- standings ----
 
-/** Competition ranking: equal points share a place ("=2nd"), and the next place is skipped. */
-export function rank<T extends { points: number; name: string }>(rows: T[]): (T & { position: number; joint: boolean })[] {
-  const sorted = [...rows].sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-  const count = new Map<number, number>();
-  for (const r of sorted) count.set(r.points, (count.get(r.points) ?? 0) + 1);
+/**
+ * Competition ranking: equal points share a place ("=2nd"), and the next place is skipped.
+ * tiebreak (distance from the tie-breaker answer, smaller is better) separates teams level on points;
+ * a team with none comes after those with one.
+ */
+export function rank<T extends { points: number; name: string; tiebreak?: number }>(rows: T[]): (T & { position: number; joint: boolean })[] {
+  const tb = (r: T) => r.tiebreak ?? Infinity;
+  const sorted = [...rows].sort((a, b) => b.points - a.points || tb(a) - tb(b) || a.name.localeCompare(b.name));
+  const key = (r: T) => `${r.points}|${tb(r)}`;
+  const count = new Map<string, number>();
+  for (const r of sorted) count.set(key(r), (count.get(key(r)) ?? 0) + 1);
   let position = 0;
-  let prev: number | null = null;
+  let prev: string | null = null;
   return sorted.map((r, i) => {
-    if (r.points !== prev) position = i + 1;
-    prev = r.points;
-    return { ...r, position, joint: (count.get(r.points) ?? 0) > 1 };
+    if (key(r) !== prev) position = i + 1;
+    prev = key(r);
+    return { ...r, position, joint: (count.get(key(r)) ?? 0) > 1 };
   });
 }
 
@@ -101,14 +108,15 @@ export function standings(sql: SqlStorage): Standing[] {
       .toArray()
       .map((a) => [a.team_id, a.s]),
   );
+  const tb = tiebreak.distances(sql);
   return rank(
     teams.map((t) => {
       const m = marks.get(t.id) ?? 0;
       const d = docked.get(t.id) ?? 0;
       const a = adjusted.get(t.id) ?? 0;
-      return { teamId: t.id, name: t.name, marks: m, docked: d, adjusted: a, total: m - d + a, points: m - d + a, byRound: byRound.get(t.id) ?? {} };
+      return { teamId: t.id, name: t.name, marks: m, docked: d, adjusted: a, total: m - d + a, points: m - d + a, byRound: byRound.get(t.id) ?? {}, ...(tb.has(t.id) ? { tiebreak: tb.get(t.id)! } : {}) };
     }),
-  ).map(({ points: _points, ...s }) => s);
+  ).map(({ points: _points, tiebreak: _tb, ...s }) => s);
 }
 
 // ---- scoreboards on the TV ----
@@ -125,6 +133,7 @@ export function showScoreboard(sql: SqlStorage, mode: unknown, roundId: unknown)
   const p = phase(sql);
   if (p !== "answers" && p !== "finished") return "Scoreboards are shown during the answers";
   if (p === "finished") return "The quiz has finished; reopen marking first";
+  if ((mode === "total" || mode === "round") && boardRow(sql).tv_scoreboard === "final") tiebreak.leaveFinal(sql);
   if (mode === "total") {
     sql.exec("UPDATE quiz SET tv_scoreboard = 'total', scoreboard_round_id = NULL, divider_round_id = NULL WHERE id = 1");
     return null;
@@ -141,6 +150,7 @@ export function showScoreboard(sql: SqlStorage, mode: unknown, roundId: unknown)
 
 export function hideScoreboard(sql: SqlStorage): Result {
   if (phase(sql) === "finished") return "The quiz has finished; reopen marking to go back";
+  if (boardRow(sql).tv_scoreboard === "final") tiebreak.leaveFinal(sql);
   sql.exec("UPDATE quiz SET tv_scoreboard = NULL, scoreboard_round_id = NULL WHERE id = 1");
   return null;
 }
@@ -157,6 +167,9 @@ export function startFinal(sql: SqlStorage): Result {
 export function stepFinal(sql: SqlStorage, all: unknown): Result {
   const b = boardRow(sql);
   if (b.tv_scoreboard !== "final") return "Start the final scoreboard first";
+  const tbStatus = tiebreak.status(sql);
+  if (tbStatus === "open" || tbStatus === "locked") return "Finish the tie-breaker first (lock it and reveal the answer)";
+  tiebreak.finish(sql);
   const ranked = standings(sql);
   const n = ranked.length;
   let revealed = b.final_revealed;
@@ -175,6 +188,7 @@ export function stepFinal(sql: SqlStorage, all: unknown): Result {
 export function reopen(sql: SqlStorage): Result {
   const p = phase(sql);
   if (p !== "finished" && boardRow(sql).tv_scoreboard !== "final") return null;
+  tiebreak.leaveFinal(sql);
   sql.exec("UPDATE quiz SET phase = 'answers', tv_scoreboard = NULL, final_revealed = 0 WHERE id = 1");
   return null;
 }

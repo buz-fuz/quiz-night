@@ -203,6 +203,38 @@ export interface Absence {
   source: "hidden" | "disconnected";
 }
 
+export type TiebreakStatus = "none" | "open" | "locked" | "revealed" | "done";
+
+/** Admin: the tie-breaker as written in Setup. */
+export interface TiebreakAdmin {
+  text: string;
+  answer: number | null;
+  status: TiebreakStatus;
+}
+
+/** TV and admin: the tie-breaker while it's being asked (only the teams tied for 1st answer). */
+export interface TiebreakView {
+  status: "open" | "locked" | "revealed";
+  text: string;
+  /** TV: once revealed. Admin: always. */
+  answer?: number;
+  /** guess: admin always, TV once revealed. distance: once revealed. */
+  teams: { teamId: string; name: string; answered: boolean; guess?: number; distance?: number }[];
+  /** Once revealed: the team(s) nearest the answer. */
+  closest?: string[];
+}
+
+/** Team: the tie-breaker is happening. Only a team in it gets the question. */
+export interface TeamTiebreak {
+  status: "open" | "locked" | "revealed";
+  inIt: boolean;
+  text?: string;
+  guess?: number;
+  /** Once revealed. */
+  answer?: number;
+  closest?: boolean;
+}
+
 /** State sent to a client when it connects and whenever it changes. Filtered by role. */
 export interface StateSync {
   type: "state.sync";
@@ -254,6 +286,12 @@ export interface StateSync {
   /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
   tvKey?: string;
   joinRequests?: JoinRequest[];
+  /** Admin only: the tie-breaker question from Setup. */
+  tiebreakSetup?: TiebreakAdmin;
+  /** TV and admin: the tie-breaker, while it's being asked or shown. */
+  tiebreak?: TiebreakView;
+  /** Team only: the tie-breaker, while it's being asked or shown. */
+  myTiebreak?: TeamTiebreak;
 }
 
 /** A team that typed the quiz code (rather than scanning the QR code) and is waiting to be let in. */
@@ -364,11 +402,20 @@ export type AdminMessage =
   | { type: "final.start" }
   | { type: "final.step"; all?: boolean }
   /** Undo finishing: back to marking. */
-  | { type: "quiz.reopen" };
+  | { type: "quiz.reopen" }
+  // ---- tie-breaker ----
+  /** answer: a number, or null / "" to clear it. */
+  | { type: "tiebreak.update"; text?: string; answer?: number | string | null }
+  | { type: "tiebreak.lock" }
+  | { type: "tiebreak.reveal" }
+  /** Clear the guesses and put it back to not asked. */
+  | { type: "tiebreak.cancel" };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
   | { type: "answer.save"; questionId: number; text: string }
+  /** A team tied for 1st answers the tie-breaker (a number, typed). */
+  | { type: "tiebreak.answer"; guess: string | number }
   | { type: "away.start" }
   /** hiddenMs: how long the page was hidden, as measured by the phone (used only if away.start was lost). */
   | { type: "away.end"; hiddenMs?: number };
@@ -391,6 +438,7 @@ export const LIMITS = {
   maxDeduction: 20,
   maxAdjustment: 50,
   adjustmentReason: 100,
+  maxTiebreakNumber: 1e12,
 } as const;
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */

@@ -6,6 +6,12 @@
   /** A plain description of what the TV is showing right now. */
   const onTv = $derived.by(() => {
     const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` · ${r.title}` : ""}`;
+    const tb = sync.tiebreak;
+    if (tb) {
+      const n = tb.teams.filter((t) => t.answered).length;
+      if (tb.status === "revealed") return "Tie-breaker: answer and guesses";
+      return `Tie-breaker question (${n} of ${tb.teams.length} answered${tb.status === "locked" ? ", locked" : ""})`;
+    }
     const b = sync.scoreboard;
     if (b) {
       if (b.mode === "final") return b.complete ? "Final scores" : `Final scores (${b.rows.length} of ${b.teams} places)`;
