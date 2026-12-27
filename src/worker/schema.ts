@@ -155,6 +155,12 @@ export const MIGRATIONS: string[] = [
   /* 14: a picture round can stay open on the TV while the other rounds are asked */ `
   ALTER TABLE round ADD COLUMN keep_on_tv INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 15: a phone a team has moved off is told so, rather than offered to join as a new team */ `
+  CREATE TABLE moved_token (
+    token TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL
+  );
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

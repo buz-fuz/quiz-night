@@ -2,6 +2,7 @@ import type { MotionId, ThemeId } from "../shared/themes";
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE_NOT_AUTHORISED,
+  CLOSE_TEAM_MOVED,
   CLOSE_UNKNOWN_TEAM,
   type AdminMessage,
   type ClientMessage,
@@ -116,7 +117,7 @@ export class QuizRoom extends DurableObject<Env> {
     if (!this.quizRow()) return { ok: false, code: "no_quiz", message: "No quiz with that code" };
     const result = this.ctx.storage.transactionSync(() => teams.redeemRejoinCode(this.sql, rejoinCode));
     if (result.ok) {
-      this.disconnectTeam(result.teamId);
+      this.disconnectTeam(result.teamId, "moved");
       this.broadcastState();
     }
     return result;
@@ -192,6 +193,12 @@ export class QuizRoom extends DurableObject<Env> {
       if (!team) {
         // Browsers can't read an HTTP status from a failed upgrade, so accept, explain, close.
         server.accept();
+        const moved = teams.movedTeam(this.sql, token);
+        if (moved) {
+          this.send(server, { type: "error", code: "team_moved", message: movedMessage(moved.name) });
+          server.close(CLOSE_TEAM_MOVED, "team moved");
+          return new Response(null, { status: 101, webSocket: client });
+        }
         this.send(server, { type: "error", code: "unknown_team", message: "This phone is not registered for this quiz" });
         server.close(CLOSE_UNKNOWN_TEAM, "unknown team");
         return new Response(null, { status: 101, webSocket: client });
@@ -341,7 +348,7 @@ export class QuizRoom extends DurableObject<Env> {
         return teams.renameTeam(this.sql, msg.teamId, msg.name);
       case "team.remove": {
         const err = teams.removeTeam(this.sql, msg.teamId);
-        if (!err) this.disconnectTeam(msg.teamId);
+        if (!err) this.disconnectTeam(msg.teamId, "removed");
         return err;
       }
       case "round.open":
@@ -539,11 +546,16 @@ export class QuizRoom extends DurableObject<Env> {
   }
 
   /** Closes every socket belonging to a team (removed, or moved to another phone). */
-  private disconnectTeam(teamId: string): void {
+  private disconnectTeam(teamId: string, why: "moved" | "removed"): void {
+    const name =
+      why === "moved"
+        ? (this.sql.exec<{ name: string }>("SELECT name FROM team WHERE id = ?", teamId).toArray()[0]?.name ?? "")
+        : "";
     for (const ws of this.ctx.getWebSockets(`team:${teamId}`)) {
-      this.send(ws, { type: "error", code: "unknown_team", message: "This phone is no longer registered for this quiz" });
+      if (why === "moved") this.send(ws, { type: "error", code: "team_moved", message: movedMessage(name) });
+      else this.send(ws, { type: "error", code: "unknown_team", message: "This phone is no longer registered for this quiz" });
       try {
-        ws.close(CLOSE_UNKNOWN_TEAM, "team moved or removed");
+        ws.close(why === "moved" ? CLOSE_TEAM_MOVED : CLOSE_UNKNOWN_TEAM, `team ${why}`);
       } catch {
         // already closed
       }
@@ -557,6 +569,10 @@ export class QuizRoom extends DurableObject<Env> {
       // socket closing; the client resyncs on reconnect
     }
   }
+}
+
+function movedMessage(name: string): string {
+  return `${name || "Your team"} is now playing on another phone. Carry on there.`;
 }
 
 const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end"]);

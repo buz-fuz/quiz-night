@@ -62,7 +62,7 @@ export function renameTeam(sql: SqlStorage, teamId: unknown, rawName: unknown): 
 
 export function removeTeam(sql: SqlStorage, teamId: unknown): string | null {
   if (typeof teamId !== "string" || !teamExists(sql, teamId)) return "That team no longer exists";
-  for (const table of ["answer", "deduction", "adjustment", "absence"]) {
+  for (const table of ["answer", "deduction", "adjustment", "absence", "moved_token"]) {
     sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
   }
   sql.exec("DELETE FROM team WHERE id = ?", teamId);
@@ -111,12 +111,27 @@ export function redeemRejoinCode(sql: SqlStorage, rawCode: unknown, now = Date.n
     return { ok: false, code: "bad_code", message: "That code is wrong or has expired. Ask the quiz master for a new one." };
   }
   const token = randomToken();
+  // Remember the old phone's token so that phone is told its team moved, not offered "Join again".
+  sql.exec("INSERT OR IGNORE INTO moved_token (token, team_id) SELECT token, id FROM team WHERE id = ?", team.id);
   sql.exec(
     "UPDATE team SET token = ?, rejoin_code = NULL, rejoin_expires_at = NULL WHERE id = ?",
     token,
     team.id,
   );
   return { ok: true, teamId: team.id, name: team.name, token };
+}
+
+/** The team a phone's old token belonged to, if that team has since moved to another phone. */
+export function movedTeam(sql: SqlStorage, token: string): { id: string; name: string } | null {
+  if (!token) return null;
+  return (
+    sql
+      .exec<{ id: string; name: string }>(
+        "SELECT team.id, team.name FROM moved_token JOIN team ON team.id = moved_token.team_id WHERE moved_token.token = ?",
+        token,
+      )
+      .toArray()[0] ?? null
+  );
 }
 
 function teamExists(sql: SqlStorage, teamId: string): boolean {
