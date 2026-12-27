@@ -1,6 +1,7 @@
-import { CLOSE_NOT_AUTHORISED, CLOSE_UNKNOWN_TEAM, type ClientMessage, type Role, type ServerMessage } from "../../shared/protocol";
+import { CLOSE_NOT_AUTHORISED, CLOSE_TEAM_MOVED, CLOSE_UNKNOWN_TEAM, type ClientMessage, type Role, type ServerMessage } from "../../shared/protocol";
 
-export type SocketStatus = "connecting" | "open" | "reconnecting" | "rejected";
+/** "moved": a team socket whose team now plays on another phone (also a refusal: no reconnecting). */
+export type SocketStatus = "connecting" | "open" | "reconnecting" | "rejected" | "moved";
 
 /**
  * A WebSocket to one quiz room that reconnects on its own (phones lock, Wi-Fi drops).
@@ -58,7 +59,10 @@ export class QuizSocket {
     };
     ws.onmessage = (e) => {
       try {
-        this.onMessage(JSON.parse(e.data as string) as ServerMessage);
+        const msg = JSON.parse(e.data as string) as ServerMessage;
+        // Sent just before the close; act on it now rather than wait for the close handshake.
+        if (msg.type === "error" && msg.code === "team_moved") this.status = "moved";
+        this.onMessage(msg);
       } catch {
         // ignore malformed
       }
@@ -66,6 +70,10 @@ export class QuizSocket {
     ws.onclose = (e) => {
       clearInterval(this.pingTimer);
       if (this.ws !== ws || this.stopped) return;
+      if (e.code === CLOSE_TEAM_MOVED || this.status === "moved") {
+        this.status = "moved";
+        return;
+      }
       if (e.code === CLOSE_UNKNOWN_TEAM || e.code === CLOSE_NOT_AUTHORISED) {
         this.status = "rejected";
         return;
@@ -78,7 +86,7 @@ export class QuizSocket {
   }
 
   private reconnectNow(): void {
-    if (this.stopped || this.status === "rejected") return;
+    if (this.stopped || this.status === "rejected" || this.status === "moved") return;
     clearTimeout(this.retryTimer);
     const old = this.ws;
     this.ws = null;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { LIMITS, formatMarks, imageUrl, ordinal, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
@@ -153,7 +154,7 @@
   }
 
   function onVisibility() {
-    if (!socket || socket.status === "rejected") return;
+    if (!socket || socket.status === "rejected" || socket.status === "moved") return;
     if (document.visibilityState === "hidden") {
       hiddenAt = Date.now();
       for (const id of [...timers.keys()]) flush(id);
@@ -177,6 +178,30 @@
     teamCredential.set(code, null);
     navigate(`/join/${code}`, true);
   }
+
+  // ---- team moved to another phone: no "Join again" (that would make a second team) ----
+  let movedBackOpen = $state(false);
+  let movedBackCode = $state("");
+  let movedBackError = $state("");
+  let movedBackBusy = $state(false);
+
+  async function moveBack(e: SubmitEvent) {
+    e.preventDefault();
+    movedBackError = "";
+    movedBackBusy = true;
+    try {
+      const r = await api<{ team: { id: string; name: string }; token: string }>(`/api/quizzes/${code}/rejoin`, {
+        method: "POST",
+        body: JSON.stringify({ rejoinCode: movedBackCode }),
+      });
+      teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+      location.reload();
+    } catch (err) {
+      movedBackError = (err as ApiError).message;
+    } finally {
+      movedBackBusy = false;
+    }
+  }
 </script>
 
 <main class="page team">
@@ -185,7 +210,9 @@
     {#if socket}
       <span class="muted row" style="gap: 6px; font-size: 14px" data-testid="save-status">
         <span class="status-dot" class:on={socket.status === "open"}></span>
-        {#if socket.status === "rejected"}
+        {#if socket.status === "moved"}
+          On another phone
+        {:else if socket.status === "rejected"}
           Not registered
         {:else if socket.status !== "open"}
           Offline — reconnecting…
@@ -200,7 +227,23 @@
     {/if}
   </div>
 
-  {#if socket?.status === "rejected"}
+  {#if socket?.status === "moved"}
+    <div class="card stack" data-testid="team-moved">
+      <p style="margin: 0"><b>{sync?.you?.name ?? cred?.name ?? "Your team"}</b> is now playing on another phone. Carry on
+        there; this phone is no longer your answer sheet.</p>
+      {#if movedBackOpen}
+        <form class="stack" onsubmit={moveBack}>
+          <label for="move-back">Rejoin code from the quiz master</label>
+          <input id="move-back" type="text" inputmode="numeric" autocomplete="one-time-code" bind:value={movedBackCode} maxlength="7" placeholder="123 456" />
+          {#if movedBackError}<p class="error" role="alert">{movedBackError}</p>{/if}
+          <button class="primary" type="submit" disabled={movedBackBusy}>{movedBackBusy ? "Checking…" : "Move my team back here"}</button>
+        </form>
+      {:else}
+        <p class="muted" style="margin: 0">Need this phone back? Ask the quiz master for a rejoin code.</p>
+        <button type="button" onclick={() => (movedBackOpen = true)}>Got a rejoin code?</button>
+      {/if}
+    </div>
+  {:else if socket?.status === "rejected"}
     <div class="card stack">
       <p class="error" role="alert">This phone is no longer registered for quiz {code}.</p>
       <button class="primary" onclick={rejoin}>Join again</button>

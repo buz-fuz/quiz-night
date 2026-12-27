@@ -393,6 +393,8 @@ export const LIMITS = {
 export const CLOSE_UNKNOWN_TEAM = 4003;
 /** WebSocket close code: this screen is not authorised to show the TV view. */
 export const CLOSE_NOT_AUTHORISED = 4001;
+/** WebSocket close code: the team now plays on another phone (moved with a rejoin code). */
+export const CLOSE_TEAM_MOVED = 4004;
 
 /** Teams waiting to be let in: how many at once, and how long a request lasts. */
 export const JOIN_REQUESTS = { maxPending: 20, maxPendingPerIp: 10, ttlMs: 30 * 60 * 1000 } as const;
