@@ -41,7 +41,7 @@
     return "Join screen";
   });
 
-  /** Locking a round (or the tie-breaker) while a team's phone is offline. */
+  /** Locking a round (not the tie-breaker) while a team's phone is offline. */
   const offline = $derived(
     sync.next?.label.startsWith("Lock ") && !sync.tiebreak ? offlineWarning(sync.teams) : null,
   );
