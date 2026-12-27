@@ -161,6 +161,17 @@ export const MIGRATIONS: string[] = [
     team_id TEXT NOT NULL
   );
   `,
+  /* 16: a nearest-number tie-breaker question, put to the teams tied for 1st before the winner is revealed */ `
+  ALTER TABLE quiz ADD COLUMN tiebreak_text TEXT NOT NULL DEFAULT '';
+  ALTER TABLE quiz ADD COLUMN tiebreak_answer REAL;
+  ALTER TABLE quiz ADD COLUMN tiebreak_status TEXT NOT NULL DEFAULT 'none'
+    CHECK (tiebreak_status IN ('none','open','locked','revealed','done'));
+  CREATE TABLE tiebreak_entry (
+    team_id TEXT PRIMARY KEY REFERENCES team(id) ON DELETE CASCADE,
+    guess REAL,
+    updated_at INTEGER
+  );
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

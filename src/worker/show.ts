@@ -12,6 +12,7 @@ import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundT
 import * as answers from "./answers";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
+import * as tiebreak from "./tiebreak";
 
 type Result = string | null;
 
@@ -125,19 +126,31 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   if (q.tv_scoreboard === "final") {
     const board = scoring.scoreboard(sql);
     if (board?.complete) return null;
+    const tb = tiebreak.status(sql);
+    if (tb === "open") return { label: "Lock the tie-breaker", run: () => tiebreak.lock(sql) };
+    if (tb === "locked") return { label: "Reveal the tie-breaker answer", run: () => tiebreak.reveal(sql) };
     const tie = scoring.firstPlaceTie(sql);
     // The next press reveals 1st when every place below it is already showing.
     const ranked = scoring.standings(sql);
-    const firstCount = ranked.filter((r) => r.position === 1).length;
-    if (tie && (board?.rows.length ?? 0) >= ranked.length - firstCount) {
+    const top = ranked.filter((r) => r.position === 1);
+    const firstNext = (board?.rows.length ?? 0) >= ranked.length - top.length;
+    if (tie && firstNext && tb === "none" && tiebreak.isReady(sql)) {
+      return {
+        label: "Ask the tie-breaker",
+        warning: `${tieText(tie)} Next puts the tie-breaker question on the TV and on their phones; the nearest answer takes 1st.`,
+        run: () => tiebreak.ask(sql, top.map((t) => t.teamId)),
+      };
+    }
+    if (tie && firstNext) {
       return {
         label: "Reveal the joint winners",
-        warning: `${tieText(tie)} This finishes the quiz with joint winners. For a tie-breaker, run it now and add the points in Scores → Adjustments first.`,
+        warning: `${tieText(tie)} This finishes the quiz with joint winners.${tb === "none" ? " For a tie-breaker, write one in Setup → Tie-breaker, or ask one aloud and add the points in Scores → Adjustments." : " The tie-breaker didn't separate them: add points in Scores → Adjustments to split them."}`,
         confirm: true,
         run: () => scoring.stepFinal(sql, false),
       };
     }
-    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false), ...(tie ? { warning: `${tieText(tie)} Run any tie-breaker before you reveal 1st.` } : {}) };
+    const hint = tiebreak.isReady(sql) && tb === "none" ? " The tie-breaker question comes before 1st is revealed." : " Run any tie-breaker before you reveal 1st.";
+    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false), ...(tie ? { warning: `${tieText(tie)}${hint}` } : {}) };
   }
   if (q.tv_scoreboard === "round" && q.scoreboard_round_id !== null) {
     const nextRound = order[order.indexOf(q.scoreboard_round_id) + 1];
@@ -146,7 +159,13 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
       return {
         label: "Start the final scores",
         run: () => scoring.startFinal(sql),
-        ...(tie ? { warning: `${tieText(tie)} Run any tie-breaker now (add the points in Scores → Adjustments), or before 1st is revealed.` } : {}),
+        ...(tie
+          ? {
+              warning: tiebreak.isReady(sql)
+                ? `${tieText(tie)} If it's still tied when you get to 1st, Next asks your tie-breaker question.`
+                : `${tieText(tie)} No tie-breaker question is written (Setup → Tie-breaker). Or ask one aloud and add the points in Scores → Adjustments.`,
+            }
+          : {}),
       };
     }
     return {

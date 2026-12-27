@@ -1,18 +1,20 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { IMPORT_EXAMPLE, parseImport } from "../../shared/importText";
-  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, roundLabel } from "../../shared/protocol";
+  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, type TiebreakAdmin, roundLabel } from "../../shared/protocol";
   import EditableText from "./EditableText.svelte";
   import PictureCell from "./PictureCell.svelte";
 
   let {
     rounds,
+    tiebreak,
     send,
     code,
     token,
     onerror,
   }: {
     rounds: RoundAdmin[];
+    tiebreak?: TiebreakAdmin;
     send: (m: AdminMessage) => void;
     code: string;
     token: string;
@@ -41,6 +43,10 @@
 
   // Import box: paste rounds as text, see what will be added, then add them all.
   let importing = $state(false);
+  /** Showing the tie-breaker question instead of a round. */
+  let tiebreaking = $state(false);
+  const tbReady = $derived(!!tiebreak?.text.trim() && tiebreak?.answer !== null && tiebreak?.answer !== undefined);
+  const tbLocked = $derived(!!tiebreak && tiebreak.status !== "none");
   let importText = $state("");
   const parsed = $derived(parseImport(importText));
   const parsedQuestions = $derived(parsed.rounds.reduce((n, r) => n + r.questions.length, 0));
@@ -79,7 +85,7 @@
 <div class="editor">
   <nav class="rounds" aria-label="Rounds">
     {#each rounds as r (r.id)}
-      <button class="round" class:active={!importing && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false))}>
+      <button class="round" class:active={!importing && !tiebreaking && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false), (tiebreaking = false))}>
         <span>{roundLabel(r, "Round ")}</span>
         <span class="meta">
           {r.type === "picture" ? "Pictures · " : ""}{r.questions.length} Qs · {statusLabel[r.status]}
@@ -88,11 +94,53 @@
     {/each}
     <button class="add" onclick={() => addRound("standard")}>+ Add round</button>
     <button class="add" onclick={() => addRound("picture")}>+ Add picture round</button>
-    <button class="add" class:active={importing} onclick={() => (importing = true)} data-testid="import-open">Import questions…</button>
+    <button class="add" class:active={importing} onclick={() => ((importing = true), (tiebreaking = false))} data-testid="import-open">Import questions…</button>
+    <button class="round tb" class:active={tiebreaking} onclick={() => ((tiebreaking = true), (importing = false))} data-testid="tiebreak-open">
+      <span>Tie-breaker</span>
+      <span class="meta">{tbReady ? "Nearest number · ready" : "Not written yet"}</span>
+    </button>
   </nav>
 
   <section class="main">
-    {#if importing}
+    {#if tiebreaking}
+      <div class="stack" data-testid="tiebreak-setup">
+        <h2>Tie-breaker</h2>
+        <p class="note">
+          One <b>nearest number wins</b> question, used only if 1st place is tied. When the final scores get to 1st,
+          Next puts it on the TV and on the tied teams' phones. They type a number, you lock it and reveal the answer, and
+          the nearest takes 1st. Over or under doesn't matter. If you don't write one, the winners are revealed as joint
+          winners.
+        </p>
+        <label class="field">
+          <span>Question</span>
+          <EditableText
+            label="Tie-breaker question"
+            placeholder="e.g. How many metres tall is the Shard?"
+            value={tiebreak?.text ?? ""}
+            multiline
+            maxlength={LIMITS.questionText}
+            disabled={tbLocked}
+            onsave={(v) => send({ type: "tiebreak.update", text: v })}
+          />
+        </label>
+        <label class="field answer">
+          <span>Answer (a number; never shown until you reveal it)</span>
+          <EditableText
+            label="Tie-breaker answer"
+            placeholder="e.g. 310"
+            value={tiebreak?.answer === null || tiebreak?.answer === undefined ? "" : String(tiebreak.answer)}
+            maxlength={20}
+            disabled={tbLocked}
+            onsave={(v) => send({ type: "tiebreak.update", answer: v.trim() })}
+          />
+        </label>
+        {#if tbLocked}
+          <p class="muted">It has been asked, so it can't be changed now. Cancel it from the Scores tab to edit it.</p>
+        {:else if !tbReady}
+          <p class="warn">{tiebreak?.text.trim() ? "Add the answer, as a number." : "Write the question and its answer."}</p>
+        {/if}
+      </div>
+    {:else if importing}
       <div class="import stack" data-testid="import">
         <h2>Import questions</h2>
         <p class="muted">
@@ -273,6 +321,9 @@
   .round.active { background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .round .meta { font-size: 13px; font-weight: 400; color: var(--muted); }
   .add { border-style: dashed; }
+  .tb { margin-top: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+  .field.answer { max-width: 320px; }
   .add.active { border-style: solid; background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .import h2 { font-size: 22px; }
   .import p { margin: 0; font-size: 14px; }

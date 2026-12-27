@@ -30,6 +30,16 @@
   let lockFlash = $state<{ n: number; title: string } | null>(null);
   let lockFlashTimer: ReturnType<typeof setTimeout> | undefined;
   const LOCK_FLASH_MS = 4500;
+  /** Tie-breaker: what the team has typed (sent when they tap Send). */
+  let tbDraft = $state("");
+  let tbSending = $state(false);
+  const fmtNum = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 6 });
+  function sendTiebreak(e: SubmitEvent) {
+    e.preventDefault();
+    if (!tbDraft.trim()) return;
+    tbSending = true;
+    socket?.send({ type: "tiebreak.answer", guess: tbDraft.trim() });
+  }
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -87,6 +97,7 @@
 
   function onState(msg: StateSync) {
     const firstSync = sync === null;
+    const prevTb = sync?.myTiebreak;
     const prevCurrent = sync?.current?.id;
     const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
     sync = msg;
@@ -124,6 +135,13 @@
     else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
     // During the answers, follow the round on the TV.
     else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectedRoundId = msg.current.id;
+
+    tbSending = false;
+    // The tie-breaker has just been put to this team: buzz (Android) and start with an empty box.
+    if (msg.myTiebreak?.inIt && msg.myTiebreak.status === "open" && prevTb?.status !== "open") {
+      if (!firstSync) navigator.vibrate?.([200, 100, 200]);
+      tbDraft = msg.myTiebreak.guess !== undefined ? String(msg.myTiebreak.guess) : "";
+    }
 
     if (pendingAwayEnd !== null && socket?.send({ type: "away.end", hiddenMs: pendingAwayEnd })) pendingAwayEnd = null;
   }
@@ -254,6 +272,41 @@
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
   {:else if sync}
+    {#if sync.myTiebreak}
+      {@const tb = sync.myTiebreak}
+      <div class="tiebreak card stack" data-testid="my-tiebreak">
+        {#if !tb.inIt}
+          <b>Tie-breaker for 1st place</b>
+          <span class="muted">The top teams are level. Watch the TV.</span>
+        {:else}
+          <div class="tb-title">⚖️ Tie-breaker for 1st place</div>
+          <p class="tb-q" data-testid="tiebreak-question">{tb.text}</p>
+          {#if tb.status === "open"}
+            <form class="tb-form" onsubmit={sendTiebreak}>
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                bind:value={tbDraft}
+                maxlength="20"
+                placeholder="A number"
+                aria-label="Your tie-breaker answer"
+                data-testid="tiebreak-input"
+              />
+              <button class="primary" type="submit" disabled={tbSending || !tbDraft.trim()}>Send</button>
+            </form>
+            <span class="muted" data-testid="tiebreak-status">
+              {#if tb.guess !== undefined}Sent: <b>{fmtNum(tb.guess)}</b>. You can change it until the quiz master locks it.{:else}Nearest answer wins. Over or under doesn't matter.{/if}
+            </span>
+          {:else if tb.status === "locked"}
+            <span>🔒 Locked. Your answer: <b>{tb.guess === undefined ? "none" : fmtNum(tb.guess)}</b></span>
+          {:else}
+            <span>Answer: <b>{tb.answer === undefined ? "?" : fmtNum(tb.answer)}</b> · you said <b>{tb.guess === undefined ? "nothing" : fmtNum(tb.guess)}</b></span>
+            <b class="tb-result">{tb.closest ? "You were nearest! 🎉" : "Not quite. Watch the TV for the result."}</b>
+          {/if}
+        {/if}
+      </div>
+    {/if}
     {#if sync.myPosition}
       <div class="final card" data-testid="my-position">
         <div class="place">{sync.myPosition.joint ? "Joint " : ""}{ordinal(sync.myPosition.position)}</div>
@@ -512,6 +565,12 @@
     font-family: var(--team-name-font, var(--font-display));
     font-weight: var(--team-name-weight, bold);
   }
+  .tiebreak { border: 2px solid var(--accent-line-strong); gap: 10px; }
+  .tb-title { font-weight: 700; font-size: 18px; }
+  .tb-q { margin: 0; font-size: 20px; line-height: 1.3; }
+  .tb-form { display: flex; gap: 8px; }
+  .tb-form input { flex: 1; min-width: 0; font-size: 20px; }
+  .tb-result { font-size: 18px; }
   .final {
     text-align: center;
     display: flex;

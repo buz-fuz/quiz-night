@@ -11,6 +11,7 @@
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
+  import TvTiebreak from "../components/TvTiebreak.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { adminToken, takeFromHash, tvKey } from "../lib/storage";
@@ -139,7 +140,7 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider}>
+  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider || !!sync?.tiebreak}>
     {#if theme && animationOf(theme) === "fireworks"}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {:else if theme && animationOf(theme) === "flakes"}
@@ -168,7 +169,9 @@
       </div>
     </header>
 
-    {#if sync?.scoreboard}
+    {#if sync?.tiebreak}
+      <TvTiebreak tb={sync.tiebreak} />
+    {:else if sync?.scoreboard}
       <TvScoreboard board={sync.scoreboard} />
     {:else if sync?.divider}
       <TvDivider divider={sync.divider} />

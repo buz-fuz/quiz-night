@@ -24,6 +24,7 @@ import * as scoring from "./scoring";
 import * as setup from "./setup";
 import * as show from "./show";
 import * as teams from "./teams";
+import * as tiebreak from "./tiebreak";
 
 /** Stored on each hibernatable WebSocket so it survives the object being evicted. */
 interface SocketInfo {
@@ -301,6 +302,20 @@ export class QuizRoom extends DurableObject<Env> {
         for (const sock of this.ctx.getWebSockets("admin")) this.send(sock, { type: "answer.updated", answer: r.answer });
         return;
       }
+      case "tiebreak.answer": {
+        let err: string | null;
+        try {
+          err = this.ctx.storage.transactionSync(() => tiebreak.saveGuess(this.sql, teamId, msg.guess));
+        } catch (e) {
+          console.error("tie-breaker answer failed", e);
+          err = "Something went wrong saving that. Try again.";
+        }
+        if (err) {
+          this.send(ws, { type: "error", code: "rejected", message: err });
+          this.send(ws, this.stateFor(ws.deserializeAttachment() as SocketInfo));
+        } else this.broadcastState(["admin", "tv", "team"]);
+        return;
+      }
       case "away.start":
         if (asking.startAbsence(this.sql, teamId, "hidden")) void this.scheduleAwayCheck();
         return;
@@ -393,6 +408,14 @@ export class QuizRoom extends DurableObject<Env> {
         return scoring.stepFinal(this.sql, msg.all);
       case "quiz.reopen":
         return scoring.reopen(this.sql);
+      case "tiebreak.update":
+        return tiebreak.update(this.sql, msg);
+      case "tiebreak.lock":
+        return tiebreak.lock(this.sql);
+      case "tiebreak.reveal":
+        return tiebreak.reveal(this.sql);
+      case "tiebreak.cancel":
+        return tiebreak.cancel(this.sql);
       case "joining.set":
         return joining.setJoining(this.sql, msg.open);
       case "tv.qr":
@@ -462,6 +485,7 @@ export class QuizRoom extends DurableObject<Env> {
       state.deductions = answers.deductions(this.sql);
       state.standings = scoring.standings(this.sql);
       state.adjustments = scoring.adjustments(this.sql);
+      state.tiebreakSetup = tiebreak.setup(this.sql);
       const step = show.nextStep(this.sql);
       if (step) state.next = { label: step.label, ...(step.warning ? { warning: step.warning } : {}), ...(step.confirm ? { confirm: true } : {}) };
     }
@@ -472,6 +496,8 @@ export class QuizRoom extends DurableObject<Env> {
       if (board) state.scoreboard = board;
       const divider = show.divider(this.sql);
       if (divider) state.divider = divider;
+      const tb = tiebreak.view(this.sql, isAdmin);
+      if (tb) state.tiebreak = tb;
       const pinned = asking.pinnedRound(this.sql, true);
       if (pinned) state.pinned = pinned;
     }
@@ -489,6 +515,8 @@ export class QuizRoom extends DurableObject<Env> {
       if (t) state.you = { teamId: info.teamId, name: t.name };
       state.rounds = asking.teamRounds(this.sql);
       state.myAnswers = asking.teamAnswers(this.sql, info.teamId);
+      const tb = tiebreak.forTeam(this.sql, info.teamId);
+      if (tb) state.myTiebreak = tb;
       if (quiz.phase === "answers" || quiz.phase === "finished") {
         state.myMarks = answers.teamMarks(this.sql, info.teamId);
         state.myDeductions = answers.deductions(this.sql, info.teamId);
@@ -575,7 +603,7 @@ function movedMessage(name: string): string {
   return `${name || "Your team"} is now playing on another phone. Carry on there.`;
 }
 
-const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end"]);
+const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end", "tiebreak.answer"]);
 
 function isTeamMessage(msg: ClientMessage): msg is TeamMessage {
   return TEAM_MESSAGES.has(msg.type);

@@ -185,6 +185,99 @@ describe("scoreboards on the TV", () => {
     expect(s.quiz.phase).toBe("finished");
   });
 
+  it("puts the tie-breaker to the teams tied for 1st; the nearest takes 1st", async () => {
+    const { admin, tv, a, b, c, q1, q2 } = await quizInAnswers();
+    await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
+    // Alpha 1, Bravo 1, Charlie 0.
+    let s = await act(admin, { type: "tiebreak.update", text: "How many metres tall is the Shard?" });
+    expect(s.tiebreakSetup).toEqual({ text: "How many metres tall is the Shard?", answer: null, status: "none" });
+    admin.send({ type: "tiebreak.update", answer: "ten" });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "The tie-breaker answer must be a number" });
+    await admin.drain();
+    s = await act(admin, { type: "tiebreak.update", answer: "310" });
+    expect(s.tiebreakSetup!.answer).toBe(310);
+    void q2;
+
+    s = await act(admin, { type: "final.start" });
+    expect(s.next!.warning).toContain("tie-breaker question comes before 1st");
+    s = await act(admin, { type: "show.next" }); // Charlie, 3rd
+    expect(s.next).toMatchObject({ label: "Ask the tie-breaker", warning: expect.stringContaining("Tie for 1st: Alpha and Bravo") });
+    expect(s.next!.confirm).toBeUndefined();
+    await Promise.all([tv.drain(), a.phone.drain(), b.phone.drain(), c.phone.drain()]);
+
+    s = await act(admin, { type: "show.next" });
+    expect(s.next?.label).toBe("Lock the tie-breaker");
+    let t = await tv.latestState();
+    expect(t.tiebreak).toMatchObject({ status: "open", text: "How many metres tall is the Shard?" });
+    expect(t.tiebreak!.answer).toBeUndefined();
+    expect(t.tiebreak!.teams.map((x) => [x.name, x.answered])).toEqual([["Alpha", false], ["Bravo", false]]);
+    const pa = await a.phone.latestState();
+    expect(pa.myTiebreak).toEqual({ status: "open", inIt: true, text: "How many metres tall is the Shard?" });
+    const pc = await c.phone.latestState();
+    expect(pc.myTiebreak).toEqual({ status: "open", inIt: false });
+    // Not in the tie-breaker: Charlie can't answer it.
+    c.phone.send({ type: "tiebreak.answer", guess: "300" });
+    expect(await c.phone.nextOf("error")).toMatchObject({ message: expect.stringContaining("Only the teams tied") });
+
+    a.phone.send({ type: "tiebreak.answer", guess: "1,000" });
+    s = await admin.nextState();
+    b.phone.send({ type: "tiebreak.answer", guess: "abc" });
+    expect(await b.phone.nextOf("error")).toMatchObject({ message: "Answer with a number" });
+    b.phone.send({ type: "tiebreak.answer", guess: "295.5" });
+    s = await admin.nextState();
+    expect(s.tiebreak!.teams.map((x) => [x.name, x.guess])).toEqual([["Alpha", 1000], ["Bravo", 295.5]]);
+    t = await tv.latestState();
+    expect(t.tiebreak!.teams.every((x) => x.answered && x.guess === undefined)).toBe(true);
+
+    s = await act(admin, { type: "show.next" }); // lock
+    a.phone.send({ type: "tiebreak.answer", guess: "310" });
+    expect(await a.phone.nextOf("error")).toMatchObject({ message: "The tie-breaker is closed" });
+    await admin.drain();
+    expect(s.next?.label).toBe("Reveal the tie-breaker answer");
+    // The final can't move on mid-tie-breaker.
+    admin.send({ type: "final.step" });
+    expect(await admin.nextOf("error")).toMatchObject({ message: expect.stringContaining("Finish the tie-breaker") });
+    await Promise.all([admin.drain(), tv.drain()]);
+
+    s = await act(admin, { type: "show.next" }); // reveal
+    t = await tv.latestState();
+    expect(t.tiebreak).toMatchObject({ status: "revealed", answer: 310, closest: [b.id] });
+    expect(t.tiebreak!.teams.find((x) => x.name === "Bravo")).toMatchObject({ guess: 295.5, distance: 14.5 });
+    expect((await b.phone.latestState()).myTiebreak).toMatchObject({ answer: 310, closest: true, guess: 295.5 });
+    expect((await a.phone.latestState()).myTiebreak).toMatchObject({ closest: false });
+    expect(s.standings!.map((x) => [x.name, x.position, x.joint])).toEqual([["Bravo", 1, false], ["Alpha", 2, false], ["Charlie", 3, false]]);
+    expect(s.next).toEqual({ label: "Reveal the next place" });
+
+    s = await act(admin, { type: "show.next" }); // Alpha, 2nd
+    t = await tv.latestState();
+    expect(t.tiebreak).toBeUndefined();
+    expect(t.scoreboard!.rows.map((r) => [r.name, r.position])).toEqual([["Alpha", 2], ["Charlie", 3]]);
+    s = await act(admin, { type: "show.next" }); // Bravo, 1st
+    expect(s.quiz.phase).toBe("finished");
+    expect((await b.phone.latestState()).myPosition).toEqual({ position: 1, joint: false, of: 3 });
+    expect((await a.phone.latestState()).myPosition).toEqual({ position: 2, joint: false, of: 3 });
+  });
+
+  it("with no tie-breaker written, reveals joint winners as before; leaving the final drops a half-asked one", async () => {
+    const { admin, a, b, c, q1 } = await quizInAnswers();
+    await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
+    await act(admin, { type: "final.start" });
+    let s = await act(admin, { type: "show.next" });
+    expect(s.next).toMatchObject({ label: "Reveal the joint winners", warning: expect.stringContaining("Setup → Tie-breaker") });
+
+    s = await act(admin, { type: "tiebreak.update", text: "Year?", answer: 1990 });
+    expect(s.next?.label).toBe("Ask the tie-breaker");
+    s = await act(admin, { type: "show.next" });
+    expect(s.tiebreakSetup!.status).toBe("open");
+    admin.send({ type: "tiebreak.update", text: "Changed" });
+    expect(await admin.nextOf("error")).toMatchObject({ message: expect.stringContaining("can't be changed") });
+    await admin.drain();
+    s = await act(admin, { type: "quiz.reopen" });
+    expect(s.tiebreakSetup!.status).toBe("none");
+    expect(s.tiebreak).toBeUndefined();
+    expect((await c.phone.latestState()).myTiebreak).toBeUndefined();
+  });
+
   it("warns before the final scores if 1st is tied", async () => {
     const { admin, a, b, c, q1, r2 } = await quizInAnswers();
     await markQuestion(admin, q1, [[a.id, 1], [b.id, 1], [c.id, 1]]);
