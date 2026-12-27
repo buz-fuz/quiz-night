@@ -447,6 +447,16 @@ export const CLOSE_UNKNOWN_TEAM = 4003;
 export const CLOSE_NOT_AUTHORISED = 4001;
 /** WebSocket close code: the team now plays on another phone (moved with a rejoin code). */
 export const CLOSE_TEAM_MOVED = 4004;
+/** WebSocket close code: the server stopped hearing pings from this socket (phone off the Wi-Fi). */
+export const CLOSE_NO_HEARTBEAT = 4008;
+
+/**
+ * Heartbeat. Every socket pings this often. A phone that hears nothing back for `clientStaleMs`
+ * treats its connection as dead and reconnects; the server treats a team socket that has sent
+ * nothing for `serverDeadMs` as gone (so the quiz master sees it offline) and checks every
+ * `sweepMs`. serverDeadMs allows for pages loaded before the interval came down from 25 s.
+ */
+export const HEARTBEAT = { pingMs: 10_000, clientStaleMs: 25_000, probeMs: 5_000, serverDeadMs: 45_000, sweepMs: 15_000 } as const;
 
 /** Teams waiting to be let in: how many at once, and how long a request lasts. */
 export const JOIN_REQUESTS = { maxPending: 20, maxPendingPerIp: 10, ttlMs: 30 * 60 * 1000 } as const;
