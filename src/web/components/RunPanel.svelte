@@ -2,6 +2,7 @@
   import { isTyping } from "../lib/keys";
   import { offlineWarning } from "../lib/offline";
   import { untrack } from "svelte";
+  import { roundStatusText } from "../lib/stage";
   import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
@@ -119,7 +120,7 @@
       <div class="round" class:sel={r.id === selected?.id}>
         <button class="pick" onclick={() => (selectedId = r.id)}>
           <span>{roundLabel(r)}</span>
-          <span class="chip {r.status}">{r.status}</span>
+          <span class="chip {r.status}">{roundStatusText[r.status] ?? r.status}</span>
         </button>
         {#if !manual}
           <!-- open/lock under Manual controls -->

@@ -58,7 +58,7 @@
   }
 
   function stop() {
-    if (confirm("Go back to the asking phase? Marks are kept. Use this to reopen a round.")) send({ type: "answers.stop" });
+    if (confirm("Go back to asking questions? Marks are kept. Use this to reopen a round.")) send({ type: "answers.stop" });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -91,7 +91,7 @@
       </div>
     {/each}
     <p class="muted key">Grey: not revealed · blue: revealed · green: all marked. Keys: ← → move, R reveal.</p>
-    <button class="back" onclick={stop}>Back to asking phase</button>
+    <button class="back" onclick={stop}>Back to asking questions</button>
   </aside>
 
   <section class="main">
