@@ -15,6 +15,7 @@
   import { adminToken } from "../lib/storage";
   import SchemeToggle from "../components/SchemeToggle.svelte";
   import { useAdminScheme } from "../lib/scheme.svelte";
+  import { stage } from "../lib/stage";
 
   useAdminScheme();
 
@@ -104,7 +105,7 @@
       {:else}
         <h1>Quiz</h1>
       {/if}
-      <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
+      <p class="muted">Code <b>{code}</b> · <span data-testid="stage">{sync ? stage(sync) : "…"}</span> · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
       {#if sync}<ThemePicker

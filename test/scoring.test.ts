@@ -178,7 +178,7 @@ describe("scoreboards on the TV", () => {
 
     // A tie-breaker point for Bravo clears the warning; 2nd and 1st then go one at a time.
     s = await act(admin, { type: "adjustment.add", teamId: b.id, points: 1, reason: "tie-breaker" });
-    expect(s.next).toEqual({ label: "Reveal the next place" });
+    expect({ ...s.next, detail: undefined }).toEqual({ label: "Reveal the next place" });
     s = await act(admin, { type: "show.next" }); // Alpha, 2nd
     expect(s.quiz.phase).toBe("answers");
     s = await act(admin, { type: "show.next" }); // Bravo, 1st
@@ -246,7 +246,7 @@ describe("scoreboards on the TV", () => {
     expect((await b.phone.latestState()).myTiebreak).toMatchObject({ answer: 310, closest: true, guess: 295.5 });
     expect((await a.phone.latestState()).myTiebreak).toMatchObject({ closest: false });
     expect(s.standings!.map((x) => [x.name, x.position, x.joint])).toEqual([["Bravo", 1, false], ["Alpha", 2, false], ["Charlie", 3, false]]);
-    expect(s.next).toEqual({ label: "Reveal the next place" });
+    expect({ ...s.next, detail: undefined }).toEqual({ label: "Reveal the next place" });
 
     s = await act(admin, { type: "show.next" }); // Alpha, 2nd
     t = await tv.latestState();
@@ -284,7 +284,7 @@ describe("scoreboards on the TV", () => {
     let s = await act(admin, { type: "scoreboard.show", mode: "round", roundId: r2 });
     expect(s.next).toMatchObject({ label: "Start the final scores", warning: expect.stringContaining("Tie for 1st: Alpha, Bravo and Charlie on 1 point.") });
     s = await act(admin, { type: "adjustment.add", teamId: a.id, points: 0.5 });
-    expect(s.next).toEqual({ label: "Start the final scores" });
+    expect({ ...s.next, detail: undefined }).toEqual({ label: "Start the final scores" });
   });
 
   it("reveals the final scoreboard from the bottom, ties together, then finishes", async () => {

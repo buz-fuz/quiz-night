@@ -487,7 +487,7 @@ export class QuizRoom extends DurableObject<Env> {
       state.adjustments = scoring.adjustments(this.sql);
       state.tiebreakSetup = tiebreak.setup(this.sql);
       const step = show.nextStep(this.sql);
-      if (step) state.next = { label: step.label, ...(step.warning ? { warning: step.warning } : {}), ...(step.confirm ? { confirm: true } : {}) };
+      if (step) state.next = { label: step.label, ...(step.detail ? { detail: step.detail } : {}), ...(step.warning ? { warning: step.warning } : {}), ...(step.confirm ? { confirm: true } : {}) };
     }
     if (info.role !== "team") {
       const view = answers.answersView(this.sql, isAdmin);

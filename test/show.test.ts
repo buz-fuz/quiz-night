@@ -30,6 +30,8 @@ describe("running the night with Next", () => {
     let tvState: StateSync;
     async function next() {
       labels.push(s.next?.label ?? "(none)");
+      // Every step says in plain words what it will do.
+      expect(s.next?.detail).toMatch(/\w+ .*\./);
       admin.send({ type: "show.next" });
       s = await admin.nextState();
       tvState = await tv.nextState();
@@ -99,7 +101,7 @@ describe("running the night with Next", () => {
       "Start the answers",
       "Show question 1",
       "Reveal the answers",
-      "Next: question 2",
+      "Go to question 2",
       "Reveal the answers",
       "Show the scores after Round 1 (News)",
       "Introduce the answers to Round 2 (Trivia)",
