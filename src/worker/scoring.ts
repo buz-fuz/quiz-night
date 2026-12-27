@@ -215,6 +215,8 @@ export function scoreboard(sql: SqlStorage): Scoreboard | undefined {
   }
   const rows = all.map((s) => ({ teamId: s.teamId, name: s.name, points: s.total, position: s.position, joint: s.joint }));
   if (b.tv_scoreboard === "final") {
+    // Teams level on points but placed apart: the tie-breaker decided it.
+    for (const r of rows) if (rows.some((o) => o !== r && o.points === r.points && o.position !== r.position)) Object.assign(r, { tiebreak: true });
     const shown = Math.min(b.final_revealed, rows.length);
     return { mode: "final", rows: rows.slice(rows.length - shown), teams: rows.length, complete: shown >= rows.length };
   }

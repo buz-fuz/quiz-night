@@ -76,7 +76,7 @@
   .next { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   .now { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .now .muted { font-size: 13px; }
-  .go { min-height: 56px; padding: 0 26px; font-size: 18px; }
+  .go { min-height: 64px; padding: 0 30px; font-size: 21px; }
   .done { font-size: 15px; }
   .what { flex-basis: 100%; margin: -4px 0 0; font-size: 15px; }
   .warn { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 15px; }

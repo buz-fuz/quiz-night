@@ -165,8 +165,8 @@ describe("scoreboards on the TV", () => {
     const { admin, a, b, c, q1, q2 } = await quizInAnswers();
     await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
     let s = await act(admin, { type: "mark.set", teamId: c.id, questionId: q2, marks: 0 });
-    // Alpha 1, Bravo 1, Charlie 0. Not in the final yet: no warning on ordinary steps.
-    expect(s.next?.warning).toBeUndefined();
+    // Alpha 1, Bravo 1, Charlie 0. Not in the final yet: no tie warning on ordinary steps.
+    expect(s.next?.warning ?? "").not.toContain("Tie for 1st");
 
     s = await act(admin, { type: "final.start" });
     expect(s.next).toMatchObject({ label: "Reveal the next place", warning: expect.stringContaining("Tie for 1st: Alpha and Bravo on 1 point.") });
@@ -254,6 +254,9 @@ describe("scoreboards on the TV", () => {
     expect(t.scoreboard!.rows.map((r) => [r.name, r.position])).toEqual([["Alpha", 2], ["Charlie", 3]]);
     s = await act(admin, { type: "show.next" }); // Bravo, 1st
     expect(s.quiz.phase).toBe("finished");
+    // The TV can say the tie-breaker decided it: level on points, placed apart.
+    t = await tv.latestState();
+    expect(t.scoreboard!.rows.map((r) => [r.name, r.tiebreak ?? false])).toEqual([["Bravo", true], ["Alpha", true], ["Charlie", false]]);
     expect((await b.phone.latestState()).myPosition).toEqual({ position: 1, joint: false, of: 3 });
     expect((await a.phone.latestState()).myPosition).toEqual({ position: 2, joint: false, of: 3 });
   });
@@ -263,7 +266,7 @@ describe("scoreboards on the TV", () => {
     await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
     await act(admin, { type: "final.start" });
     let s = await act(admin, { type: "show.next" });
-    expect(s.next).toMatchObject({ label: "Reveal the joint winners", warning: expect.stringContaining("Setup → Tie-breaker") });
+    expect(s.next).toMatchObject({ label: "Reveal the joint winners", warning: expect.stringContaining("Questions → Tie-breaker") });
 
     s = await act(admin, { type: "tiebreak.update", text: "Year?", answer: 1990 });
     expect(s.next?.label).toBe("Ask the tie-breaker");
@@ -279,11 +282,16 @@ describe("scoreboards on the TV", () => {
   });
 
   it("warns before the final scores if 1st is tied", async () => {
-    const { admin, a, b, c, q1, r2 } = await quizInAnswers();
+    const { admin, a, b, c, q1, q2, q3, r2 } = await quizInAnswers();
     await markQuestion(admin, q1, [[a.id, 1], [b.id, 1], [c.id, 1]]);
     let s = await act(admin, { type: "scoreboard.show", mode: "round", roundId: r2 });
     expect(s.next).toMatchObject({ label: "Start the final scores", warning: expect.stringContaining("Tie for 1st: Alpha, Bravo and Charlie on 1 point.") });
+    // Some answers are still unmarked, so it also warns about those and asks to confirm.
+    expect(s.next).toMatchObject({ confirm: true, warning: expect.stringContaining("in the quiz aren't marked yet") });
     s = await act(admin, { type: "adjustment.add", teamId: a.id, points: 0.5 });
+    expect(s.next!.warning).not.toContain("Tie for 1st");
+    // With everything marked, no warning at all.
+    for (const questionId of [q2, q3]) for (const t of [a, b, c]) s = await act(admin, { type: "mark.set", teamId: t.id, questionId, marks: 0 });
     expect({ ...s.next, detail: undefined }).toEqual({ label: "Start the final scores" });
   });
 

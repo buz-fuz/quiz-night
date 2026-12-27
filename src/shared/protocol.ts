@@ -141,8 +141,8 @@ export interface Scoreboard {
   mode: ScoreboardMode;
   /** "round" mode: the round just finished (the board shows totals so far, with this round's score). */
   round?: { id: number; number: number; title: string };
-  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints. */
-  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number }[];
+  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints; "final" marks tiebreak on teams level on points that the tie-breaker placed apart. */
+  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number; tiebreak?: boolean }[];
   /** Number of teams in total (so the TV can show places still to come). */
   teams: number;
   /** "final" mode: true once every place has been revealed. */

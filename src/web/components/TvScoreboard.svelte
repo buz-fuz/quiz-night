@@ -33,6 +33,7 @@
   <h2>{title}</h2>
   {#if winners.length}
     <div class="winner" data-testid="tv-winner">{winners.length > 1 ? "Joint winners" : "Winners"}: {winners.map((w) => w.name).join(" & ")}</div>
+    {#if winners.length === 1 && winners[0]!.tiebreak}<div class="tb-note" data-testid="tv-tiebreak-note">Won on the tie-breaker</div>{/if}
   {/if}
   {#if board.mode === "round"}
     <div class="cols" class:two={twoCols} aria-hidden="true"><span>Round</span><span>Total</span></div>
@@ -44,7 +45,7 @@
     {#each board.rows as r (r.teamId)}
       <li class="row" class:first={r.position === 1} data-testid="tv-row">
         <span class="pos">{r.joint ? "=" : ""}{ordinal(r.position)}</span>
-        <span class="name">{r.name}</span>
+        <span class="name">{r.name}{#if r.tiebreak && r.position === 1}<span class="tb-tag" data-testid="tv-tiebreak-tag">won on tie-breaker</span>{/if}</span>
         <span class="bar" style:width={`${Math.max(0, (r.points / max) * 100)}%`}></span>
         {#if r.roundPoints !== undefined}<span class="rnd" data-testid="tv-round-points">{r.roundPoints < 0 ? "−" : "+"}{formatMarks(Math.abs(r.roundPoints))}</span>{/if}
         <span class="pts">{formatMarks(r.points)}</span>
@@ -56,6 +57,8 @@
 <style>
   .board { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2vh; }
   h2 { font-size: 3rem; text-align: center; color: var(--tv-heading); }
+  .tb-note { text-align: center; font-size: 1.6rem; color: var(--tv-heading); opacity: 0.85; margin-top: -1.5vh; }
+  .tb-tag { margin-left: 0.8em; padding: 0.1em 0.6em; border-radius: 999px; border: 1px solid currentColor; font-size: 0.5em; vertical-align: middle; opacity: 0.85; white-space: nowrap; }
   .winner { font-family: var(--font-display); font-style: var(--tv-subtitle-style, normal); text-align: center; font-size: 2.4rem; font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-gold-text); }
   .rows {
     flex: 1;
