@@ -57,6 +57,7 @@
     <button class="primary go" onclick={press} data-testid="next">
       {sync.next.label} <span aria-hidden="true">→</span>
     </button>
+    {#if sync.next.detail}<p class="what" data-testid="next-detail"><span class="muted">Next will:</span> {sync.next.detail}</p>{/if}
     {#if sync.next.warning}<p class="warn" role="alert" data-testid="next-warning">⚠️ {sync.next.warning}</p>{/if}
   {:else}
     <span class="muted done">Nothing left to do.</span>
@@ -69,5 +70,6 @@
   .now .muted { font-size: 13px; }
   .go { min-height: 56px; padding: 0 26px; font-size: 18px; }
   .done { font-size: 15px; }
+  .what { flex-basis: 100%; margin: -4px 0 0; font-size: 15px; }
   .warn { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 15px; }
 </style>
