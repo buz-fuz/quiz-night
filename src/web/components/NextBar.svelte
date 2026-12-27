@@ -33,6 +33,13 @@
     if (sync.quiz.phase === "finished") return "Final scores";
     return "Join screen";
   });
+
+  function press() {
+    const step = sync.next;
+    if (!step) return;
+    if (step.confirm && !confirm(`${step.label}?\n\n${step.warning ?? ""}`.trim())) return;
+    send({ type: "show.next", expect: step.label });
+  }
 </script>
 
 <div class="next" data-testid="next-bar">
@@ -41,9 +48,10 @@
     <b data-testid="on-tv">{onTv}</b>
   </div>
   {#if sync.next}
-    <button class="primary go" onclick={() => sync.next && send({ type: "show.next", expect: sync.next.label })} data-testid="next">
+    <button class="primary go" onclick={press} data-testid="next">
       {sync.next.label} <span aria-hidden="true">→</span>
     </button>
+    {#if sync.next.warning}<p class="warn" role="alert" data-testid="next-warning">⚠️ {sync.next.warning}</p>{/if}
   {:else}
     <span class="muted done">Nothing left to do.</span>
   {/if}
@@ -55,4 +63,5 @@
   .now .muted { font-size: 13px; }
   .go { min-height: 56px; padding: 0 26px; font-size: 18px; }
   .done { font-size: 15px; }
+  .warn { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 15px; }
 </style>

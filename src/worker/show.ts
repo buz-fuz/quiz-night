@@ -8,7 +8,7 @@
 //
 // Every step is also available by hand elsewhere; this only chains them.
 
-import type { Divider, NextStep, RoundStatus, RoundType } from "../shared/protocol";
+import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
 import * as answers from "./answers";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
@@ -28,6 +28,9 @@ type QuizRow = {
 };
 
 type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus; keep_on_tv: number };
+
+const tieText = (t: { names: string[]; points: number }) =>
+  `Tie for 1st: ${t.names.slice(0, -1).join(", ")} and ${t.names.at(-1)} on ${formatMarks(t.points)} point${t.points === 1 ? "" : "s"}.`;
 
 const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` (${r.title})` : ""}`;
 
@@ -122,11 +125,30 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   if (q.tv_scoreboard === "final") {
     const board = scoring.scoreboard(sql);
     if (board?.complete) return null;
-    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false) };
+    const tie = scoring.firstPlaceTie(sql);
+    // The next press reveals 1st when every place below it is already showing.
+    const ranked = scoring.standings(sql);
+    const firstCount = ranked.filter((r) => r.position === 1).length;
+    if (tie && (board?.rows.length ?? 0) >= ranked.length - firstCount) {
+      return {
+        label: "Reveal the joint winners",
+        warning: `${tieText(tie)} This finishes the quiz with joint winners. For a tie-breaker, run it now and add the points in Scores → Adjustments first.`,
+        confirm: true,
+        run: () => scoring.stepFinal(sql, false),
+      };
+    }
+    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false), ...(tie ? { warning: `${tieText(tie)} Run any tie-breaker before you reveal 1st.` } : {}) };
   }
   if (q.tv_scoreboard === "round" && q.scoreboard_round_id !== null) {
     const nextRound = order[order.indexOf(q.scoreboard_round_id) + 1];
-    if (nextRound === undefined) return { label: "Start the final scores", run: () => scoring.startFinal(sql) };
+    if (nextRound === undefined) {
+      const tie = scoring.firstPlaceTie(sql);
+      return {
+        label: "Start the final scores",
+        run: () => scoring.startFinal(sql),
+        ...(tie ? { warning: `${tieText(tie)} Run any tie-breaker now (add the points in Scores → Adjustments), or before 1st is revealed.` } : {}),
+      };
+    }
     return {
       label: `Introduce the answers to ${name(nextRound)}`,
       run: () => {

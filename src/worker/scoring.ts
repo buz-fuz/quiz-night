@@ -207,6 +207,12 @@ export function scoreboard(sql: SqlStorage): Scoreboard | undefined {
   return { mode: "total", rows, teams: rows.length };
 }
 
+/** The teams sharing 1st place, if more than one. */
+export function firstPlaceTie(sql: SqlStorage): { names: string[]; points: number } | null {
+  const top = standings(sql).filter((s) => s.position === 1);
+  return top.length > 1 ? { names: top.map((s) => s.name), points: top[0]!.total } : null;
+}
+
 export function finalPosition(sql: SqlStorage, teamId: string): { position: number; joint: boolean; of: number; total: number } | undefined {
   const all = standings(sql);
   const me = all.find((s) => s.teamId === teamId);

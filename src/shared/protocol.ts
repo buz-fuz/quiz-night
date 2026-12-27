@@ -82,6 +82,10 @@ export interface Divider {
 /** Admin: what the Next button will do. */
 export interface NextStep {
   label: string;
+  /** Something the quiz master should know before pressing, e.g. a tie for 1st. */
+  warning?: string;
+  /** Ask the quiz master to confirm before taking the step. */
+  confirm?: boolean;
 }
 
 /** Admin only: one team's answer to one question. */

@@ -161,6 +161,39 @@ describe("scoreboards on the TV", () => {
     expect((await tv.latestState()).scoreboard).toBeUndefined();
   });
 
+  it("warns on Next about a tie for 1st, and asks before revealing joint winners", async () => {
+    const { admin, a, b, c, q1, q2 } = await quizInAnswers();
+    await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
+    let s = await act(admin, { type: "mark.set", teamId: c.id, questionId: q2, marks: 0 });
+    // Alpha 1, Bravo 1, Charlie 0. Not in the final yet: no warning on ordinary steps.
+    expect(s.next?.warning).toBeUndefined();
+
+    s = await act(admin, { type: "final.start" });
+    expect(s.next).toMatchObject({ label: "Reveal the next place", warning: expect.stringContaining("Tie for 1st: Alpha and Bravo on 1 point.") });
+    expect(s.next!.confirm).toBeUndefined();
+
+    s = await act(admin, { type: "show.next" }); // Charlie, 3rd
+    expect(s.quiz.phase).toBe("answers");
+    expect(s.next).toMatchObject({ label: "Reveal the joint winners", confirm: true, warning: expect.stringContaining("joint winners") });
+
+    // A tie-breaker point for Bravo clears the warning; 2nd and 1st then go one at a time.
+    s = await act(admin, { type: "adjustment.add", teamId: b.id, points: 1, reason: "tie-breaker" });
+    expect(s.next).toEqual({ label: "Reveal the next place" });
+    s = await act(admin, { type: "show.next" }); // Alpha, 2nd
+    expect(s.quiz.phase).toBe("answers");
+    s = await act(admin, { type: "show.next" }); // Bravo, 1st
+    expect(s.quiz.phase).toBe("finished");
+  });
+
+  it("warns before the final scores if 1st is tied", async () => {
+    const { admin, a, b, c, q1, r2 } = await quizInAnswers();
+    await markQuestion(admin, q1, [[a.id, 1], [b.id, 1], [c.id, 1]]);
+    let s = await act(admin, { type: "scoreboard.show", mode: "round", roundId: r2 });
+    expect(s.next).toMatchObject({ label: "Start the final scores", warning: expect.stringContaining("Tie for 1st: Alpha, Bravo and Charlie on 1 point.") });
+    s = await act(admin, { type: "adjustment.add", teamId: a.id, points: 0.5 });
+    expect(s.next).toEqual({ label: "Start the final scores" });
+  });
+
   it("reveals the final scoreboard from the bottom, ties together, then finishes", async () => {
     const { admin, tv, a, b, c, q1, q2 } = await quizInAnswers();
     await markQuestion(admin, q1, [[a.id, 1], [b.id, 1]]);
