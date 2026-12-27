@@ -48,11 +48,19 @@
     return { position: next.position, names: tied.map((t) => t.name) };
   });
 
+  function revealNext() {
+    if (nextFinal?.position === 1 && nextFinal.names.length > 1 &&
+      !confirm(`Reveal the joint winners?\n\nTie for 1st: ${nextFinal.names.join(", ")}. This finishes the quiz. For a tie-breaker, run it now and add the points under Adjustments first.`)) return;
+    send({ type: "final.step" });
+  }
+
   function startFinal() {
     const warn = [
       unrevealed ? `${unrevealed} question${unrevealed === 1 ? " hasn't" : "s haven't"} been revealed (their marks won't count)` : "",
       unmarked ? `${unmarked} revealed answer${unmarked === 1 ? " is" : "s are"} unmarked` : "",
     ].filter(Boolean);
+    const top = standings.filter((s) => s.position === 1);
+    if (top.length > 1) warn.push(`tie for 1st between ${top.map((t) => t.name).join(", ")}: run any tie-breaker before 1st is revealed`);
     if (confirm(`Start the final scoreboard on the TV?${warn.length ? `\n\nNote: ${warn.join("; ")}.` : ""}`)) send({ type: "final.start" });
   }
 
@@ -154,7 +162,7 @@
     {:else if board?.mode === "final"}
       <p>Final scoreboard on the TV: {board.rows.length} of {board.teams} places shown.</p>
       {#if nextFinal}
-        <button class="primary big" onclick={() => send({ type: "final.step" })} data-testid="final-next">
+        <button class="primary big" onclick={revealNext} data-testid="final-next">
           Reveal {ordinal(nextFinal.position)}{nextFinal.names.length > 1 ? " (tie)" : ""}
         </button>
         <p class="muted" style="font-size: 13px">Next up: {nextFinal.names.join(", ")}</p>
