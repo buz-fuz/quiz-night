@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AdminMessage, StateSync } from "../../shared/protocol";
+  import { offlineWarning } from "../lib/offline";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -40,10 +41,16 @@
     return "Join screen";
   });
 
+  /** Locking a round (not the tie-breaker) while a team's phone is offline. */
+  const offline = $derived(
+    sync.next?.label.startsWith("Lock ") && !sync.tiebreak ? offlineWarning(sync.teams) : null,
+  );
+
   function press() {
     const step = sync.next;
     if (!step) return;
-    if (step.confirm && !confirm(`${step.label}?\n\n${step.warning ?? ""}`.trim())) return;
+    const warning = [step.warning, offline].filter(Boolean).join("\n\n");
+    if ((step.confirm || offline) && !confirm(`${step.label}?\n\n${warning}`.trim())) return;
     send({ type: "show.next", expect: step.label });
   }
 </script>
@@ -59,6 +66,7 @@
     </button>
     {#if sync.next.detail}<p class="what" data-testid="next-detail"><span class="muted">Next will:</span> {sync.next.detail}</p>{/if}
     {#if sync.next.warning}<p class="warn" role="alert" data-testid="next-warning">⚠️ {sync.next.warning}</p>{/if}
+    {#if offline}<p class="warn" role="alert" data-testid="offline-warning">📵 {offline}</p>{/if}
   {:else}
     <span class="muted done">Nothing left to do.</span>
   {/if}

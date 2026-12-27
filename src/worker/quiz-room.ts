@@ -1,9 +1,11 @@
 import type { MotionId, ThemeId } from "../shared/themes";
 import { DurableObject } from "cloudflare:workers";
 import {
+  CLOSE_NO_HEARTBEAT,
   CLOSE_NOT_AUTHORISED,
   CLOSE_TEAM_MOVED,
   CLOSE_UNKNOWN_TEAM,
+  HEARTBEAT,
   type AdminMessage,
   type ClientMessage,
   type TeamMessage,
@@ -30,6 +32,10 @@ import * as tiebreak from "./tiebreak";
 interface SocketInfo {
   role: Role;
   teamId?: string;
+  /** When the socket was accepted; the heartbeat sweep counts from here until the first ping. */
+  since?: number;
+  /** Last ping that came through webSocketMessage rather than the auto-response. */
+  seen?: number;
 }
 
 export type JoinResult = teams.TeamResult;
@@ -187,7 +193,7 @@ export class QuizRoom extends DurableObject<Env> {
       }
     }
 
-    const info: SocketInfo = { role };
+    const info: SocketInfo = { role, since: Date.now() };
     if (role === "team") {
       const token = request.headers.get(TEAM_TOKEN_HEADER) ?? "";
       const team = this.sql.exec<{ id: string }>("SELECT id FROM team WHERE token = ?", token).toArray()[0];
@@ -216,6 +222,7 @@ export class QuizRoom extends DurableObject<Env> {
       // Back on the page: close any absence started when the phone dropped off.
       if (asking.endAbsence(this.sql, info.teamId!)) this.broadcastAway();
       this.broadcastTeams();
+      await this.scheduleAlarm();
     }
     this.send(server, this.stateFor(info));
     return new Response(null, { status: 101, webSocket: client });
@@ -230,11 +237,13 @@ export class QuizRoom extends DurableObject<Env> {
       this.send(ws, { type: "error", code: "bad_message", message: "Message was not understood" });
       return;
     }
+    const info = ws.deserializeAttachment() as SocketInfo;
     if (msg.type === "ping") {
+      // Normally answered by the auto-response; if it reaches here, note it for the sweep instead.
+      if (info.role === "team") ws.serializeAttachment({ ...info, seen: Date.now() });
       this.send(ws, { type: "pong" });
       return;
     }
-    const info = ws.deserializeAttachment() as SocketInfo;
     if (info.role === "team" && isTeamMessage(msg)) {
       this.handleTeam(ws, info.teamId!, msg);
       return;
@@ -260,29 +269,61 @@ export class QuizRoom extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
-    const info = ws.deserializeAttachment() as SocketInfo | null;
     try {
       ws.close(code === 1005 ? 1000 : code, "closing");
     } catch {
       // already closed
     }
-    if (info?.role === "team" && info.teamId) {
-      const stillConnected = this.ctx
-        .getWebSockets(`team:${info.teamId}`)
-        .some((other) => other !== ws && other.readyState === WebSocket.OPEN);
-      // A team that was removed or moved has no row any more; don't log it as away.
-      const exists = this.sql.exec("SELECT 1 FROM team WHERE id = ?", info.teamId).toArray().length > 0;
-      if (!stillConnected && exists && asking.startAbsence(this.sql, info.teamId, "disconnected")) {
-        await this.scheduleAwayCheck();
-      }
-      this.broadcastTeams(ws);
-    }
+    if (this.teamSocketGone(ws)) await this.scheduleAlarm();
   }
 
-  /** Fires when a running absence reaches 2 s, so the TV and admin see it without waiting for it to end. */
+  /**
+   * A team socket has closed, or been dropped by the heartbeat sweep. Logs the team as away if it
+   * has no other connection, and updates the connection dots. Safe to call twice for one socket.
+   * Returns true if an absence was started.
+   */
+  private teamSocketGone(ws: WebSocket): boolean {
+    const info = ws.deserializeAttachment() as SocketInfo | null;
+    if (info?.role !== "team" || !info.teamId) return false;
+    const stillConnected = this.ctx
+      .getWebSockets(`team:${info.teamId}`)
+      .some((other) => other !== ws && other.readyState === WebSocket.OPEN);
+    // A team that was removed or moved has no row any more; don't log it as away.
+    const exists = this.sql.exec("SELECT 1 FROM team WHERE id = ?", info.teamId).toArray().length > 0;
+    const started = !stillConnected && exists && asking.startAbsence(this.sql, info.teamId, "disconnected");
+    this.broadcastTeams(ws);
+    return started;
+  }
+
+  /**
+   * Closes team sockets that have gone quiet. A phone that drops off the Wi-Fi (or is switched
+   * off) sends no close, so without this it would look connected until the network gave up on
+   * it, which can take minutes. Returns how many were dropped.
+   */
+  sweepDeadSockets(now = Date.now()): number {
+    let dropped = 0;
+    for (const ws of this.ctx.getWebSockets("team")) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      const info = ws.deserializeAttachment() as SocketInfo;
+      const lastPing = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+      const lastHeard = Math.max(lastPing, info.seen ?? 0, info.since ?? 0);
+      if (now - lastHeard < HEARTBEAT.serverDeadMs) continue;
+      try {
+        ws.close(CLOSE_NO_HEARTBEAT, "no heartbeat");
+      } catch {
+        // already closed
+      }
+      this.teamSocketGone(ws);
+      dropped++;
+    }
+    return dropped;
+  }
+
+  /** Fires when a running absence reaches 2 s (so the TV and admin see it without waiting for it to end), and to sweep for dead sockets. */
   async alarm(): Promise<void> {
+    this.sweepDeadSockets();
     this.broadcastAway();
-    await this.scheduleAwayCheck();
+    await this.scheduleAlarm();
   }
 
   // ---- team actions ----
@@ -317,7 +358,7 @@ export class QuizRoom extends DurableObject<Env> {
         return;
       }
       case "away.start":
-        if (asking.startAbsence(this.sql, teamId, "hidden")) void this.scheduleAwayCheck();
+        if (asking.startAbsence(this.sql, teamId, "hidden")) void this.scheduleAlarm();
         return;
       case "away.end":
         if (asking.endAbsence(this.sql, teamId, msg.hiddenMs)) this.broadcastAway();
@@ -566,11 +607,17 @@ export class QuizRoom extends DurableObject<Env> {
     }
   }
 
-  private async scheduleAwayCheck(): Promise<void> {
-    const at = asking.nextAwayThreshold(this.sql);
-    if (at === null) return;
+  /** One alarm does both jobs: the next absence reaching 2 s, and the dead-socket sweep while phones are connected. */
+  private async scheduleAlarm(): Promise<void> {
+    const away = asking.nextAwayThreshold(this.sql);
+    const phones = this.ctx.getWebSockets("team").some((ws) => ws.readyState === WebSocket.OPEN);
+    const candidates = [away === null ? null : away + 50, phones ? Date.now() + HEARTBEAT.sweepMs : null].filter(
+      (t): t is number => t !== null,
+    );
+    if (!candidates.length) return;
+    const at = Math.min(...candidates);
     const existing = await this.ctx.storage.getAlarm();
-    if (existing === null || existing > at) await this.ctx.storage.setAlarm(at + 50);
+    if (existing === null || existing > at) await this.ctx.storage.setAlarm(at);
   }
 
   /** Closes every socket belonging to a team (removed, or moved to another phone). */
