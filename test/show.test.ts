@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StateSync } from "../src/shared/protocol";
-import { adminSocket, createQuiz, joinTeam, openSocket } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, openSocket, tvSocket } from "./helpers";
 
 describe("running the night with Next", () => {
   it("walks dividers, questions on screen, locking, answers, running scores and the final", async () => {
@@ -22,7 +22,7 @@ describe("running the night with Next", () => {
     const { token } = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
     const phone = await openSocket(code, `role=team&token=${token}`);
     await phone.nextState();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     await Promise.all([admin.drain(), phone.drain(), tv.drain()]);
 
@@ -30,6 +30,8 @@ describe("running the night with Next", () => {
     let tvState: StateSync;
     async function next() {
       labels.push(s.next?.label ?? "(none)");
+      // Every step says in plain words what it will do.
+      expect(s.next?.detail).toMatch(/\w+ .*\./);
       admin.send({ type: "show.next" });
       s = await admin.nextState();
       tvState = await tv.nextState();
@@ -69,8 +71,15 @@ describe("running the night with Next", () => {
     await next(); // reveal: correct answer and teams' answers together
     expect(tvState!.answersView).toMatchObject({ revealed: true, showCorrect: true, question: { correct: "England" } });
     expect(tvState!.answersView!.cards![0]).toMatchObject({ text: "England", marks: 1 });
+    // Q1 is marked, so moving on needs no warning.
+    expect(s.next).toMatchObject({ label: "Go to question 2" });
+    expect(s.next!.warning).toBeUndefined();
+    expect(s.next!.confirm).toBeUndefined();
     await next(); // next question
     await next(); // reveal
+    // Q2 isn't marked: the scores step warns and asks to confirm.
+    expect(s.next).toMatchObject({ label: "Show the scores after Round 1 (News)", confirm: true });
+    expect(s.next!.warning).toContain("1 answer in this round isn't marked yet. Unmarked answers score 0.");
     await next(); // running scores after R1
     expect(tvState!.scoreboard).toMatchObject({ mode: "round", round: { id: r1!.id } });
     expect(tvState!.scoreboard!.rows[0]).toMatchObject({ name: "Alpha", points: 1, roundPoints: 1 });
@@ -99,7 +108,7 @@ describe("running the night with Next", () => {
       "Start the answers",
       "Show question 1",
       "Reveal the answers",
-      "Next: question 2",
+      "Go to question 2",
       "Reveal the answers",
       "Show the scores after Round 1 (News)",
       "Introduce the answers to Round 2 (Trivia)",
@@ -130,5 +139,20 @@ describe("running the night with Next", () => {
     s = await admin.nextState();
     expect(s.current!.shown).toEqual([]);
     void qa;
+  });
+  it("ignores a double tap on Next: the second press names a step that has already happened", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({ type: "round.import", roundType: "standard", title: "A", questions: [{ text: "Q1", expectedAnswer: "x", maxMarks: 1 }] });
+    let s = await admin.nextState();
+    const label = s.next!.label;
+    expect(label).toBe("Introduce Round 1 (A)");
+    admin.send({ type: "show.next", expect: label });
+    admin.send({ type: "show.next", expect: label });
+    s = await admin.nextState();
+    s = await admin.nextState();
+    expect(s.divider?.round.number).toBe(1);
+    expect(s.current).toBeNull();
+    expect(s.next?.label).toBe("Open Round 1 (A) on the phones");
   });
 });

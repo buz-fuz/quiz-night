@@ -11,6 +11,8 @@ export type TvLayout = "grid" | "single" | "cycle";
 export interface TeamSummary {
   id: string;
   name: string;
+  /** The team's emoji, one of TEAM_EMOJI ("" for a team from before emojis existed). */
+  emoji: string;
   connected: boolean;
   /** Admin only: an unused rejoin code and when it expires (ms since epoch). */
   rejoin?: { code: string; expiresAt: number };
@@ -25,6 +27,8 @@ export interface QuestionAdmin {
   maxMarks: number;
   /** Picture key, if one has been uploaded (see imageUrl). */
   image?: string;
+  /** Answer picture key (any round): shown on the TV with the correct answer. */
+  answerImage?: string;
 }
 
 export interface RoundAdmin {
@@ -34,6 +38,8 @@ export interface RoundAdmin {
   type: RoundType;
   status: RoundStatus;
   tvLayout: TvLayout;
+  /** Picture rounds: stay open and on the TV while the rounds after it are asked. */
+  keepOnTv: boolean;
   /** When the round was first opened (null if never): the answers follow this order. */
   openedAt: number | null;
   questions: QuestionAdmin[];
@@ -78,6 +84,12 @@ export interface Divider {
 /** Admin: what the Next button will do. */
 export interface NextStep {
   label: string;
+  /** One plain sentence on what pressing Next does to the TV and the phones. */
+  detail?: string;
+  /** Something the quiz master should know before pressing, e.g. a tie for 1st. */
+  warning?: string;
+  /** Ask the quiz master to confirm before taking the step. */
+  confirm?: boolean;
 }
 
 /** Admin only: one team's answer to one question. */
@@ -131,8 +143,8 @@ export interface Scoreboard {
   mode: ScoreboardMode;
   /** "round" mode: the round just finished (the board shows totals so far, with this round's score). */
   round?: { id: number; number: number; title: string };
-  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints. */
-  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number }[];
+  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints; "final" marks tiebreak on teams level on points that the tie-breaker placed apart. */
+  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number; tiebreak?: boolean }[];
   /** Number of teams in total (so the TV can show places still to come). */
   teams: number;
   /** "final" mode: true once every place has been revealed. */
@@ -166,6 +178,8 @@ export interface AnswersView {
     image?: string;
     /** The correct answer: always for admin; for the TV only while showCorrect is on. */
     correct?: string;
+    /** Answer picture key (e.g. the wine), on the same terms as correct. */
+    answerImage?: string;
   };
   revealed: boolean;
   showCorrect: boolean;
@@ -193,6 +207,38 @@ export interface Absence {
   source: "hidden" | "disconnected";
 }
 
+export type TiebreakStatus = "none" | "open" | "locked" | "revealed" | "done";
+
+/** Admin: the tie-breaker as written in Setup. */
+export interface TiebreakAdmin {
+  text: string;
+  answer: number | null;
+  status: TiebreakStatus;
+}
+
+/** TV and admin: the tie-breaker while it's being asked (only the teams tied for 1st answer). */
+export interface TiebreakView {
+  status: "open" | "locked" | "revealed";
+  text: string;
+  /** TV: once revealed. Admin: always. */
+  answer?: number;
+  /** guess: admin always, TV once revealed. distance: once revealed. */
+  teams: { teamId: string; name: string; answered: boolean; guess?: number; distance?: number }[];
+  /** Once revealed: the team(s) nearest the answer. */
+  closest?: string[];
+}
+
+/** Team: the tie-breaker is happening. Only a team in it gets the question. */
+export interface TeamTiebreak {
+  status: "open" | "locked" | "revealed";
+  inIt: boolean;
+  text?: string;
+  guess?: number;
+  /** Once revealed. */
+  answer?: number;
+  closest?: boolean;
+}
+
 /** State sent to a client when it connects and whenever it changes. Filtered by role. */
 export interface StateSync {
   type: "state.sync";
@@ -206,6 +252,11 @@ export interface StateSync {
   setup?: { rounds: RoundAdmin[] };
   /** The round most recently opened (all roles). */
   current: CurrentRound | null;
+  /**
+   * TV and admin: a picture round kept on the TV while other rounds are asked (open, with its pictures).
+   * The TV shows it instead of the current round's questions; the questions still go to the phones.
+   */
+  pinned?: CurrentRound;
   /** TV and admin: the divider slide, while one is up. */
   divider?: Divider;
   /** Admin only: what Next does now (absent when there's nothing left to do). */
@@ -235,6 +286,26 @@ export interface StateSync {
   /** Admin only: full standings and adjustments. */
   standings?: Standing[];
   adjustments?: Adjustment[];
+  /** TV and admin: whether new teams can join, and the secret the TV's QR code carries. */
+  joining?: { open: boolean; key?: string; showQr?: boolean };
+  /** TV and admin: the "how this quiz works" diagram is up on the TV. */
+  explainer?: boolean;
+  /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
+  tvKey?: string;
+  joinRequests?: JoinRequest[];
+  /** Admin only: the tie-breaker question from Setup. */
+  tiebreakSetup?: TiebreakAdmin;
+  /** TV and admin: the tie-breaker, while it's being asked or shown. */
+  tiebreak?: TiebreakView;
+  /** Team only: the tie-breaker, while it's being asked or shown. */
+  myTiebreak?: TeamTiebreak;
+}
+
+/** A team that typed the quiz code (rather than scanning the QR code) and is waiting to be let in. */
+export interface JoinRequest {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 /** Team: the server stored this answer. */
@@ -288,7 +359,8 @@ export type AdminMessage =
   | { type: "quiz.motion"; motion: MotionId }
   | { type: "quiz.mascot"; on: boolean }
   | { type: "round.add"; roundType: RoundType; title?: string }
-  | { type: "show.next" }
+  /** expect: the Next label the quiz master pressed. If the step has already moved on (a double tap), nothing happens. */
+  | { type: "show.next"; expect?: string }
   | { type: "question.show"; questionId: number; shown: boolean }
   | {
       type: "round.import";
@@ -296,7 +368,7 @@ export type AdminMessage =
       title: string;
       questions: { text: string; expectedAnswer: string; maxMarks: number }[];
     }
-  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout }
+  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout; keepOnTv?: boolean }
   | { type: "round.move"; roundId: number; direction: "up" | "down" }
   | { type: "round.delete"; roundId: number }
   | { type: "question.add"; roundId: number }
@@ -305,6 +377,16 @@ export type AdminMessage =
   | { type: "team.rename"; teamId: string; name: string }
   | { type: "team.remove"; teamId: string }
   | { type: "team.rejoinCode"; teamId: string }
+  /** Lock or unlock joining for new teams. Teams already in are unaffected. */
+  | { type: "joining.set"; open: boolean }
+  /** New QR code: the old one (and any photo of it) stops working. */
+  | { type: "joining.newKey" }
+  /** Put the join QR code on the TV over whatever is showing (for late arrivals and rejoins). */
+  | { type: "tv.qr"; show: boolean }
+  /** Put the "how this quiz works" diagram on the TV over whatever is showing. */
+  | { type: "tv.explainer"; show: boolean }
+  | { type: "request.approve"; requestId: string }
+  | { type: "request.decline"; requestId: string }
   | { type: "round.open"; roundId: number }
   | { type: "round.lock"; roundId: number }
   | { type: "round.lockAll" }
@@ -330,18 +412,41 @@ export type AdminMessage =
   | { type: "final.start" }
   | { type: "final.step"; all?: boolean }
   /** Undo finishing: back to marking. */
-  | { type: "quiz.reopen" };
+  | { type: "quiz.reopen" }
+  // ---- tie-breaker ----
+  /** answer: a number, or null / "" to clear it. */
+  | { type: "tiebreak.update"; text?: string; answer?: number | string | null }
+  | { type: "tiebreak.lock" }
+  | { type: "tiebreak.reveal" }
+  /** Clear the guesses and put it back to not asked. */
+  | { type: "tiebreak.cancel" };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
   | { type: "answer.save"; questionId: number; text: string }
+  /** A team tied for 1st answers the tie-breaker (a number, typed). */
+  | { type: "tiebreak.answer"; guess: string | number }
   | { type: "away.start" }
+  /** The team picks its emoji (one of TEAM_EMOJI). */
+  | { type: "team.emoji"; emoji: string }
   /** hiddenMs: how long the page was hidden, as measured by the phone (used only if away.start was lost). */
   | { type: "away.end"; hiddenMs?: number };
 
 export type ClientMessage = Ping | AdminMessage | TeamMessage;
 
 // ---- limits and codes ----
+
+/** Emojis a team can pick: a fixed set, so nothing odd can reach the TV. */
+export const TEAM_EMOJI = [
+  "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🐸", "🐙", "🦉", "🐧", "🦄", "🐝",
+  "🦖", "🐳", "🦩", "🦔", "🐌", "🦀", "🍕", "🌮", "🍩", "🧀", "🍾", "🥂",
+  "🍷", "🍸", "🎩", "👑", "🎸", "🎲", "🚀", "⚡", "🔥", "🌈", "❄️", "⛄",
+  "🎄", "🎆", "💎", "🍀", "🌵", "🧠", "🤓", "😎", "🤠", "👻", "👽", "🤖",
+] as const;
+
+export function isTeamEmoji(value: unknown): value is (typeof TEAM_EMOJI)[number] {
+  return typeof value === "string" && (TEAM_EMOJI as readonly string[]).includes(value);
+}
 
 export const LIMITS = {
   quizTitle: 80,
@@ -357,10 +462,28 @@ export const LIMITS = {
   maxDeduction: 20,
   maxAdjustment: 50,
   adjustmentReason: 100,
+  maxTiebreakNumber: 1e12,
 } as const;
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */
 export const CLOSE_UNKNOWN_TEAM = 4003;
+/** WebSocket close code: this screen is not authorised to show the TV view. */
+export const CLOSE_NOT_AUTHORISED = 4001;
+/** WebSocket close code: the team now plays on another phone (moved with a rejoin code). */
+export const CLOSE_TEAM_MOVED = 4004;
+/** WebSocket close code: the server stopped hearing pings from this socket (phone off the Wi-Fi). */
+export const CLOSE_NO_HEARTBEAT = 4008;
+
+/**
+ * Heartbeat. Every socket pings this often. A phone that hears nothing back for `clientStaleMs`
+ * treats its connection as dead and reconnects; the server treats a team socket that has sent
+ * nothing for `serverDeadMs` as gone (so the quiz master sees it offline) and checks every
+ * `sweepMs`. serverDeadMs allows for pages loaded before the interval came down from 25 s.
+ */
+export const HEARTBEAT = { pingMs: 10_000, clientStaleMs: 25_000, probeMs: 5_000, serverDeadMs: 45_000, sweepMs: 15_000 } as const;
+
+/** Teams waiting to be let in: how many at once, and how long a request lasts. */
+export const JOIN_REQUESTS = { maxPending: 20, maxPendingPerIp: 10, ttlMs: 30 * 60 * 1000 } as const;
 
 /** Quiz codes: 4 letters, no I or O to avoid confusion with 1 and 0. */
 export const QUIZ_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -428,4 +551,23 @@ export function formatDuration(ms: number): string {
 export function cleanText(s: unknown, max: number): string | null {
   if (typeof s !== "string") return null;
   return s.replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** Icon that marks a round's type wherever rounds are listed (empty for ordinary rounds). */
+export function roundIcon(type: RoundType): string {
+  return type === "picture" ? "🖼️" : "";
+}
+
+/** A round's short name for tabs: its title, or a fallback from its type. */
+export function roundName(r: { number: number; title: string; type: RoundType }): string {
+  if (r.title.trim()) return r.title.trim();
+  return r.type === "picture" ? "Pictures" : `Round ${r.number}`;
+}
+
+/** Admin label: "R2 · 🖼️ Pictures", or just "R2" for an untitled ordinary round. */
+export function roundLabel(r: { number: number; title: string; type: RoundType }, prefix = "R"): string {
+  const head = `${prefix}${r.number}`;
+  if (!r.title.trim() && r.type !== "picture") return head;
+  const icon = roundIcon(r.type);
+  return `${head} · ${icon ? `${icon} ` : ""}${roundName(r)}`;
 }

@@ -119,7 +119,66 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE question ADD COLUMN shown_at INTEGER;
   ALTER TABLE quiz ADD COLUMN divider_round_id INTEGER;
   `,
-  /* 11: the champagne mascot in the TV's corner */ `
+  /* 11: joining needs the QR code's key or the quiz master's say-so; the TV needs its own key */ `
+  ALTER TABLE quiz ADD COLUMN join_key TEXT;
+  ALTER TABLE quiz ADD COLUMN tv_key TEXT;
+  ALTER TABLE quiz ADD COLUMN joining_open INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE join_request (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    ip TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','declined')),
+    team_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  `,
+  /* 12: quiz master can put the join QR code on the TV over anything */ `
+  ALTER TABLE quiz ADD COLUMN tv_qr INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 13: answer pictures (e.g. the bottle in a wine tasting), shown on the TV with the correct answer */ `
+  CREATE TABLE answer_image (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+    variant TEXT NOT NULL CHECK (variant IN ('tv','thumb')),
+    mime TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (question_id, variant)
+  );
+  CREATE INDEX answer_image_key ON answer_image (key);
+  `,
+  /* 14: a picture round can stay open on the TV while the other rounds are asked */ `
+  ALTER TABLE round ADD COLUMN keep_on_tv INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 15: a phone a team has moved off is told so, rather than offered to join as a new team */ `
+  CREATE TABLE moved_token (
+    token TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL
+  );
+  `,
+  /* 16: a nearest-number tie-breaker question, put to the teams tied for 1st before the winner is revealed */ `
+  ALTER TABLE quiz ADD COLUMN tiebreak_text TEXT NOT NULL DEFAULT '';
+  ALTER TABLE quiz ADD COLUMN tiebreak_answer REAL;
+  ALTER TABLE quiz ADD COLUMN tiebreak_status TEXT NOT NULL DEFAULT 'none'
+    CHECK (tiebreak_status IN ('none','open','locked','revealed','done'));
+  CREATE TABLE tiebreak_entry (
+    team_id TEXT PRIMARY KEY REFERENCES team(id) ON DELETE CASCADE,
+    guess REAL,
+    updated_at INTEGER
+  );
+  `,
+  /* 17: quiz master can put a "how this quiz works" diagram on the TV over anything */ `
+  ALTER TABLE quiz ADD COLUMN tv_explainer INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 18: each team has an emoji, shown beside its name on the phones and the TV */ `
+  ALTER TABLE team ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+  `,
+  /* 19: the 3D quiz host in the corner of the TV and phones (off until the quiz master turns it on) */ `
   ALTER TABLE quiz ADD COLUMN mascot INTEGER NOT NULL DEFAULT 0;
   `,
 ];

@@ -1,11 +1,14 @@
 <script lang="ts">
   import { formatMarks, imageUrl, type AnswersView, type RevealCard } from "../../shared/protocol";
   import { celebrate } from "../lib/fireworks";
+  import { fit } from "../lib/fit";
 
-  const { code, view }: { code: string; view: AnswersView } = $props();
+  const { code, view, emojis = {} }: { code: string; view: AnswersView; emojis?: Record<string, string> } = $props();
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
+  /** The answer picture (e.g. the wine) takes over from the question's picture once the answer is up. */
+  const pic = $derived(q.answerImage ?? q.image);
   let width = $state(0);
   let height = $state(0);
 
@@ -72,13 +75,20 @@
     <span class="progress">{view.index + 1} / {view.total}</span>
   </div>
 
-  <div class="body" class:with-pic={!!q.image}>
-    {#if q.image}
-      <div class="pic"><img src={imageUrl(code, q.image, "tv")} alt={`Picture ${q.number}`} /></div>
+  <div class="body" class:with-pic={!!pic}>
+    {#if pic}
+      {#key pic}
+        <div class="pic" class:answer-pic={!!q.answerImage} data-testid={q.answerImage ? "tv-answer-picture" : undefined}>
+          <img src={imageUrl(code, pic, "tv")} alt={q.answerImage ? `Answer: ${q.correct ?? ""}` : `Picture ${q.number}`} />
+        </div>
+      {/key}
     {/if}
 
     <div class="right">
       {#if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}
+      {#if view.showCorrect && q.correct}
+        <div class="correct" data-testid="tv-correct">Answer: <b>{q.correct}</b></div>
+      {/if}
 
       {#if !view.revealed}
         <div class="waiting">
@@ -91,10 +101,10 @@
             {#each cards as c, i (c.teamId)}
               <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
                 <div class="team">
-                  <span class="name">{c.teamName}</span>
-                  {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
+                  <span class="name">{#if emojis[c.teamId]}<span class="emoji" aria-hidden="true">{emojis[c.teamId]}</span>{/if}{c.teamName}</span>
+                  {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
                 </div>
-                <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null}>
+                <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
                   {c.text === null ? "Hidden by the quiz master" : c.text.trim() || "—"}
                 </div>
                 <div class="foot">
@@ -110,9 +120,6 @@
         </div>
       {/if}
 
-      {#if view.showCorrect && q.correct}
-        <div class="correct" data-testid="tv-correct">Answer: <b>{q.correct}</b></div>
-      {/if}
     </div>
   </div>
 </section>
@@ -125,9 +132,11 @@
   .body { flex: 1; min-height: 0; display: flex; gap: 2vw; }
   .pic { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; min-height: 0; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+  .answer-pic { animation: unveil 0.6s ease-out both; }
+  @keyframes unveil { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
-  .qtext { font-size: 2rem; color: var(--tv-ink); }
-  .qtext.big { font-size: 3rem; text-align: center; margin-top: 4vh; }
+  .qtext { font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.8rem; font-weight: var(--tv-qtext-weight, 700); line-height: 1.15; color: var(--tv-ink); }
+  .qtext.big { font-size: 3.6rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
   .qno { font-family: var(--font-display); font-size: 6rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-heading); }
   .sub { font-size: 2rem; color: var(--tv-muted); }
@@ -152,6 +161,7 @@
   .card.wrong { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); }
   .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: var(--tv-ink-3); white-space: nowrap; overflow: hidden; }
   .name { overflow: hidden; text-overflow: ellipsis; }
+  .emoji { margin-right: 0.35em; }
   .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: var(--tv-away-bg); color: var(--tv-away-ink); }
   .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
   .text.blank { color: var(--tv-faint); }
@@ -160,5 +170,7 @@
   .spacer { flex: 1; }
   .mark { font-weight: 800; color: var(--tv-on-solid); }
   .dock { padding: 0 0.5em; border-radius: 999px; background: var(--tv-dock); color: var(--tv-on-solid); font-weight: 800; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
-  .correct { padding: 1.2vh 1.5vw; border-radius: 12px; background: var(--tv-good-solid); border: 2px solid var(--tv-good-edge); font-size: 2.2rem; text-align: center; }
+  /* Sits straight under the question, in the question's font. That font needs a true italic. */
+  .correct { margin-top: -0.5vh; font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.4rem; font-style: italic; line-height: 1.15; color: var(--tv-good-text); animation: unveil 0.4s ease-out both; }
+  .correct b { font-weight: var(--tv-qtext-weight, 700); color: var(--tv-ink); }
 </style>

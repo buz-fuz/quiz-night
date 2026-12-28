@@ -1,10 +1,20 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
-  import { LIMITS, formatMarks, imageUrl, ordinal, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { onDestroy, tick, untrack } from "svelte";
+  import { LIMITS, formatMarks, imageUrl, ordinal, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
-  import { teamCredential } from "../lib/storage";
+  import { useWakeLock } from "../lib/wakeLock.svelte";
+  import { answerDrafts, teamCredential } from "../lib/storage";
+  import { Tween } from "svelte/motion";
+  import { backOut, cubicOut } from "svelte/easing";
+  import { scale } from "svelte/transition";
+  import Confetti from "../components/Confetti.svelte";
+  import SaveIcon from "../components/SaveIcon.svelte";
+  import { playLockSound, unlockAudio } from "../lib/lockSound";
+  import { pendingEmoji, soundSetting } from "../lib/storage";
+  import EmojiPicker from "../components/EmojiPicker.svelte";
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -24,6 +34,86 @@
   /** Thumbnail being shown larger (tap to open, tap to close). */
   let zoomed = $state<{ key: string; number: number } | null>(null);
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** Glowing ring round the screen when the quiz master locks a round; n restarts the animation. */
+  let lockFlash = $state<{ n: number; title: string } | null>(null);
+  let lockFlashTimer: ReturnType<typeof setTimeout> | undefined;
+  const LOCK_FLASH_MS = 4500;
+  /** Tie-breaker: what the team has typed (sent when they tap Send). */
+  let tbDraft = $state("");
+  let tbSending = $state(false);
+  const fmtNum = (n: number) => n.toLocaleString("en-GB", { maximumFractionDigits: 6 });
+  function sendTiebreak(e: SubmitEvent) {
+    e.preventDefault();
+    if (!tbDraft.trim()) return;
+    tbSending = true;
+    socket?.send({ type: "tiebreak.answer", guess: tbDraft.trim() });
+  }
+
+  // ---- answers typed but not yet confirmed: kept on the phone so a reload loses nothing ----
+  const pendingDrafts: Record<number, string> = answerDrafts.get(code);
+  function keepDraft(questionId: number, text: string | null) {
+    if (text === null) delete pendingDrafts[questionId];
+    else pendingDrafts[questionId] = text;
+    answerDrafts.set(code, pendingDrafts);
+  }
+
+  // ---- reveals: marks pop in, the score counts up, the winners' phones get confetti ----
+  /** Question ids marked since the last update, so their ✓/✗ pops in (and only theirs). */
+  let freshMarks = $state<Record<number, boolean>>({});
+  const scoreTween = new Tween(0, { duration: 1100, easing: cubicOut });
+  /** Bumped each time the score goes up, to replay the pulse on the total. */
+  let scoreBump = $state(0);
+  /** The place counts down from last to the team's own place when the final result arrives. */
+  const placeTween = new Tween(0, { duration: 1600, easing: cubicOut });
+  let confetti = $state(0);
+  const motionOk = typeof matchMedia !== "function" || !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const marked = $derived(Object.keys(sync?.myMarks ?? {}).length > 0 || (sync?.myDeductions?.length ?? 0) > 0);
+  const shownScore = $derived(
+    Math.abs(scoreTween.current - (sync?.myScore ?? 0)) < 0.01 ? formatMarks(sync?.myScore ?? 0) : String(Math.round(scoreTween.current)),
+  );
+
+  // ---- lock sound: phones only allow sound after a tap, so wake the audio on the first one ----
+  let soundOn = $state(soundSetting.get());
+  function toggleSound() {
+    soundOn = !soundOn;
+    soundSetting.set(soundOn);
+    if (soundOn) {
+      unlockAudio();
+      playLockSound(); // a preview, so they know what to listen for
+    }
+  }
+  const onGesture = () => unlockAudio();
+  document.addEventListener("pointerdown", onGesture, { capture: true });
+  document.addEventListener("keydown", onGesture, { capture: true });
+
+  // ---- switching rounds: the old round slides out and the new one in (where the browser can) ----
+  function selectRound(id: number | null) {
+    if (id === selectedRoundId) return;
+    const from = rounds.findIndex((r) => r.id === selectedRoundId);
+    const to = rounds.findIndex((r) => r.id === id);
+    const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
+    if (!motionOk || !doc.startViewTransition || from < 0 || to < 0 || document.visibilityState !== "visible") {
+      selectedRoundId = id;
+      return;
+    }
+    document.documentElement.dataset.roundDir = to > from ? "next" : "prev";
+    doc.startViewTransition(async () => {
+      selectedRoundId = id;
+      await tick();
+    });
+  }
+
+  // ---- team emoji: picked on the join page (sent on first connect), changeable from the header ----
+  const myEmoji = $derived(sync?.teams.find((t) => t.id === sync?.you?.teamId)?.emoji ?? "");
+  let pickingEmoji = $state(false);
+  function pickEmoji(e: string) {
+    pickingEmoji = false;
+    if (!sync) return;
+    socket?.send({ type: "team.emoji", emoji: e });
+    // Show it straight away; the server's teams.updated confirms it.
+    const me = sync.teams.find((t) => t.id === sync?.you?.teamId);
+    if (me) me.emoji = e;
+  }
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -50,6 +140,10 @@
     return { cls: "part", label: `${formatMarks(m)} / ${formatMarks(q.maxMarks)}` };
   }
   const anyOpen = $derived(rounds.some((r) => r.status === "open"));
+  /** More than one round open (a picture round kept up all quiz): tabs mark the ones still taking answers. */
+  const openCount = $derived(rounds.filter((r) => r.status === "open").length);
+  // A phone left on the table would auto-lock, which counts as leaving the page: keep the screen on during a round.
+  useWakeLock(() => anyOpen);
   const selected = $derived(rounds.find((r) => r.id === selectedRoundId) ?? null);
   const unsaved = $derived(
     rounds
@@ -63,8 +157,10 @@
   } else {
     socket = new QuizSocket(code, "team", cred.token, (msg) => {
       if (msg.type === "state.sync") onState(msg);
+      else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
       else if (msg.type === "answer.saved") {
         saved[msg.questionId] = msg.text;
+        if (pendingDrafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) keepDraft(msg.questionId, null);
         // If they typed nothing new meanwhile, take the server's version (it may have been trimmed).
         if (!timers.has(msg.questionId) && drafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) {
           drafts[msg.questionId] = msg.text;
@@ -77,11 +173,20 @@
 
   function onState(msg: StateSync) {
     const firstSync = sync === null;
+    const prevTb = sync?.myTiebreak;
     const prevCurrent = sync?.current?.id;
     const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
+    const prevMarks = sync?.myMarks ?? {};
+    const prevScore = sync?.myScore ?? 0;
+    const prevPosition = sync?.myPosition;
     sync = msg;
     lastError = null;
     if (msg.you && msg.you.name !== cred!.name) teamCredential.set(code, { ...cred!, name: msg.you.name });
+    const wanted = pendingEmoji.get(code);
+    if (wanted !== null) {
+      pendingEmoji.set(code, null);
+      if (wanted !== msg.teams.find((t) => t.id === msg.you?.teamId)?.emoji) socket?.send({ type: "team.emoji", emoji: wanted });
+    }
 
     const server = msg.myAnswers ?? {};
     const openIds = new Set((msg.rounds ?? []).filter((r) => r.status === "open").flatMap((r) => r.questions.map((q) => q.id)));
@@ -94,20 +199,72 @@
         else if (!timers.has(q.id)) sendAnswer(q.id); // unsaved edit from before a reconnect
       }
     }
+    // Answers typed before a reload that never reached the server: put them back and send them.
+    for (const id of Object.keys(pendingDrafts).map(Number)) {
+      const text = pendingDrafts[id]!;
+      if (!openIds.has(id) || text === (server[id] ?? "")) keepDraft(id, null);
+      else if (firstSync) {
+        drafts[id] = text;
+        sendAnswer(id);
+      }
+    }
+
+    // Reveals: newly marked questions pop, the score counts up to its new total.
+    const marks = msg.myMarks ?? {};
+    const fresh = Object.keys(marks).map(Number).filter((id) => !(id in prevMarks));
+    const score = msg.myScore ?? 0;
+    if (firstSync) scoreTween.set(score, { duration: 0 });
+    else {
+      if (fresh.length) {
+        for (const id of fresh) freshMarks[id] = true;
+        setTimeout(() => {
+          for (const id of fresh) delete freshMarks[id];
+        }, 1500);
+      }
+      if (score > prevScore) scoreBump++;
+      scoreTween.set(score, { duration: motionOk ? 1100 : 0 });
+    }
+    // Final place: count down to it; winners get confetti.
+    if (msg.myPosition && !prevPosition) {
+      placeTween.set(msg.myPosition.of, { duration: 0 });
+      placeTween.set(msg.myPosition.position, { duration: motionOk ? 1600 : 0 });
+    } else if (msg.myPosition) placeTween.set(msg.myPosition.position, { duration: 0 });
+    if (msg.myPosition?.position === 1 && prevPosition?.position !== 1) confetti++;
+
+    // Buzz the phone when the quiz master locks a round the team could still answer. Android only:
+    // iPhone browsers have no vibration API, and Chrome ignores it until the page has been tapped once.
+    // Every phone also gets a ring round the screen (iPhones can't buzz).
+    const newlyLocked = (msg.rounds ?? []).filter((r) => r.status === "locked" && prevOpen.has(r.id));
+    if (newlyLocked.length && !firstSync) {
+      navigator.vibrate?.([200, 100, 200]);
+      if (soundOn) playLockSound();
+      const title = newlyLocked.length === 1 ? `${roundName(newlyLocked[0]!)} locked` : "Rounds locked";
+      lockFlash = { n: (lockFlash?.n ?? 0) + 1, title };
+      clearTimeout(lockFlashTimer);
+      lockFlashTimer = setTimeout(() => (lockFlash = null), LOCK_FLASH_MS);
+    }
 
     // Jump to a newly opened round; otherwise keep the team where they are.
     const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
     const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
-    if (newlyOpened.length && !firstSync) selectedRoundId = newlyOpened[newlyOpened.length - 1]!.id;
+    if (newlyOpened.length && !firstSync) selectRound(newlyOpened[newlyOpened.length - 1]!.id);
     else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
     // During the answers, follow the round on the TV.
-    else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectedRoundId = msg.current.id;
+    else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectRound(msg.current.id);
+
+    tbSending = false;
+    // The tie-breaker has just been put to this team: buzz (Android) and start with an empty box.
+    if (msg.myTiebreak?.inIt && msg.myTiebreak.status === "open" && prevTb?.status !== "open") {
+      if (!firstSync) navigator.vibrate?.([200, 100, 200]);
+      tbDraft = msg.myTiebreak.guess !== undefined ? String(msg.myTiebreak.guess) : "";
+    }
 
     if (pendingAwayEnd !== null && socket?.send({ type: "away.end", hiddenMs: pendingAwayEnd })) pendingAwayEnd = null;
   }
 
   function onInput(questionId: number, text: string) {
     drafts[questionId] = text;
+    keepDraft(questionId, text);
     clearTimeout(timers.get(questionId));
     timers.set(
       questionId,
@@ -132,7 +289,7 @@
   }
 
   function onVisibility() {
-    if (!socket || socket.status === "rejected") return;
+    if (!socket || socket.status === "rejected" || socket.status === "moved") return;
     if (document.visibilityState === "hidden") {
       hiddenAt = Date.now();
       for (const id of [...timers.keys()]) flush(id);
@@ -147,38 +304,116 @@
 
   onDestroy(() => {
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pointerdown", onGesture, { capture: true });
+    document.removeEventListener("keydown", onGesture, { capture: true });
     for (const id of [...timers.keys()]) flush(id);
+    clearTimeout(lockFlashTimer);
     socket?.close();
   });
 
   function rejoin() {
     teamCredential.set(code, null);
+    answerDrafts.set(code, {});
     navigate(`/join/${code}`, true);
+  }
+
+  // ---- team moved to another phone: no "Join again" (that would make a second team) ----
+  let movedBackOpen = $state(false);
+  let movedBackCode = $state("");
+  let movedBackError = $state("");
+  let movedBackBusy = $state(false);
+
+  async function moveBack(e: SubmitEvent) {
+    e.preventDefault();
+    movedBackError = "";
+    movedBackBusy = true;
+    try {
+      const r = await api<{ team: { id: string; name: string }; token: string }>(`/api/quizzes/${code}/rejoin`, {
+        method: "POST",
+        body: JSON.stringify({ rejoinCode: movedBackCode }),
+      });
+      teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+      answerDrafts.set(code, {});
+      location.reload();
+    } catch (err) {
+      movedBackError = (err as ApiError).message;
+    } finally {
+      movedBackBusy = false;
+    }
   }
 </script>
 
 <main class="page team">
   <div class="row" style="justify-content: space-between">
-    <h1 style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
+    <h1 class="team-name" style="font-size: 22px; flex: 1; min-width: 0">
+      {#if myEmoji}<button
+          type="button"
+          class="my-emoji"
+          onclick={() => (pickingEmoji = !pickingEmoji)}
+          aria-expanded={pickingEmoji}
+          aria-label={`Team emoji ${myEmoji}. Tap to change`}
+          data-testid="my-emoji">{myEmoji}</button
+        >{/if}{sync?.you?.name ?? cred?.name ?? ""}
+    </h1>
     {#if socket}
+      <span class="row" style="gap: 10px; flex: none">
+      <button
+        type="button"
+        class="sound"
+        onclick={toggleSound}
+        aria-pressed={soundOn}
+        aria-label={soundOn ? "Lock sound on. Tap to mute" : "Lock sound off. Tap to turn on"}
+        title={soundOn ? "Lock sound on" : "Lock sound off"}
+        data-testid="sound-toggle">{soundOn ? "🔔" : "🔕"}</button
+      >
       <span class="muted row" style="gap: 6px; font-size: 14px" data-testid="save-status">
         <span class="status-dot" class:on={socket.status === "open"}></span>
-        {#if socket.status === "rejected"}
+        {#if socket.status === "moved"}
+          On another phone
+        {:else if socket.status === "rejected"}
           Not registered
         {:else if socket.status !== "open"}
           Offline — reconnecting…
         {:else if unsaved > 0}
           Saving…
         {:else if anyOpen}
-          ✓ All saved
+          <SaveIcon status="saved" size={16} /> All saved
         {:else}
           Connected
         {/if}
       </span>
+      </span>
     {/if}
   </div>
 
-  {#if socket?.status === "rejected"}
+  {#if pickingEmoji && sync}
+    <div class="card stack" data-testid="emoji-card">
+      <b>Pick your team's emoji</b>
+      <EmojiPicker
+        selected={myEmoji}
+        taken={sync.teams.filter((t) => t.id !== sync?.you?.teamId).map((t) => t.emoji)}
+        onpick={pickEmoji}
+      />
+      <span class="muted" style="font-size: 13px">It shows beside your name on the TV. Faded ones are already taken.</span>
+    </div>
+  {/if}
+  {#if socket?.status === "moved"}
+    <div class="card stack" data-testid="team-moved">
+      <p style="margin: 0"><b>{sync?.you?.name ?? cred?.name ?? "Your team"}</b> is now playing on another phone. Carry on
+        there; this phone is no longer your answer sheet.</p>
+      {#if movedBackOpen}
+        <form class="stack" onsubmit={moveBack}>
+          <label for="move-back">Rejoin code from the quiz master</label>
+          <input id="move-back" type="text" inputmode="numeric" autocomplete="one-time-code" bind:value={movedBackCode} maxlength="7" placeholder="123 456" />
+          {#if movedBackError}<p class="error" role="alert">{movedBackError}</p>{/if}
+          <button class="primary" type="submit" disabled={movedBackBusy}>{movedBackBusy ? "Checking…" : "Move my team back here"}</button>
+        </form>
+      {:else}
+        <p class="muted" style="margin: 0">Need this phone back? Ask the quiz master for a rejoin code.</p>
+        <button type="button" onclick={() => (movedBackOpen = true)}>Got a rejoin code?</button>
+      {/if}
+    </div>
+  {:else if socket?.status === "rejected"}
     <div class="card stack">
       <p class="error" role="alert">This phone is no longer registered for quiz {code}.</p>
       <button class="primary" onclick={rejoin}>Join again</button>
@@ -188,18 +423,81 @@
       <p>You're in as <b>{sync.you?.name}</b> for <b>{sync.quiz.title}</b>.</p>
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
+    <section class="lobby stack" data-testid="lobby">
+      <div class="lobby-head">
+        <h2 style="font-size: 18px">Who's here</h2>
+        {#key sync.teams.length}
+          <span class="lobby-count" in:scale={{ start: 0.6, duration: motionOk ? 350 : 0, easing: backOut }} data-testid="lobby-count">
+            {sync.teams.length} team{sync.teams.length === 1 ? "" : "s"} in
+          </span>
+        {/key}
+      </div>
+      <ul class="lobby-teams">
+        {#each sync.teams as t, i (t.id)}
+          <li
+            class:me={t.id === sync.you?.teamId}
+            class:offline={!t.connected}
+            in:scale={{ start: 0.4, duration: motionOk ? 450 : 0, delay: motionOk ? Math.min(i, 12) * 40 : 0, easing: backOut }}
+            data-testid="lobby-team"
+          >
+            {#if t.emoji}<span class="chip-emoji" aria-hidden="true">{t.emoji}</span>{/if}{t.name}{#if t.id === sync.you?.teamId}<span class="you">you</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
   {:else if sync}
+    {#if sync.myTiebreak}
+      {@const tb = sync.myTiebreak}
+      <div class="tiebreak card stack" data-testid="my-tiebreak">
+        {#if !tb.inIt}
+          <b>Tie-breaker for 1st place</b>
+          <span class="muted">The top teams are level. Watch the TV.</span>
+        {:else}
+          <div class="tb-title">⚖️ Tie-breaker for 1st place</div>
+          <p class="tb-q" data-testid="tiebreak-question">{tb.text}</p>
+          {#if tb.status === "open"}
+            <form class="tb-form" onsubmit={sendTiebreak}>
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                bind:value={tbDraft}
+                maxlength="20"
+                placeholder="A number"
+                aria-label="Your tie-breaker answer"
+                data-testid="tiebreak-input"
+              />
+              <button class="primary" type="submit" disabled={tbSending || !tbDraft.trim()}>Send</button>
+            </form>
+            <span class="muted" data-testid="tiebreak-status">
+              {#if tb.guess !== undefined}Sent: <b>{fmtNum(tb.guess)}</b>. You can change it until the quiz master locks it.{:else}Nearest answer wins. Over or under doesn't matter.{/if}
+            </span>
+          {:else if tb.status === "locked"}
+            <span>🔒 Locked. Your answer: <b>{tb.guess === undefined ? "none" : fmtNum(tb.guess)}</b></span>
+          {:else}
+            <span>Answer: <b>{tb.answer === undefined ? "?" : fmtNum(tb.answer)}</b> · you said <b>{tb.guess === undefined ? "nothing" : fmtNum(tb.guess)}</b></span>
+            <b class="tb-result">{tb.closest ? "You were nearest! 🎉" : "Not quite. Watch the TV for the result."}</b>
+          {/if}
+        {/if}
+      </div>
+    {/if}
     {#if sync.myPosition}
       <div class="final card" data-testid="my-position">
-        <div class="place">{sync.myPosition.joint ? "Joint " : ""}{ordinal(sync.myPosition.position)}</div>
+        <div class="place" class:settled={Math.round(placeTween.current) === sync.myPosition.position}>{sync.myPosition.joint ? "Joint " : ""}{ordinal(Math.max(1, Math.round(placeTween.current)))}</div>
         <div>of {sync.myPosition.of} teams · final score <b>{formatMarks(sync.myScore ?? 0)}</b></div>
         {#if sync.myPosition.position === 1}<div class="trophy">🏆 Winners!</div>{/if}
         <div class="muted" style="font-size: 13px">Thanks for playing.</div>
       </div>
     {:else if scoring}
       <div class="score card" data-testid="my-score">
-        <span>Answers are being revealed on the TV</span>
-        <span class="total">Score <b>{formatMarks(sync.myScore ?? 0)}</b></span>
+        {#if marked}
+          <span>Answers are being revealed on the TV</span>
+          <span class="total">Score
+            {#key scoreBump}<b class="score-num" class:bump={scoreBump > 0} data-testid="my-score-total">{shownScore}</b>{/key}
+          </span>
+        {:else}
+          <span data-testid="score-pending">Your score builds as answers are revealed on the TV.</span>
+        {/if}
       </div>
     {/if}
     {#if rounds.length > 1}
@@ -209,25 +507,43 @@
             role="tab"
             aria-selected={r.id === selectedRoundId}
             class:active={r.id === selectedRoundId}
-            onclick={() => (selectedRoundId = r.id)}
+            class:picture={r.type === "picture"}
+            title={`Round ${r.number}: ${roundName(r)}`}
+            data-testid="round-tab"
+            onclick={() => selectRound(r.id)}
           >
-            R{r.number}{r.status === "locked" ? " 🔒" : ""}
+            <span class="tab-no">{r.number}</span>
+            {#if roundIcon(r.type)}<span class="tab-icon" aria-hidden="true">{roundIcon(r.type)}</span>{/if}
+            <span class="tab-name">{roundName(r)}</span>
+            {#if r.status === "locked"}<span aria-label="locked">🔒</span>{/if}
+            {#if r.status === "open" && openCount > 1}<span aria-label="still open">✎</span>{/if}
           </button>
         {/each}
       </div>
     {/if}
 
     {#if selected}
-      <section class="stack">
+      <section class="stack round-body">
         <div>
-          <h2 style="font-size: 18px">Round {selected.number}{selected.title ? ` · ${selected.title}` : ""}</h2>
-          {#if selected.status === "locked"}
-            <p class="muted" data-testid="locked-note">Locked — answers final.</p>
-          {:else}
+          <div class="round-head">
+            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
+            {#if selected.status === "locked"}
+              <span class="locked-badge" data-testid="locked-note"><span aria-hidden="true">🔒</span> Answers are final</span>
+            {/if}
+          </div>
+          {#if selected.status !== "locked"}
             <p class="muted" style="font-size: 14px">Answers save as you type. You can change them until the round is locked.</p>
           {/if}
         </div>
 
+        {#if openCount > 1}
+          <p class="muted" style="font-size: 14px" data-testid="also-open">
+            Still open, marked ✎: {rounds
+              .filter((r) => r.status === "open" && r.id !== selected.id)
+              .map((r) => `${roundIcon(r.type) ? `${roundIcon(r.type)} ` : ""}${roundName(r)}`)
+              .join(", ")}. You can switch tabs and answer any time until it's locked.
+          </p>
+        {/if}
         {#if selected.type === "picture" && selected.status === "open"}
           <p class="muted" style="font-size: 14px">Look at the TV for the full-size pictures.</p>
         {/if}
@@ -246,11 +562,13 @@
               <label for="answer-{q.id}"><b>Q{q.number}</b></label>
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
-                <span class="muted pending">saving…</span>
+                <span class="pending"><SaveIcon status="saving" /></span>
+              {:else if selected.status === "open" && (saved[q.id] ?? "") !== ""}
+                <span class="pending"><SaveIcon status="saved" /></span>
               {/if}
               {#if scoring}
                 {@const r = result(q)}
-                {#if r}<span class="result {r.cls}" data-testid="result-{q.number}">{r.label}</span>{/if}
+                {#if r}<span class="result {r.cls}" class:pop={freshMarks[q.id]} data-testid="result-{q.number}">{r.label}</span>{/if}
               {/if}
             </span>
             {#if q.text}<p class="qtext" data-testid="qtext-{q.number}">{q.text}</p>{/if}
@@ -282,26 +600,130 @@
       </button>
     {/if}
     {#if anyOpen}
-      <p class="muted away-note">Leaving this page during a round is logged and shown on the TV.</p>
+      <p class="muted away-note">The screen stays on while a round is open. Leaving this page (or locking the phone) is logged and shown on the TV.</p>
     {/if}
   {:else}
     <p class="muted">Connecting…</p>
   {/if}
+  <Confetti fire={confetti} />
+  {#if lockFlash}
+    {#key lockFlash.n}
+      <div class="lock-flash" role="status" data-testid="lock-flash">
+        <div class="lock-ring" aria-hidden="true"></div>
+        <div class="lock-pill">
+          <span class="lock-title">🔒 {lockFlash.title}</span>
+          <span class="lock-sub">Answers are final</span>
+        </div>
+      </div>
+    {/key}
+  {/if}
 </main>
 
 <style>
-  .round-tabs {
+  /* Round locked: one flash of a glowing ring hugging the screen edge, plus a note at the top. Taps go through it. */
+  .lock-flash {
+    --lock-colour: #e8650c; /* colour-ok: dark orange in every theme, Josh's pick */
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    pointer-events: none;
+    animation: lock-fade 4.5s ease-out forwards;
+  }
+  .lock-ring {
+    position: absolute;
+    inset: 0;
+    border: 5px solid var(--lock-colour);
+    border-radius: 22px;
+    box-shadow:
+      inset 0 0 6px 1px var(--lock-colour),
+      inset 0 0 24px 2px var(--lock-colour);
+  }
+  .lock-pill {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: fit-content;
+    transform: translateY(-50%);
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 48px);
+    padding: 14px 26px;
+    border-radius: 999px;
+    border: 2px solid var(--lock-colour);
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow: 0 4px 24px var(--overlay);
+    text-align: center;
+  }
+  .lock-title {
+    font-size: 17px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .lock-sub {
+    font-size: 13px;
+    opacity: 0.85;
+  }
+  @keyframes lock-fade {
+    0% { opacity: 0; }
+    4% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  /* A grid rather than a scrolling strip, so every round (the picture round above all) stays in view. */
+  .round-tabs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
     gap: 6px;
-    overflow-x: auto;
   }
   .round-tabs button {
-    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: left;
+  }
+  .round-tabs .tab-no {
+    font-size: 12px;
+    opacity: 0.7;
+  }
+  .round-tabs .tab-name {
+    flex: 1;
+    min-width: 0;
+    /* Long names wrap to two lines before they're cut short. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .round-tabs button.picture:not(.active) {
+    border-color: var(--accent);
   }
   .round-tabs button.active {
     background: var(--accent);
     color: var(--accent-ink);
     border-color: transparent;
+  }
+  .round-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .locked-badge {
+    flex-shrink: 0;
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .answer {
     display: flex;
@@ -321,6 +743,17 @@
   .answer input:disabled {
     opacity: 0.75;
   }
+  /* Bold, so the team name stands out from the round title below it. */
+  .team-name {
+    font-family: var(--team-name-font, var(--font-display));
+    font-weight: var(--team-name-weight, bold);
+  }
+  .tiebreak { border: 2px solid var(--accent-line-strong); gap: 10px; }
+  .tb-title { font-weight: 700; font-size: 18px; }
+  .tb-q { margin: 0; font-size: 20px; line-height: 1.3; }
+  .tb-form { display: flex; gap: 8px; }
+  .tb-form input { flex: 1; min-width: 0; font-size: 20px; }
+  .tb-result { font-size: 18px; }
   .final {
     text-align: center;
     display: flex;
@@ -376,7 +809,56 @@
   }
   .pending {
     margin-left: auto;
-    font-size: 12px;
+    display: inline-flex;
+  }
+  .my-emoji { min-height: 0; padding: 0 6px 0 0; margin: 0; border: none; background: none; font-size: 1em; line-height: 1; vertical-align: baseline; }
+  .chip-emoji { margin-right: 6px; }
+  .sound { min-height: 0; padding: 2px 6px; font-size: 16px; line-height: 1; background: none; border: none; }
+  /* Switching rounds (View Transitions): the round slides out one way and the next slides in. */
+  .round-body { view-transition-name: round-body; }
+  :global(::view-transition-old(round-body)) { animation: 220ms cubic-bezier(0.4, 0, 1, 1) both vt-out; }
+  :global(::view-transition-new(round-body)) { animation: 320ms cubic-bezier(0, 0, 0.2, 1) both vt-in; }
+  :global(:root[data-round-dir="prev"]::view-transition-old(round-body)) { animation-name: vt-out-prev; }
+  :global(:root[data-round-dir="prev"]::view-transition-new(round-body)) { animation-name: vt-in-prev; }
+  :global(::view-transition-group(root)) { animation-duration: 250ms; }
+  @keyframes -global-vt-out { to { opacity: 0; transform: translateX(-18%); } }
+  @keyframes -global-vt-in { from { opacity: 0; transform: translateX(18%); } }
+  @keyframes -global-vt-out-prev { to { opacity: 0; transform: translateX(18%); } }
+  @keyframes -global-vt-in-prev { from { opacity: 0; transform: translateX(-18%); } }
+  /* A newly revealed mark springs in. */
+  .result.pop { animation: mark-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes mark-pop {
+    0% { transform: scale(0.2) rotate(-12deg); opacity: 0; }
+    60% { transform: scale(1.18) rotate(3deg); opacity: 1; }
+    100% { transform: none; }
+  }
+  .score-num { display: inline-block; font-variant-numeric: tabular-nums; }
+  .score-num.bump { animation: score-bump 0.7s ease-out; }
+  @keyframes score-bump {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.35); color: var(--good); }
+    100% { transform: scale(1); }
+  }
+  .final .place:not(.settled) { opacity: 0.7; }
+  .final .place.settled { animation: place-land 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes place-land { from { transform: scale(1.25); } to { transform: none; } }
+  .lobby-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .lobby-count { display: inline-block; font-size: 14px; color: var(--muted); }
+  .lobby-teams { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .lobby-teams li {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    transition: opacity 0.4s;
+  }
+  .lobby-teams li.me { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .lobby-teams li.offline { opacity: 0.45; }
+  .lobby-teams .you { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    .result.pop, .score-num.bump, .final .place.settled { animation: none; }
   }
   .thumb {
     width: 64px;

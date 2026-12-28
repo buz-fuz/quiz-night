@@ -8,8 +8,8 @@ See [PLAN.md](PLAN.md) for the full plan and [the wireframes](https://claude.ai/
 
 | Path | Who |
 |---|---|
-| `/tv/CODE` | Venue TV: QR code, teams joined (later: pictures, reveal, scoreboard) |
-| `/join/CODE` | Team phone: enter team name (the QR code points here) |
+| `/tv/CODE#key=…` | Venue TV. Needs the quiz's TV key (in the admin page's **Open TV screen** link) or a browser signed in as quiz master |
+| `/join/CODE#k=…` | Team phone: the TV's QR code points here and its key lets the team straight in. `/join/CODE` without the key only asks to join; the quiz master lets them in from the Teams tab |
 | `/team/CODE` | Team phone: answer sheet |
 | `/admin` | Quiz master: PIN login, create and manage quizzes |
 

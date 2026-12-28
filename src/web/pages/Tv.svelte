@@ -9,12 +9,15 @@
   import type { Reaction } from "../lib/mascot";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
+  import TvExplainer from "../components/TvExplainer.svelte";
   import TvDivider from "../components/TvDivider.svelte";
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
+  import TvTiebreak from "../components/TvTiebreak.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
+  import { adminToken, takeFromHash, tvKey } from "../lib/storage";
   import { useQuizTheme } from "../lib/theme.svelte";
   import { useWakeLock } from "../lib/wakeLock.svelte";
 
@@ -30,24 +33,57 @@
   let entered = $state("");
   let socket = $state<QuizSocket | null>(null);
 
-  const joinUrl = code ? `${location.origin}/join/${code}` : "";
-
   if (code) {
-    socket = new QuizSocket(code, "tv", null, (msg) => {
-      if (msg.type === "state.sync") sync = msg;
-      else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
-      else if (msg.type === "away.updated" && sync) sync.away = msg.away;
-    });
-    QRCode.toString(joinUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((svg) => (qrSvg = svg));
+    // The admin page's link carries the TV key in the fragment; keep it so a reload still works.
+    const fromLink = takeFromHash("key");
+    if (fromLink) tvKey.set(code, fromLink);
+    socket = new QuizSocket(
+      code,
+      "tv",
+      adminToken.get(),
+      (msg) => {
+        if (msg.type === "state.sync") sync = msg;
+        else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
+        else if (msg.type === "away.updated" && sync) sync.away = msg.away;
+      },
+      fromLink ?? tvKey.get(code),
+    );
   }
   onDestroy(() => socket?.close());
 
+  /** Joining by QR code: the code carries the quiz's join key, which the server checks. */
+  const joinOpen = $derived(sync?.joining?.open ?? false);
+  /** The quiz master has put the QR code up over whatever is on screen. */
+  const qrOverlay = $derived(joinOpen && !!sync?.joining?.showQr);
+  const joinUrl = $derived(
+    code && sync?.joining?.key ? `${location.origin}/join/${code}#k=${encodeURIComponent(sync.joining.key)}` : "",
+  );
+  $effect(() => {
+    const url = joinUrl;
+    if (!url) {
+      qrSvg = "";
+      return;
+    }
+    QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((svg) => {
+      if (url === joinUrl) qrSvg = svg;
+    });
+  });
+
   const current = $derived(sync?.current ?? null);
+  /** A picture round kept on the TV while other rounds are asked takes over from the current round. */
+  const pictureRound = $derived(sync?.pinned ?? current);
   const pictureMode = $derived(
-    !!current && current.type === "picture" && current.status === "open" && !!current.pictures?.length,
+    !!pictureRound && pictureRound.type === "picture" && pictureRound.status === "open" && !!pictureRound.pictures?.length,
+  );
+  /** With a kept picture round up: the other round being asked, and how far it has got. */
+  const alsoAsking = $derived(
+    sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
   );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
+  /** Team emojis by team id, for the answer cards and the scoreboard. */
+  const emojis = $derived(Object.fromEntries((sync?.teams ?? []).filter((t) => t.emoji).map((t) => [t.id, t.emoji])));
   /** Away counts for the round on screen, most absences first. */
+  const AWAY_CHIPS = 8;
   const awayRows = $derived(
     (sync?.away ?? [])
       .filter((a) => a.roundId === current?.id && teamName.has(a.teamId))
@@ -95,9 +131,19 @@
   }
 </script>
 
-{#if !code}
+{#if code && socket?.status === "rejected"}
   <main class="page">
     <h1>TV screen</h1>
+    <div class="card stack">
+      <p class="error" role="alert">This screen isn't set up to show quiz {code}.</p>
+      <p>On the quiz master page, use <b>Open TV screen</b>, or copy that link to this screen's browser.</p>
+    </div>
+  </main>
+{:else if !code}
+  <main class="page">
+    <h1>TV screen</h1>
+    <p class="muted">Easiest: on the quiz master page, use <b>Open TV screen</b>. Typing the code here only works in a browser
+      signed in as quiz master.</p>
     <form class="card stack" onsubmit={pick}>
       <label for="tvcode">Quiz code</label>
       <input id="tvcode" type="text" bind:value={entered} maxlength="4" autocapitalize="characters" placeholder="ABCD" />
@@ -107,19 +153,21 @@
 {:else}
   {#snippet awayStrip()}
     <footer class="away" data-testid="tv-away">
-      <span class="away-label">Away from the quiz page:</span>
+      <span class="away-label">Left quiz:</span>
       {#if awayRows.length === 0}
         <span class="muted-tv">nobody</span>
       {:else}
-        {#each awayRows as a (a.teamId)}
+        <!-- Kept to a couple of lines so the questions or pictures above keep their room. -->
+        {#each awayRows.slice(0, AWAY_CHIPS) as a (a.teamId)}
           <span class="away-chip" class:now={a.awayNow} title={formatDuration(a.totalMs)}>
-            {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · away now" : ""}
+            {teamName.get(a.teamId)} <b>{a.count}×</b>{a.awayNow ? " · now" : ""}
           </span>
         {/each}
+        {#if awayRows.length > AWAY_CHIPS}<span class="muted-tv">and {awayRows.length - AWAY_CHIPS} more</span>{/if}
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider}>
+  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider || !!sync?.tiebreak}>
     {#if theme && animationOf(theme) === "fireworks"}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {:else if theme && animationOf(theme) === "flakes"}
@@ -130,6 +178,21 @@
     {#if sync?.quiz.mascot}
       <Mascot level={motion} small={busy} {cue} />
     {/if}
+    {#if sync?.explainer}
+      <TvExplainer teams={sync.teams} />
+    {/if}
+    {#if qrOverlay}
+      <div class="qr-overlay" data-testid="tv-qr-overlay">
+        <div class="qr-card">
+          <div class="qr big" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+          <div class="qr-text">
+            <div class="qr-title">Scan to join</div>
+            <div>New phone for your team? Scan, then tap <b>Got a rejoin code?</b></div>
+            <div class="qr-code">Can't scan? Go to {location.host} and ask to join with code <b>{code}</b></div>
+          </div>
+        </div>
+      </div>
+    {/if}
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
@@ -139,22 +202,33 @@
       </div>
     </header>
 
-    {#if sync?.scoreboard}
-      <TvScoreboard board={sync.scoreboard} />
+    {#if sync?.tiebreak}
+      <TvTiebreak tb={sync.tiebreak} />
+    {:else if sync?.scoreboard}
+      <TvScoreboard board={sync.scoreboard} {emojis} />
     {:else if sync?.divider}
       <TvDivider divider={sync.divider} />
     {:else if sync?.answersView}
-      <TvAnswers code={code!} view={sync.answersView} />
-    {:else if current && pictureMode}
+      <TvAnswers code={code!} view={sync.answersView} {emojis} />
+    {:else if pictureRound && pictureMode}
       <section class="picture-round">
         <div class="pic-head">
-          <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""} — write your answers on your phones</span>
+          <span>
+            <b>Round {pictureRound.number}</b>{pictureRound.title ? ` · ${pictureRound.title}` : ""} — {sync?.pinned ? "answer on your phones any time" : "write your answers on your phones"}
+            {#if alsoAsking}
+              <span class="also" data-testid="tv-also-asking">
+                · Now on your phones: Round {alsoAsking.number}{alsoAsking.shown?.length
+                  ? `, question ${alsoAsking.shown.at(-1)!.number}`
+                  : ""}
+              </span>
+            {/if}
+          </span>
           <span class="late">
-            Late? Join at {location.host} · code <b>{code}</b>
+            {#if joinOpen}Late? Join at {location.host} · code <b>{code}</b>{:else}Joining is closed{/if}
             <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
           </span>
         </div>
-        <TvPictures code={code!} {current} />
+        <TvPictures code={code!} current={pictureRound} />
       </section>
       {@render awayStrip()}
     {:else if current && questionList}
@@ -169,24 +243,31 @@
         {:else}
           <div class="round-state" data-testid="tv-round-state">Round {current.number} locked — answers are in</div>
         {/if}
-        <div class="mini-join">
-          <div class="qr small" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
-          <div>Late? Scan to join<br /><b>{code}</b></div>
-        </div>
+        {#if joinOpen}
+          <div class="mini-join">
+            <div class="qr small" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+            <div>Late? Scan to join<br /><b>{code}</b></div>
+          </div>
+        {/if}
       </section>
       {@render awayStrip()}
     {:else}
       <section class="body">
         <div class="join">
-          <div class="qr" aria-label={`QR code for ${joinUrl}`} role="img">{@html qrSvg}</div>
-          <div class="url">Scan to join, or go to<br /><b>{location.host}</b></div>
-          <div class="code">Quiz code <b>{code}</b></div>
+          {#if joinOpen || !sync}
+            <div class="qr" aria-label="QR code to join" role="img">{@html qrSvg}</div>
+            <div class="url">Scan to join</div>
+            <div class="code">Can't scan? Go to <b class="host">{location.host}</b><br />and ask to join with code <b>{code}</b></div>
+          {:else}
+            <div class="url">Joining is closed</div>
+            <div class="code">Arrived late? Ask the quiz master.</div>
+          {/if}
         </div>
         <div class="teams">
           <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
           <div class="grid">
             {#each sync?.teams ?? [] as t (t.id)}
-              <div class="team" class:offline={!t.connected}>{t.name}</div>
+              <div class="team" class:offline={!t.connected}>{#if t.emoji}<span class="team-emoji" aria-hidden="true">{t.emoji}</span>{/if}{t.name}</div>
             {/each}
           </div>
         </div>
@@ -222,17 +303,21 @@
   .qr :global(svg) { width: 100%; height: 100%; display: block; }
   .url { font-size: 1.4rem; text-align: center; }
   .code { font-size: 1.3rem; color: var(--tv-ink-3); }
+  .code { text-align: center; line-height: 1.5; }
+  .code b.host { font-size: inherit; letter-spacing: normal; margin: 0; }
   .code b { font-size: 2.2rem; color: var(--tv-ink); letter-spacing: 0.3em; margin-left: 8px; }
   .teams { flex: 1; display: flex; flex-direction: column; gap: 16px; }
   .teams h2 { font-size: 1.8rem; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .team { padding: 16px 20px; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
   .team.offline { opacity: 0.55; }
+  .team-emoji { margin-right: 0.4em; }
   .tv.pictures { height: 100vh; overflow: hidden; padding: var(--tv-compact-pad); gap: 1.5vh; }
   .tv.pictures::before { background: var(--tv-corners-compact); }
   .tv.pictures header { display: none; }
   .picture-round { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: var(--tv-ink-2); }
+  .pic-head .also { color: var(--tv-ink); }
   .pic-head .late { font-size: 1.1rem; color: var(--tv-muted); }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
   .round-no { font-family: var(--font-display); font-size: 7rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); line-height: 1; color: var(--tv-heading); }
@@ -241,11 +326,18 @@
   .round-state.open { color: var(--tv-good-text); }
   .mini-join { position: absolute; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; font-size: 1.1rem; color: var(--tv-ink-3); text-align: left; }
   .mini-join b { font-size: 1.6rem; letter-spacing: 0.2em; color: var(--tv-ink); }
+  .qr-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: color-mix(in srgb, var(--tv-bg) 75%, transparent); }
+  .qr-card { display: flex; gap: 4vw; align-items: center; max-width: 86vw; padding: 4vh 4vw; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 20px; color: var(--tv-ink); }
+  .qr.big { width: min(56vh, 40vw); flex: none; }
+  .qr-text { display: flex; flex-direction: column; gap: 2vh; font-size: 1.6rem; max-width: 34vw; }
+  .qr-title { font-family: var(--font-display); font-size: 3.4rem; color: var(--tv-heading); line-height: 1.1; }
+  .qr-code { color: var(--tv-ink-3); font-size: 1.3rem; }
+  .qr-code b { font-size: 2rem; letter-spacing: 0.2em; color: var(--tv-ink); }
   .qr.small { width: 14vh; padding: 6px; border-radius: 8px; }
-  .away { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .away { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 1.05rem; }
   .away-label { color: var(--tv-muted); }
   .muted-tv { color: var(--tv-faint); }
-  .away-chip { padding: 4px 12px; border-radius: 999px; background: var(--tv-away-bg); border: 1px solid var(--tv-away-edge); color: var(--tv-away-ink); }
+  .away-chip { padding: 2px 10px; border-radius: 999px; background: var(--tv-away-bg); border: 1px solid var(--tv-away-edge); color: var(--tv-away-ink); }
   .away-chip.now { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); color: var(--tv-bad-text); }
   footer { font-size: 1.3rem; color: var(--tv-ink-3); border-top: 1px solid var(--tv-rule); padding-top: 14px; }
 </style>

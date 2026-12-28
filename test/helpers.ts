@@ -30,8 +30,21 @@ export async function createQuiz(title = "Test Quiz"): Promise<string> {
   return ((await res.json()) as { quiz: { code: string } }).quiz.code;
 }
 
+export async function quizKeys(code: string) {
+  const ns = (env as unknown as Env).QUIZ_ROOM;
+  const keys = await ns.get(ns.idFromName(code)).keysForTest();
+  if (!keys) throw new Error("no quiz");
+  return keys;
+}
+
+/** Joins the way a phone that scanned the QR code does. */
 export async function joinTeam(code: string, name: string) {
-  return post(`/api/quizzes/${code}/teams`, { name });
+  return post(`/api/quizzes/${code}/teams`, { name, key: (await quizKeys(code)).joinKey });
+}
+
+/** Opens the TV view with the quiz's TV key, as the link from the admin page does. */
+export async function tvSocket(code: string) {
+  return openSocket(code, `role=tv&key=${encodeURIComponent((await quizKeys(code)).tvKey)}`);
 }
 
 /** Opens a WebSocket and collects messages; `next()` waits for the next one. */

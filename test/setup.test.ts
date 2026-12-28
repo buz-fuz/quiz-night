@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatMarks, isValidMaxMarks, type StateSync } from "../src/shared/protocol";
-import { adminSocket, createQuiz, joinTeam, openSocket, post } from "./helpers";
+import { adminSocket, createQuiz, joinTeam, openSocket, post, tvSocket } from "./helpers";
 
 describe("marks helpers", () => {
   it("accepts ½-step marks up to 20", () => {
@@ -85,7 +85,7 @@ describe("quiz setup", () => {
   it("never sends questions or answers to the TV or teams", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     admin.send({ type: "round.add", roundType: "picture", title: "Pictures" });
     await admin.nextState();
@@ -96,7 +96,7 @@ describe("quiz setup", () => {
 
   it("refuses setup messages from the TV and teams", async () => {
     const code = await createQuiz();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     tv.send({ type: "round.add", roundType: "standard" });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });
@@ -138,16 +138,42 @@ describe("team management", () => {
     expect(moved.team).toEqual({ id: teamId, name: "Movers" });
     expect(moved.token).not.toBe(token);
 
-    // Old phone is cut off; new token works; code can't be reused.
-    expect(await oldPhone.closed).toBe(4003);
+    // Old phone is told its team moved (not offered "Join again"); new token works; code can't be reused.
+    expect(await oldPhone.nextOf("error")).toMatchObject({ code: "team_moved" });
+    expect(await oldPhone.closed).toBe(4004);
+    const oldAgain = await openSocket(code, `role=team&token=${token}`);
+    expect(await oldAgain.next()).toMatchObject({ type: "error", code: "team_moved", message: expect.stringContaining("Movers") });
+    expect(await oldAgain.closed).toBe(4004);
     const newPhone = await openSocket(code, `role=team&token=${moved.token}`);
     expect((await newPhone.nextState()).you?.name).toBe("Movers");
     expect((await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: rejoin.code })).status).toBe(400);
   });
 
+  it("lets a team move back to its old phone, and forgets moved phones when the team is removed", async () => {
+    const { code, teamId, token, admin } = await setupTeam();
+    const rejoinCode = async () => {
+      admin.send({ type: "team.rejoinCode", teamId });
+      return (await admin.latestState()).teams.find((t) => t.id === teamId)!.rejoin!.code;
+    };
+    const first = (await (await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: await rejoinCode() })).json()) as { token: string };
+    const back = (await (await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: await rejoinCode() })).json()) as { token: string };
+    // Both earlier tokens now count as moved; the newest one plays.
+    for (const t of [token, first.token]) {
+      const s = await openSocket(code, `role=team&token=${t}`);
+      expect(await s.closed).toBe(4004);
+    }
+    const live = await openSocket(code, `role=team&token=${back.token}`);
+    await live.nextState();
+
+    admin.send({ type: "team.remove", teamId });
+    expect(await live.closed).toBe(4003);
+    const gone = await openSocket(code, `role=team&token=${token}`);
+    expect(await gone.closed).toBe(4003);
+  });
+
   it("does not show rejoin codes to the TV", async () => {
     const { code, teamId, admin } = await setupTeam();
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     await tv.nextState();
     admin.send({ type: "team.rejoinCode", teamId });
     await admin.nextState();
@@ -157,7 +183,7 @@ describe("team management", () => {
 
   it("throttles rejoin code guessing", async () => {
     const code = await createQuiz();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 20; i++) {
       expect((await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: "000000" })).status).toBe(400);
     }
     expect((await post(`/api/quizzes/${code}/rejoin`, { rejoinCode: "000000" })).status).toBe(429);

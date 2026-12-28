@@ -1,12 +1,23 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
+  import { offlineWarning } from "../lib/offline";
   import { untrack } from "svelte";
-  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout } from "../../shared/protocol";
+  import { roundStatusText } from "../lib/stage";
+  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
   const rounds = $derived(sync.setup?.rounds ?? []);
   let selectedId = $state<number | null>(untrack(() => sync.current?.id ?? sync.setup?.rounds[0]?.id ?? null));
+  // Follow the round on the TV: when a new round is opened, show it (the quiz master can still look back at others).
+  let followedId = untrack(() => sync.current?.id ?? null);
+  $effect(() => {
+    const id = sync.current?.id ?? null;
+    if (id !== null && id !== followedId) {
+      followedId = id;
+      selectedId = id;
+    }
+  });
   let awayDetail = $state<string | null>(null);
   /** Round open/lock buttons: the Next button does this in order, so they're tucked away. */
   let manual = $state(false);
@@ -18,6 +29,13 @@
   const openCount = $derived(rounds.filter((r) => r.status === "open").length);
   const lockedCount = $derived(rounds.filter((r) => r.status === "locked").length);
   const pendingCount = $derived(rounds.filter((r) => r.status === "pending").length);
+
+  /** Manual lock: same offline check as the Next button. */
+  function lock(m: AdminMessage) {
+    const w = offlineWarning(sync.teams);
+    if (w && !confirm(`Lock anyway?\n\n${w}`)) return;
+    send(m);
+  }
 
   function startAnswers() {
     const note = pendingCount ? ` ${pendingCount} unasked round${pendingCount === 1 ? "" : "s"} will be skipped.` : "";
@@ -55,10 +73,15 @@
     selected?.type === "picture" ? selected.questions.filter((q) => !q.image).length : 0,
   );
   const shownIds = $derived(new Set(isCurrent ? (sync.current?.shown ?? []).map((s) => s.questionId) : []));
-  const tvIndex = $derived(isCurrent ? (sync.current?.tvPicture ?? 0) : 0);
+  /** The picture round on the TV: one kept there while other rounds are asked, or else the current round. */
+  const tvPictures = $derived(sync.pinned ?? (sync.current?.type === "picture" ? sync.current : null));
+  const tvRound = $derived(rounds.find((r) => r.id === tvPictures?.id) ?? null);
+  const onTv = $derived(!!selected && tvPictures?.id === selected.id);
+  const tvIndex = $derived(onTv ? (tvPictures?.tvPicture ?? 0) : 0);
 
+  // Arrow keys step the pictures on the TV, whichever round is selected here.
   function step(delta: number) {
-    if (isCurrent && selected?.tvLayout === "single") send({ type: "tv.picture", step: delta });
+    if (tvRound?.tvLayout === "single") send({ type: "tv.picture", step: delta });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -96,13 +119,13 @@
     {#each rounds as r (r.id)}
       <div class="round" class:sel={r.id === selected?.id}>
         <button class="pick" onclick={() => (selectedId = r.id)}>
-          <span>R{r.number}{r.title ? ` · ${r.title}` : ""}</span>
-          <span class="chip {r.status}">{r.status}</span>
+          <span>{roundLabel(r)}</span>
+          <span class="chip {r.status}">{roundStatusText[r.status] ?? r.status}</span>
         </button>
         {#if !manual}
           <!-- open/lock under Manual controls -->
         {:else if r.status === "open"}
-          <button onclick={() => send({ type: "round.lock", roundId: r.id })}>Lock</button>
+          <button onclick={() => lock({ type: "round.lock", roundId: r.id })}>Lock</button>
         {:else}
           <button
             class:primary={r.status === "pending"}
@@ -118,7 +141,7 @@
       {manual ? "▾" : "▸"} Manual controls
     </button>
     {#if manual}
-    <button disabled={openCount === 0} onclick={() => send({ type: "round.lockAll" })}>Lock all open rounds</button>
+    <button disabled={openCount === 0} onclick={() => lock({ type: "round.lockAll" })}>Lock all open rounds</button>
     <div class="answers-box">
       <button
         class="primary"
@@ -151,14 +174,23 @@
             {/each}
           </div>
           {#if selected.tvLayout === "single"}
-            <button disabled={!isCurrent} onclick={() => step(-1)} aria-label="Previous picture">◀</button>
+            <button disabled={!onTv} onclick={() => step(-1)} aria-label="Previous picture">◀</button>
             <span data-testid="tv-picture-pos">
-              {isCurrent ? `Picture ${tvIndex + 1} of ${selected.questions.length}` : "Open this round to step through"}
+              {onTv ? `Picture ${tvIndex + 1} of ${selected.questions.length}` : "Open this round to step through"}
             </span>
-            <button disabled={!isCurrent} onclick={() => step(1)} aria-label="Next picture">▶</button>
+            <button disabled={!onTv} onclick={() => step(1)} aria-label="Next picture">▶</button>
             <span class="muted" style="font-size: 13px">or ← / → keys</span>
           {/if}
         </div>
+        <label class="keep" data-testid="keep-on-tv">
+          <input
+            type="checkbox"
+            checked={selected.keepOnTv}
+            disabled={selected.status === "locked" || sync.quiz.phase === "answers" || sync.quiz.phase === "finished"}
+            onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
+          />
+          Keep on the TV for the rest of the quiz: stays open on the phones while the other rounds are asked, and Next locks it last
+        </label>
         {#if missingPictures > 0}
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
         {/if}
@@ -203,7 +235,7 @@
                   </th>
                 {/each}
                 <th>Done</th>
-                <th>Away</th>
+                <th>Left quiz</th>
               </tr>
             </thead>
             <tbody>
@@ -285,6 +317,8 @@
   .seg button:last-child { border-radius: 0 8px 8px 0; }
   .seg button + button { border-left: none; }
   .seg button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .keep { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+  .keep input { margin-top: 3px; }
   .warn { color: var(--bad); margin: 0; font-size: 14px; }
   .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }

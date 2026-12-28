@@ -1,16 +1,18 @@
 // Running the night with one button. Works out the next step from where the quiz is, and takes it:
 //
 // Asking, for each round in order:   divider → open round → show each question → lock
+//                                    (a picture round kept on the TV stays open; it's locked after the last round)
 // Then:                               start the answers
 // Answers, for each round as asked:  divider → each question (show, then reveal answers) → running scores
 // Then:                               final scoreboard, one place at a time
 //
 // Every step is also available by hand elsewhere; this only chains them.
 
-import type { Divider, NextStep, RoundStatus, RoundType } from "../shared/protocol";
+import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
 import * as answers from "./answers";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
+import * as tiebreak from "./tiebreak";
 
 type Result = string | null;
 
@@ -26,7 +28,10 @@ type QuizRow = {
   scoreboard_round_id: number | null;
 };
 
-type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus };
+type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus; keep_on_tv: number };
+
+const tieText = (t: { names: string[]; points: number }) =>
+  `Tie for 1st: ${t.names.slice(0, -1).join(", ")} and ${t.names.at(-1)} on ${formatMarks(t.points)} point${t.points === 1 ? "" : "s"}.`;
 
 const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` (${r.title})` : ""}`;
 
@@ -41,10 +46,30 @@ function quiz(sql: SqlStorage): QuizRow {
 function rounds(sql: SqlStorage): (RoundRow & { questions: number })[] {
   return sql
     .exec<RoundRow & { questions: number }>(
-      `SELECT r.id, r.number, r.title, r.type, r.status, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
+      `SELECT r.id, r.number, r.title, r.type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
        FROM round r ORDER BY r.number`,
     )
     .toArray();
+}
+
+/** Answers still to mark for these questions: every team needs a mark on each (a blank counts too). */
+function unmarked(sql: SqlStorage, questionIds: number[]): number {
+  if (!questionIds.length) return 0;
+  const teams = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM team").one().n;
+  const ids = questionIds.join(",");
+  const marked = sql
+    .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM answer a JOIN team t ON t.id = a.team_id WHERE a.question_id IN (${ids}) AND a.marks_awarded IS NOT NULL`)
+    .one().n;
+  return Math.max(0, teams * questionIds.length - marked);
+}
+
+const unmarkedText = (n: number, where: string) =>
+  `${n} answer${n === 1 ? "" : "s"} ${where} ${n === 1 ? "isn't" : "aren't"} marked yet. Unmarked answers score 0. Mark them first (✓ ½ ✗), or carry on anyway.`;
+
+/** Adds an unmarked-answers warning (with a confirm) to a step that moves on from marking. */
+function guardMarks(step: Step, n: number, where: string): Step {
+  if (!n) return step;
+  return { ...step, warning: [unmarkedText(n, where), step.warning].filter(Boolean).join(" "), confirm: true };
 }
 
 function setDivider(sql: SqlStorage, roundId: number | null): void {
@@ -61,9 +86,12 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
   const all = rounds(sql);
   const divider = all.find((r) => r.id === q.divider_round_id);
   if (divider?.status === "pending") {
-    return { label: `Open ${roundName(divider)} on the phones`, run: () => asking.openRound(sql, divider.id, now) };
+    return { label: `Open ${roundName(divider)} on the phones`, detail: divider.type === "picture" ? "Puts the pictures on the TV and lets teams type answers on their phones." : "Lets teams type answers on their phones. The TV shows the questions as you show them.", run: () => asking.openRound(sql, divider.id, now) };
   }
-  const open = all.find((r) => r.status === "open");
+  // A picture round kept on the TV stays open while the rounds after it are asked, and is locked
+  // last, once nothing else is left to ask.
+  const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
+  const open = all.find((r) => r.status === "open" && !kept(r));
   if (open) {
     if (open.type === "standard") {
       const unshown = sql
@@ -73,24 +101,30 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         )
         .toArray()[0];
       if (unshown) {
-        return { label: `Show question ${unshown.number} on screen`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        return { label: `Show question ${unshown.number} on screen`, detail: `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
       }
     }
-    return { label: `Lock ${roundName(open)}`, run: () => asking.lockRound(sql, open.id, now) };
+    return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
   }
   const pending = all.find((r) => r.status === "pending" && r.questions > 0);
   if (pending) {
     return {
       label: `Introduce ${roundName(pending)}`,
+      detail: "Puts this round's title card on the TV. Phones don't change until you open it.",
       run: () => {
         setDivider(sql, pending.id);
         return null;
       },
     };
   }
+  const keptOpen = all.find((r) => r.status === "open");
+  if (keptOpen) {
+    return { label: `Lock ${roundName(keptOpen)}`, detail: "Every other round is asked. This locks the picture round too, ready for the answers.", run: () => asking.lockRound(sql, keptOpen.id, now) };
+  }
   if (all.some((r) => r.status === "locked")) {
     return {
       label: "Start the answers",
+      detail: "Ends the asking and puts the answers title card for the first round on the TV.",
       run: () => {
         const err = answers.startAnswers(sql);
         if (err) return err;
@@ -114,13 +148,55 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   if (q.tv_scoreboard === "final") {
     const board = scoring.scoreboard(sql);
     if (board?.complete) return null;
-    return { label: "Reveal the next place", run: () => scoring.stepFinal(sql, false) };
+    const tb = tiebreak.status(sql);
+    if (tb === "open") return { label: "Lock the tie-breaker", detail: "Stops the tied teams changing their guesses.", run: () => tiebreak.lock(sql) };
+    if (tb === "locked") return { label: "Reveal the tie-breaker answer", detail: "Shows the answer and each team's guess on the TV. The nearest guess takes 1st.", run: () => tiebreak.reveal(sql) };
+    const tie = scoring.firstPlaceTie(sql);
+    // The next press reveals 1st when every place below it is already showing.
+    const ranked = scoring.standings(sql);
+    const top = ranked.filter((r) => r.position === 1);
+    const firstNext = (board?.rows.length ?? 0) >= ranked.length - top.length;
+    if (tie && firstNext && tb === "none" && tiebreak.isReady(sql)) {
+      return {
+        label: "Ask the tie-breaker",
+        detail: "Puts the tie-breaker question on the TV and on the tied teams' phones.",
+        warning: `${tieText(tie)} Next puts the tie-breaker question on the TV and on their phones; the nearest answer takes 1st.`,
+        run: () => tiebreak.ask(sql, top.map((t) => t.teamId)),
+      };
+    }
+    if (tie && firstNext) {
+      return {
+        label: "Reveal the joint winners",
+        detail: "Shows 1st place on the TV and finishes the quiz.",
+        warning: `${tieText(tie)} This finishes the quiz with joint winners.${tb === "none" ? " For a tie-breaker, write one in Questions → Tie-breaker, or ask one aloud and add the points in Scores → Adjustments." : " The tie-breaker didn't separate them: add points in Scores → Adjustments to split them."}`,
+        confirm: true,
+        run: () => scoring.stepFinal(sql, false),
+      };
+    }
+    const hint = tiebreak.isReady(sql) && tb === "none" ? " The tie-breaker question comes before 1st is revealed." : " Run any tie-breaker before you reveal 1st.";
+    return { label: "Reveal the next place", detail: firstNext ? "Shows the winner on the TV and finishes the quiz." : "Adds the next team up the table to the final scores on the TV.", run: () => scoring.stepFinal(sql, false), ...(tie ? { warning: `${tieText(tie)}${hint}` } : {}) };
   }
   if (q.tv_scoreboard === "round" && q.scoreboard_round_id !== null) {
     const nextRound = order[order.indexOf(q.scoreboard_round_id) + 1];
-    if (nextRound === undefined) return { label: "Start the final scores", run: () => scoring.startFinal(sql) };
+    if (nextRound === undefined) {
+      const tie = scoring.firstPlaceTie(sql);
+      const step: Step = {
+        label: "Start the final scores",
+        detail: "Clears the TV for the final table. Each press after this reveals one place, from last to 1st.",
+        run: () => scoring.startFinal(sql),
+        ...(tie
+          ? {
+              warning: tiebreak.isReady(sql)
+                ? `${tieText(tie)} If it's still tied when you get to 1st, Next asks your tie-breaker question.`
+                : `${tieText(tie)} No tie-breaker question is written (Questions → Tie-breaker). Or ask one aloud and add the points in Scores → Adjustments.`,
+            }
+          : {}),
+      };
+      return guardMarks(step, unmarked(sql, seq.map((x) => x.questionId)), "in the quiz");
+    }
     return {
       label: `Introduce the answers to ${name(nextRound)}`,
+      detail: "Takes the scores off the TV and shows this round's answers title card.",
       run: () => {
         scoring.hideScoreboard(sql);
         const first = seq.find((s) => s.roundId === nextRound)!;
@@ -130,7 +206,7 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
       },
     };
   }
-  if (q.tv_scoreboard === "total") return { label: "Take the scores off the TV", run: () => scoring.hideScoreboard(sql) };
+  if (q.tv_scoreboard === "total") return { label: "Take the scores off the TV", detail: "Goes back to the question you were on.", run: () => scoring.hideScoreboard(sql) };
 
   const i = seq.findIndex((s) => s.questionId === q.current_question_id);
   const cur = seq[i];
@@ -139,6 +215,7 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   if (q.divider_round_id !== null) {
     return {
       label: `Show question ${number(cur.questionId)}`,
+      detail: "Swaps the title card for the question. Teams' answers stay hidden until you reveal them.",
       run: () => {
         setDivider(sql, null);
         return null;
@@ -146,16 +223,30 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
     };
   }
   const revealed = sql.exec("SELECT 1 FROM question WHERE id = ? AND revealed_at IS NOT NULL", cur.questionId).toArray().length > 0;
-  if (!revealed) return { label: "Reveal the answers", run: () => answers.reveal(sql) };
+  if (!revealed) return { label: "Reveal the answers", detail: "Shows the correct answer and every team's answer on the TV, with your marks.", run: () => answers.reveal(sql) };
   const next = seq[i + 1];
   if (next && next.roundId === cur.roundId) {
-    return { label: `Next: question ${number(next.questionId)}`, run: () => answers.gotoQuestion(sql, next.questionId) };
+    return guardMarks(
+      { label: `Go to question ${number(next.questionId)}`, detail: "Moves the TV on to the next question. Answers stay hidden until you reveal them.", run: () => answers.gotoQuestion(sql, next.questionId) },
+      unmarked(sql, [cur.questionId]),
+      "to this question",
+    );
   }
-  return { label: `Show the scores after ${name(cur.roundId)}`, run: () => scoring.showScoreboard(sql, "round", cur.roundId) };
+  const inRound = seq.filter((x) => x.roundId === cur.roundId).map((x) => x.questionId);
+  return guardMarks(
+    { label: `Show the scores after ${name(cur.roundId)}`, detail: "That was the last question in this round. Puts the running totals on the TV.", run: () => scoring.showScoreboard(sql, "round", cur.roundId) },
+    unmarked(sql, inRound),
+    "in this round",
+  );
 }
 
-export function next(sql: SqlStorage, now = Date.now()): Result {
+/**
+ * Takes the next step. With expect (the label the quiz master pressed), does nothing unless that is
+ * still the next step, so a double tap or a second admin device can't skip a step.
+ */
+export function next(sql: SqlStorage, now = Date.now(), expect?: string): Result {
   const step = nextStep(sql, now);
+  if (expect !== undefined && step?.label !== expect) return null;
   return step ? step.run() : "Nothing left to do";
 }
 

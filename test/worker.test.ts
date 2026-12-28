@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { StateSync } from "../src/shared/protocol";
-import { call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, PIN, post } from "./helpers";
+import { call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, PIN, post, tvSocket } from "./helpers";
 
 describe("admin login", () => {
   // Storage is shared across tests in a file, so clear the lockout counter after each.
@@ -62,7 +62,7 @@ describe("teams", () => {
 describe("websockets", () => {
   it("sends the TV the current state, and updates it when a team joins", async () => {
     const code = await createQuiz("Live");
-    const tv = await openSocket(code, "role=tv");
+    const tv = await tvSocket(code);
     const first = (await tv.next()) as StateSync;
     expect(first).toMatchObject({ type: "state.sync", role: "tv", quiz: { code, title: "Live", phase: "setup" }, teams: [] });
 

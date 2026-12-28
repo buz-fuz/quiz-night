@@ -1,6 +1,8 @@
-// Picture-round images, stored as blobs in the quiz's own SQLite database.
-// Each question's picture has a random key; it is fetched by key, and the key is only
-// sent to the TV and phones once the round has been opened.
+// Pictures, stored as blobs in the quiz's own SQLite database. Two kinds:
+// - question pictures (picture rounds): the key goes to the TV and phones once the round is opened;
+// - answer pictures (any round, e.g. the bottle in a wine tasting): the key goes to the TV only once
+//   that question's correct answer is on screen, and never to the phones.
+// Each picture has a random key and is fetched by key.
 
 import { IMAGE, IMAGE_KEY_PATTERN, type ImageVariant } from "../shared/protocol";
 
@@ -10,6 +12,10 @@ export interface ImageUpload {
   width: number;
   height: number;
 }
+
+/** Which picture of a question: the one asked about, or the one shown with the answer. */
+export type ImageSlot = "question" | "answer";
+const TABLE: Record<ImageSlot, string> = { question: "image", answer: "answer_image" };
 
 export type ImageResult = { ok: true; key: string } | { ok: false; error: string };
 
@@ -44,20 +50,28 @@ function check(img: ImageUpload, maxBytes: number, maxPx: number, label: string)
   return null;
 }
 
-export function putImage(sql: SqlStorage, questionId: unknown, tv: ImageUpload, thumb: ImageUpload, now = Date.now()): ImageResult {
+export function putImage(
+  sql: SqlStorage,
+  questionId: unknown,
+  tv: ImageUpload,
+  thumb: ImageUpload,
+  now = Date.now(),
+  slot: ImageSlot = "question",
+): ImageResult {
   if (typeof questionId !== "number") return { ok: false, error: "Bad question" };
   const q = sql
     .exec<{ type: string }>("SELECT r.type FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?", questionId)
     .toArray()[0];
   if (!q) return { ok: false, error: "That question no longer exists" };
-  if (q.type !== "picture") return { ok: false, error: "Pictures can only be added to picture rounds" };
+  if (slot === "question" && q.type !== "picture") return { ok: false, error: "Pictures can only be added to picture rounds" };
   const err = check(tv, IMAGE.tvMaxBytes, IMAGE.tvMaxPx, "picture") ?? check(thumb, IMAGE.thumbMaxBytes, IMAGE.thumbMaxPx, "thumbnail");
   if (err) return { ok: false, error: err };
   const key = newKey();
-  sql.exec("DELETE FROM image WHERE question_id = ?", questionId);
+  const table = TABLE[slot];
+  sql.exec(`DELETE FROM ${table} WHERE question_id = ?`, questionId);
   for (const [variant, img] of [["tv", tv], ["thumb", thumb]] as const) {
     sql.exec(
-      "INSERT INTO image (question_id, variant, mime, bytes, width, height, key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      `INSERT INTO ${table} (question_id, variant, mime, bytes, width, height, key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       questionId,
       variant,
       img.mime,
@@ -71,24 +85,34 @@ export function putImage(sql: SqlStorage, questionId: unknown, tv: ImageUpload, 
   return { ok: true, key };
 }
 
-export function deleteImage(sql: SqlStorage, questionId: unknown): string | null {
+export function deleteImage(sql: SqlStorage, questionId: unknown, slot: ImageSlot = "question"): string | null {
   if (typeof questionId !== "number") return "Bad question";
-  sql.exec("DELETE FROM image WHERE question_id = ?", questionId);
+  sql.exec(`DELETE FROM ${TABLE[slot]} WHERE question_id = ?`, questionId);
   return null;
 }
 
 export function getImage(sql: SqlStorage, key: string, variant: ImageVariant): { mime: string; bytes: ArrayBuffer } | null {
   if (!IMAGE_KEY_PATTERN.test(key) || (variant !== "tv" && variant !== "thumb")) return null;
-  const row = sql
-    .exec<{ mime: string; bytes: ArrayBuffer }>("SELECT mime, bytes FROM image WHERE key = ? AND variant = ?", key, variant)
-    .toArray()[0];
-  return row ? { mime: row.mime, bytes: row.bytes } : null;
+  for (const table of Object.values(TABLE)) {
+    const row = sql
+      .exec<{ mime: string; bytes: ArrayBuffer }>(`SELECT mime, bytes FROM ${table} WHERE key = ? AND variant = ?`, key, variant)
+      .toArray()[0];
+    if (row) return { mime: row.mime, bytes: row.bytes };
+  }
+  return null;
 }
 
 /** Picture key per question id (one query for the whole quiz). */
-export function imageKeys(sql: SqlStorage): Map<number, string> {
+export function imageKeys(sql: SqlStorage, slot: ImageSlot = "question"): Map<number, string> {
   const rows = sql
-    .exec<{ question_id: number; key: string }>("SELECT question_id, key FROM image WHERE variant = 'tv'")
+    .exec<{ question_id: number; key: string }>(`SELECT question_id, key FROM ${TABLE[slot]} WHERE variant = 'tv'`)
     .toArray();
   return new Map(rows.map((r) => [r.question_id, r.key]));
+}
+
+/** One question's answer picture key, if it has one. */
+export function answerImageKey(sql: SqlStorage, questionId: number): string | undefined {
+  return sql
+    .exec<{ key: string }>("SELECT key FROM answer_image WHERE question_id = ? AND variant = 'tv'", questionId)
+    .toArray()[0]?.key;
 }

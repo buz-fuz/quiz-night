@@ -2,7 +2,9 @@
 // Changing ADMIN_PIN invalidates every issued token.
 
 const encoder = new TextEncoder();
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // one quiz night
+// Three days: sign in while setting up and stay signed in through the night, even if someone on
+// the same Wi-Fi later trips the wrong-PIN limit.
+const TOKEN_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 async function hmacKey(pin: string): Promise<CryptoKey> {
   return crypto.subtle.importKey(

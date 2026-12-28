@@ -1,11 +1,11 @@
 /**
  * Keeps the screen on (no sleep, no screensaver) while the page is visible. Browsers drop the
  * lock whenever the tab is hidden, so it is taken again on return. Where the browser doesn't
- * support it, this does nothing.
+ * support it, this does nothing. With active, only while that returns true (e.g. a round is open).
  */
-export function useWakeLock() {
+export function useWakeLock(active: () => boolean = () => true) {
   $effect(() => {
-    if (!("wakeLock" in navigator)) return;
+    if (!active() || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let stopped = false;
     const take = async () => {

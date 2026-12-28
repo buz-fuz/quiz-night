@@ -15,6 +15,7 @@
   import { adminToken } from "../lib/storage";
   import SchemeToggle from "../components/SchemeToggle.svelte";
   import { useAdminScheme } from "../lib/scheme.svelte";
+  import { stage } from "../lib/stage";
 
   useAdminScheme();
 
@@ -69,6 +70,21 @@
         } else showNotice(e.message);
       });
   }
+  // If the connection drops and won't come back, the login may have expired (the server refuses the
+  // reconnect): check, and send the quiz master to the login page instead of "Connecting…" for ever.
+  $effect(() => {
+    if (!socket || socket.status === "open") return;
+    const t = setInterval(() => {
+      api("/api/quizzes", { token })
+        .then(() => {})
+        .catch((e: ApiError) => {
+          if (e.status !== 401) return;
+          adminToken.set(null);
+          navigate("/admin", true);
+        });
+    }, 5000);
+    return () => clearInterval(t);
+  });
   onDestroy(() => {
     socket?.close();
     clearTimeout(noticeTimer);
@@ -89,7 +105,7 @@
       {:else}
         <h1>Quiz</h1>
       {/if}
-      <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
+      <p class="muted">Code <b>{code}</b> · <span data-testid="stage">{sync ? stage(sync) : "…"}</span> · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
       {#if sync}<ThemePicker
@@ -104,11 +120,29 @@
         <span class="status-dot" class:on={socket?.status === "open"}></span>
         {socket?.status === "open" ? "Live" : "Connecting…"}
       </span>
-      <a class="btn" href={`/tv/${code}`} target="_blank" rel="noopener">Open TV screen</a>
+      {#if sync?.joining?.open}
+        <button class:primary={sync.joining.showQr} onclick={() => send({ type: "tv.qr", show: !sync?.joining?.showQr })}
+          title="Puts the join QR code on the TV over whatever is showing, for late teams and new phones">
+          {sync.joining.showQr ? "Hide QR on TV" : "Show QR on TV"}
+        </button>
+      {/if}
+      {#if sync}
+        <button class:primary={sync.explainer} data-testid="explainer-toggle" onclick={() => send({ type: "tv.explainer", show: !sync?.explainer })}
+          title="Covers the TV with a diagram of how the quiz site works. Press again, or press Next, to go back to the quiz.">
+          {sync.explainer ? "Hide how it works" : "How it works on TV"}
+        </button>
+      {/if}
+      <a class="btn" href={sync?.tvKey ? `/tv/${code}#key=${encodeURIComponent(sync.tvKey)}` : `/tv/${code}`} target="_blank" rel="noopener"
+        title="Opens the TV view. To use another screen, copy this link to it; keep the link private.">Open TV screen</a>
     </div>
   </div>
 
   {#if notice}<p class="notice" role="alert">{notice}</p>{/if}
+  {#if sync?.joinRequests?.length && tab !== "teams"}
+    <button class="waiting" onclick={() => (tab = "teams")}>
+      {sync.joinRequests.length === 1 ? `${sync.joinRequests[0]!.name} is` : `${sync.joinRequests.length} teams are`} waiting to be let in · Teams tab
+    </button>
+  {/if}
 
   <div class="tabs" role="tablist">
     <button role="tab" aria-selected={tab === "setup"} class:on={tab === "setup"} onclick={() => (tab = "setup")}>
@@ -121,14 +155,14 @@
       Scores
     </button>
     <button role="tab" aria-selected={tab === "teams"} class:on={tab === "teams"} onclick={() => (tab = "teams")}>
-      Teams ({sync?.teams.length ?? 0})
+      Teams ({sync?.teams.length ?? 0}){sync?.joinRequests?.length ? ` · ${sync.joinRequests.length} waiting` : ""}
     </button>
   </div>
 
   {#if !sync}
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
-    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
+    <SetupEditor rounds={sync.setup?.rounds ?? []} tiebreak={sync.tiebreakSetup} {send} {code} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "scores"}
     <ScoresPanel {sync} {send} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "run" && sync.quiz.phase === "finished"}
@@ -140,7 +174,7 @@
     <NextBar {sync} {send} />
     <RunPanel {sync} {send} />
   {:else}
-    <TeamsPanel teams={sync.teams} {send} />
+    <TeamsPanel teams={sync.teams} joining={sync.joining} requests={sync.joinRequests ?? []} {send} />
   {/if}
 
 
@@ -155,6 +189,7 @@
   .title :global(input) { font-size: 24px; font-weight: 700; border-color: transparent; background: transparent; padding-left: 0; }
   .title :global(input:hover), .title :global(input:focus) { border-color: var(--line); background: var(--card); padding-left: 10px; }
   .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 600; }
+  .waiting { align-self: flex-start; background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-deep); font-weight: 600; }
   .notice { padding: 10px 14px; border-radius: 8px; background: var(--bad-faint); border: 1px solid var(--bad-line); color: var(--bad); }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
   .tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--muted); }
