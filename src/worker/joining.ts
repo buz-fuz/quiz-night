@@ -54,6 +54,17 @@ export function setTvQr(sql: SqlStorage, show: unknown): string | null {
   return null;
 }
 
+/** The "how this quiz works" diagram, over whatever the TV is showing. */
+export function setTvExplainer(sql: SqlStorage, show: unknown): string | null {
+  if (typeof show !== "boolean") return "Bad request";
+  sql.exec("UPDATE quiz SET tv_explainer = ? WHERE id = 1", show ? 1 : 0);
+  return null;
+}
+
+export function tvExplainer(sql: SqlStorage): boolean {
+  return sql.exec<{ tv_explainer: number }>("SELECT tv_explainer FROM quiz WHERE id = 1").toArray()[0]?.tv_explainer === 1;
+}
+
 export function newJoinKey(sql: SqlStorage): string | null {
   sql.exec("UPDATE quiz SET join_key = ? WHERE id = 1", teams.randomToken());
   return null;

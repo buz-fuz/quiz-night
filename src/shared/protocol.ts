@@ -285,6 +285,8 @@ export interface StateSync {
   adjustments?: Adjustment[];
   /** TV and admin: whether new teams can join, and the secret the TV's QR code carries. */
   joining?: { open: boolean; key?: string; showQr?: boolean };
+  /** TV and admin: the "how this quiz works" diagram is up on the TV. */
+  explainer?: boolean;
   /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
   tvKey?: string;
   joinRequests?: JoinRequest[];
@@ -377,6 +379,8 @@ export type AdminMessage =
   | { type: "joining.newKey" }
   /** Put the join QR code on the TV over whatever is showing (for late arrivals and rejoins). */
   | { type: "tv.qr"; show: boolean }
+  /** Put the "how this quiz works" diagram on the TV over whatever is showing. */
+  | { type: "tv.explainer"; show: boolean }
   | { type: "request.approve"; requestId: string }
   | { type: "request.decline"; requestId: string }
   | { type: "round.open"; roundId: number }

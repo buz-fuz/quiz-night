@@ -382,8 +382,12 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.setMotion(this.sql, msg.motion);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
-      case "show.next":
-        return show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
+      case "show.next": {
+        const err = show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
+        // The quiz moves on, so take the how-it-works diagram down rather than hide the change behind it.
+        if (!err) joining.setTvExplainer(this.sql, false);
+        return err;
+      }
       case "question.show":
         return asking.showQuestion(this.sql, msg.questionId, msg.shown);
       case "round.import":
@@ -461,6 +465,8 @@ export class QuizRoom extends DurableObject<Env> {
         return joining.setJoining(this.sql, msg.open);
       case "tv.qr":
         return joining.setTvQr(this.sql, msg.show);
+      case "tv.explainer":
+        return joining.setTvExplainer(this.sql, msg.show);
       case "joining.newKey":
         return joining.newJoinKey(this.sql);
       case "request.approve":
@@ -546,6 +552,7 @@ export class QuizRoom extends DurableObject<Env> {
       state.away = asking.awaySummary(this.sql);
       const k = joining.keys(this.sql)!;
       state.joining = { open: k.joiningOpen, key: k.joinKey, showQr: k.showQr };
+      if (joining.tvExplainer(this.sql)) state.explainer = true;
       if (isAdmin) {
         state.tvKey = k.tvKey;
         state.joinRequests = joining.pendingRequests(this.sql);
