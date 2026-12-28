@@ -78,6 +78,8 @@
     sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
   );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
+  /** Team emojis by team id, for the answer cards and the scoreboard. */
+  const emojis = $derived(Object.fromEntries((sync?.teams ?? []).filter((t) => t.emoji).map((t) => [t.id, t.emoji])));
   /** Away counts for the round on screen, most absences first. */
   const AWAY_CHIPS = 8;
   const awayRows = $derived(
@@ -176,11 +178,11 @@
     {#if sync?.tiebreak}
       <TvTiebreak tb={sync.tiebreak} />
     {:else if sync?.scoreboard}
-      <TvScoreboard board={sync.scoreboard} />
+      <TvScoreboard board={sync.scoreboard} {emojis} />
     {:else if sync?.divider}
       <TvDivider divider={sync.divider} />
     {:else if sync?.answersView}
-      <TvAnswers code={code!} view={sync.answersView} />
+      <TvAnswers code={code!} view={sync.answersView} {emojis} />
     {:else if pictureRound && pictureMode}
       <section class="picture-round">
         <div class="pic-head">
@@ -238,7 +240,7 @@
           <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
           <div class="grid">
             {#each sync?.teams ?? [] as t (t.id)}
-              <div class="team" class:offline={!t.connected}>{t.name}</div>
+              <div class="team" class:offline={!t.connected}>{#if t.emoji}<span class="team-emoji" aria-hidden="true">{t.emoji}</span>{/if}{t.name}</div>
             {/each}
           </div>
         </div>
@@ -282,6 +284,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .team { padding: 16px 20px; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
   .team.offline { opacity: 0.55; }
+  .team-emoji { margin-right: 0.4em; }
   .tv.pictures { height: 100vh; overflow: hidden; padding: var(--tv-compact-pad); gap: 1.5vh; }
   .tv.pictures::before { background: var(--tv-corners-compact); }
   .tv.pictures header { display: none; }

@@ -175,6 +175,9 @@ export const MIGRATIONS: string[] = [
   /* 17: quiz master can put a "how this quiz works" diagram on the TV over anything */ `
   ALTER TABLE quiz ADD COLUMN tv_explainer INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 18: each team has an emoji, shown beside its name on the phones and the TV */ `
+  ALTER TABLE team ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {
