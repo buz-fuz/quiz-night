@@ -254,6 +254,67 @@ for f in bm.faces:
 bm.to_mesh(suit.data); bm.free()
 print("LAPEL FACES", cnt)
 
+
+# ---- Black tie extras: bow tie, shirt studs and a white pocket square, riding on the chest bone ----
+def make_mat(name, rgb, rough=0.5, metal=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True; m.diffuse_color = (*rgb, 1)
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (*rgb, 1)
+    bsdf.inputs["Roughness"].default_value = rough
+    bsdf.inputs["Metallic"].default_value = metal
+    return m
+X = cfg.get("extras", {})
+if X.get("enabled", True):
+    pose_bones = {b.name: b for b in rig.data.bones}
+    chest_name = next(n for n in ("spine01", "spine02", "chest") if n in pose_bones)
+    neck = rig.matrix_world @ pose_bones["neck01"].head_local
+    cloth = [suit]
+    cv = [(o.matrix_world @ v.co) for o in cloth for v in o.data.vertices]
+    def front(x0, z0, r=0.012):
+        ys = [p.y for p in cv if abs(p.x - x0) < r and abs(p.z - z0) < r]
+        return min(ys) if ys else neck.y - 0.08
+    parts = []
+    def add(obj, mat):
+        obj.data.materials.append(mat); parts.append(obj)
+    satin_black = make_mat("BowTie", (0.012, 0.012, 0.014), 0.32)
+    white = make_mat("PocketSquare", (0.92, 0.92, 0.9), 0.6)
+    onyx = make_mat("Studs", (0.01, 0.01, 0.01), 0.15, 0.3)
+    # Bow tie: a knot and two butterfly wings, just under the collar.
+    bz = neck.z + X.get("bow_dz", -0.035)
+    by = front(0, bz) - 0.004
+    bw = X.get("bow_width", 0.028)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=1, location=(0, by, bz))
+    k = bpy.context.object; k.scale = (bw * 0.35, bw * 0.3, bw * 0.38); add(k, satin_black)
+    for sx in (-1, 1):
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=bw * 0.75, radius2=bw * 0.18, depth=bw * 1.4,
+                                        location=(sx * bw * 0.72, by + 0.002, bz), rotation=(0, -sx * 1.5708, 0))
+        w = bpy.context.object; w.scale = (1, 0.38, 1)
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        add(w, satin_black)
+    # Studs down the shirt front.
+    for i in range(X.get("studs", 3)):
+        z = bz - 0.045 - i * X.get("stud_gap", 0.04)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=X.get("stud_r", 0.0045), location=(0, front(0, z, 0.008) - 0.001, z))
+        add(bpy.context.object, onyx)
+    # Pocket square: three folded peaks above the left breast pocket (the character's left is +x).
+    px_, pz = X.get("pocket_x", 0.105), neck.z + X.get("pocket_dz", -0.2)
+    py = front(px_, pz, 0.02) + 0.002
+    for j, (dx, h) in enumerate(((-0.016, 0.03), (0, 0.04), (0.016, 0.028))):
+        bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=0.0145, radius2=0, depth=h, location=(px_ + dx, py, pz + h / 2))
+        c = bpy.context.object; c.scale = (1, 0.35, 1); c.rotation_euler = (0, -dx * 12, 0); add(c, white)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(px_, py + 0.002, pz - 0.002))
+    c = bpy.context.object; c.scale = (0.052, 0.006, 0.012); add(c, white)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts: o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.join()
+    acc = bpy.context.object; acc.name = "BlackTieExtras"
+    vg = acc.vertex_groups.new(name=chest_name); vg.add([v.index for v in acc.data.vertices], 1.0, "REPLACE")
+    acc.parent = rig; acc.matrix_parent_inverse = rig.matrix_world.inverted()
+    mod = acc.modifiers.new("Armature", "ARMATURE"); mod.object = rig
+    print("EXTRAS", chest_name, len(acc.data.vertices), "bow at", round(by, 3), round(bz, 3), "pocket at", round(py, 3), round(pz, 3))
+
 # Hide the legs: they never show in the corner, and dropping them roughly halves the file.
 import bmesh
 cut = cfg.get("cut_below", 0.9)
