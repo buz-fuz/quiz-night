@@ -1,4 +1,10 @@
-# The 3D quiz host
+# The quiz host
+
+**Two styles.** The default is *pictures*: ten poses cut from Josh's character sheet
+(`public/host/poses/*.webp`, about 300 KB), cross-faded with breathing, sway, a pop on each change and a
+lean towards the pointer (`pictureHost.ts`, sequences in `pictureSequences.ts`). Pass `kind="3d"` to
+`QuizHost` for the rigged model described below. Both take the same actions from `characterController`.
+To change a pose, replace its WebP (transparent background, about 390×560, figure at the bottom).
 
 A rigged 3D cartoon of the quiz master, in black tie with a glass of champagne, standing in the
 bottom-right corner of the TV and the team phones. He reacts to the quiz as it happens. The quiz

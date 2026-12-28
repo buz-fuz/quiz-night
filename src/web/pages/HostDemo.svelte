@@ -8,12 +8,14 @@
   let level = $state<CharacterLevel>("full");
   let place = $state<"tv" | "phone" | "demo">("demo");
   let tucked = $state(false);
-  const model = new URLSearchParams(location.search).get("model") ?? undefined;
+  const params = new URLSearchParams(location.search);
+  const model = params.get("model") ?? undefined;
+  let kind = $state<"pictures" | "3d">(params.get("kind") === "3d" || model ? "3d" : "pictures");
 </script>
 
 <main class="tv preview" data-theme="nye">
   <header><h1>Quiz host</h1></header>
-  <p>Move the pointer around: the eyes follow it. Tap the face to say hello.</p>
+  <p>Move the pointer around: he leans towards it. Tap the face to say hello.</p>
   <div class="controls">
     {#each CHARACTER_ACTIONS as a (a)}
       <button onclick={() => characterController.play(a)} data-testid={`host-${a}`}>{a[0]!.toUpperCase() + a.slice(1)}</button>
@@ -34,10 +36,16 @@
         <option value="phone">Phone</option>
       </select>
     </label>
+    <label>Style
+      <select bind:value={kind} data-testid="host-kind">
+        <option value="pictures">Pictures</option>
+        <option value="3d">3D model</option>
+      </select>
+    </label>
     <label><input type="checkbox" bind:checked={tucked} /> Tucked away</label>
   </div>
-  {#key place}
-    <QuizHost {level} {place} {tucked} modelUrl={model} />
+  {#key `${place}-${kind}`}
+    <QuizHost {level} {place} {tucked} {kind} modelUrl={model} />
   {/key}
 </main>
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { StateSync } from "../src/shared/protocol";
 import { tvCue, type TvMoment } from "../src/web/lib/character/hostCues";
 import { teamCue } from "../src/web/lib/character/hostCues";
+import { POSES, SEQUENCES } from "../src/web/lib/character/pictureSequences";
 import { ACTION_PRIORITY } from "../src/web/lib/character/characterController";
 
 const moment = (m: Partial<TvMoment> = {}): TvMoment => ({ phase: "asking", round: 1, shown: 1, revealed: "", board: "", divider: false, finalDone: false, ...m });
@@ -44,5 +45,15 @@ describe("quiz host cues on a team's phone", () => {
   });
   it("ranks the toast above every other reaction", () => {
     expect(Math.max(...Object.values(ACTION_PRIORITY))).toBe(ACTION_PRIORITY.toast);
+  });
+});
+
+describe("picture host", () => {
+  it("has a sequence of known poses for every reaction", () => {
+    for (const beats of Object.values(SEQUENCES)) {
+      expect(beats.length).toBeGreaterThan(0);
+      for (const b of beats) expect(POSES).toContain(b.pose);
+    }
+    expect(Object.keys(SEQUENCES).sort()).toEqual(["celebrate", "correct", "incorrect", "surprised", "thinking", "toast", "welcome"]);
   });
 });
