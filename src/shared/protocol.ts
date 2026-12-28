@@ -11,6 +11,8 @@ export type TvLayout = "grid" | "single" | "cycle";
 export interface TeamSummary {
   id: string;
   name: string;
+  /** The team's emoji, one of TEAM_EMOJI ("" for a team from before emojis existed). */
+  emoji: string;
   connected: boolean;
   /** Admin only: an unused rejoin code and when it expires (ms since epoch). */
   rejoin?: { code: string; expiresAt: number };
@@ -423,12 +425,26 @@ export type TeamMessage =
   /** A team tied for 1st answers the tie-breaker (a number, typed). */
   | { type: "tiebreak.answer"; guess: string | number }
   | { type: "away.start" }
+  /** The team picks its emoji (one of TEAM_EMOJI). */
+  | { type: "team.emoji"; emoji: string }
   /** hiddenMs: how long the page was hidden, as measured by the phone (used only if away.start was lost). */
   | { type: "away.end"; hiddenMs?: number };
 
 export type ClientMessage = Ping | AdminMessage | TeamMessage;
 
 // ---- limits and codes ----
+
+/** Emojis a team can pick: a fixed set, so nothing odd can reach the TV. */
+export const TEAM_EMOJI = [
+  "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🐸", "🐙", "🦉", "🐧", "🦄", "🐝",
+  "🦖", "🐳", "🦩", "🦔", "🐌", "🦀", "🍕", "🌮", "🍩", "🧀", "🍾", "🥂",
+  "🍷", "🍸", "🎩", "👑", "🎸", "🎲", "🚀", "⚡", "🔥", "🌈", "❄️", "⛄",
+  "🎄", "🎆", "💎", "🍀", "🌵", "🧠", "🤓", "😎", "🤠", "👻", "👽", "🤖",
+] as const;
+
+export function isTeamEmoji(value: unknown): value is (typeof TEAM_EMOJI)[number] {
+  return typeof value === "string" && (TEAM_EMOJI as readonly string[]).includes(value);
+}
 
 export const LIMITS = {
   quizTitle: 80,

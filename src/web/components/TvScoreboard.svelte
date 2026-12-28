@@ -6,7 +6,7 @@
   import { Tween } from "svelte/motion";
   import { celebrate } from "../lib/fireworks";
 
-  const { board }: { board: Scoreboard } = $props();
+  const { board, emojis = {} }: { board: Scoreboard; emojis?: Record<string, string> } = $props();
 
   /*
    * Scores after a round: the board first shows the standings as they were before the round,
@@ -16,7 +16,13 @@
   type Row = Scoreboard["rows"][number];
   const motionOk = typeof matchMedia !== "function" || !matchMedia("(prefers-reduced-motion: reduce)").matches;
   const OVERTAKE_DELAY_MS = 1600;
-  const overtake = $derived(board.mode === "round" && board.rows.length > 1 && board.rows.every((r) => r.roundPoints !== undefined));
+  // Not after the first round (or whenever everyone was level before it): there's no order to overtake.
+  const overtake = $derived(
+    board.mode === "round" &&
+      board.rows.length > 1 &&
+      board.rows.every((r) => r.roundPoints !== undefined) &&
+      new Set(board.rows.map((r) => r.points - (r.roundPoints ?? 0))).size > 1,
+  );
   /** Each team's total and place before this round. */
   const before = $derived.by(() => {
     const m = new Map<string, { points: number; position: number; joint: boolean }>();
@@ -119,7 +125,7 @@
         {#if mv !== 0}
           <span class="move" class:up={mv > 0} class:down={mv < 0} data-testid="tv-move">{mv > 0 ? "▲" : "▼"}{Math.abs(mv)}</span>
         {/if}
-        <span class="name">{r.name}{#if r.tiebreak && r.position === 1}<span class="tb-tag" data-testid="tv-tiebreak-tag">won on tie-breaker</span>{/if}</span>
+        <span class="name">{#if emojis[r.teamId]}<span class="emoji" aria-hidden="true">{emojis[r.teamId]}</span>{/if}{r.name}{#if r.tiebreak && r.position === 1}<span class="tb-tag" data-testid="tv-tiebreak-tag">won on tie-breaker</span>{/if}</span>
         <span class="bar" style:width={`${Math.max(0, (shownPoints(r) / max) * 100)}%`}></span>
         {#if r.roundPoints !== undefined}<span class="rnd" data-testid="tv-round-points">{r.roundPoints < 0 ? "−" : "+"}{formatMarks(Math.abs(r.roundPoints))}</span>{/if}
         <span class="pts">{fmt(shownPoints(r), r.points)}</span>
@@ -171,6 +177,7 @@
   .cols span:first-child { width: 9vw; }
   .cols span:last-child { width: 6vw; }
   .cols.two { display: none; }
+  .emoji { margin-right: 0.45em; }
   .rnd { width: 9vw; flex: none; text-align: right; color: var(--tv-muted); font-size: 0.8em; z-index: 1; }
   .rnd + .pts { width: 6vw; flex: none; text-align: right; }
   .pts { font-weight: var(--tv-score-weight, 800); z-index: 1; }

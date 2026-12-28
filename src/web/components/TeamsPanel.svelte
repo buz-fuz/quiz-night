@@ -95,7 +95,7 @@
             <button type="button" onclick={() => (editingId = null)}>Cancel</button>
           </form>
         {:else}
-          <b>{t.name}</b>
+          <b>{#if t.emoji}{t.emoji} {/if}{t.name}</b>
           {#if !t.connected}<span class="muted" style="font-size: 13px">offline</span>{/if}
         {/if}
       </div>

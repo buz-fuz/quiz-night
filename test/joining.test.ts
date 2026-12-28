@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CLOSE_NOT_AUTHORISED, type StateSync } from "../src/shared/protocol";
+import { CLOSE_NOT_AUTHORISED, TEAM_EMOJI, type StateSync } from "../src/shared/protocol";
 import { adminSocket, call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, post, quizKeys, tvSocket } from "./helpers";
 
 afterEach(clearLoginFailures);
@@ -207,5 +207,17 @@ describe("TV screen", () => {
       ["Bravo", true],
     ]);
     expect(upd.teams.every((t) => t.rejoin === undefined)).toBe(true);
+  });
+
+  it("gives each team an emoji, which its phone can change to one from the list", async () => {
+    const code = await createQuiz();
+    const a = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
+    const phone = await openSocket(code, `role=team&token=${a.token}`);
+    const first = await phone.nextState();
+    expect(TEAM_EMOJI as readonly string[]).toContain(first.teams[0]!.emoji);
+    phone.send({ type: "team.emoji", emoji: "🍾" });
+    expect((await phone.nextOf("teams.updated")).teams[0]!.emoji).toBe("🍾");
+    phone.send({ type: "team.emoji", emoji: "<b>" });
+    expect(await phone.nextOf("error")).toMatchObject({ code: "rejected" });
   });
 });

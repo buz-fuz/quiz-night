@@ -357,6 +357,12 @@ export class QuizRoom extends DurableObject<Env> {
         } else this.broadcastState(["admin", "tv", "team"]);
         return;
       }
+      case "team.emoji": {
+        const err = teams.setEmoji(this.sql, teamId, msg.emoji);
+        if (err) this.send(ws, { type: "error", code: "rejected", message: err });
+        else this.broadcastTeams();
+        return;
+      }
       case "away.start":
         if (asking.startAbsence(this.sql, teamId, "hidden")) void this.scheduleAlarm();
         return;
@@ -501,12 +507,12 @@ export class QuizRoom extends DurableObject<Env> {
     );
     const now = Date.now();
     return this.sql
-      .exec<{ id: string; name: string; rejoin_code: string | null; rejoin_expires_at: number | null }>(
-        "SELECT id, name, rejoin_code, rejoin_expires_at FROM team ORDER BY created_at",
+      .exec<{ id: string; name: string; emoji: string; rejoin_code: string | null; rejoin_expires_at: number | null }>(
+        "SELECT id, name, emoji, rejoin_code, rejoin_expires_at FROM team ORDER BY created_at",
       )
       .toArray()
       .map((t) => {
-        const summary: TeamSummary = { id: t.id, name: t.name, connected: connected.has(t.id) };
+        const summary: TeamSummary = { id: t.id, name: t.name, emoji: t.emoji, connected: connected.has(t.id) };
         if (includeRejoin && t.rejoin_code && (t.rejoin_expires_at ?? 0) > now) {
           summary.rejoin = { code: t.rejoin_code, expiresAt: t.rejoin_expires_at! };
         }
@@ -656,7 +662,7 @@ function movedMessage(name: string): string {
   return `${name || "Your team"} is now playing on another phone. Carry on there.`;
 }
 
-const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end", "tiebreak.answer"]);
+const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end", "tiebreak.answer", "team.emoji"]);
 
 function isTeamMessage(msg: ClientMessage): msg is TeamMessage {
   return TEAM_MESSAGES.has(msg.type);

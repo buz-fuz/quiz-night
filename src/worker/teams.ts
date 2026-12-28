@@ -1,6 +1,6 @@
 // Teams: joining, renaming, removing, and moving a team to a new phone with a rejoin code.
 
-import { cleanText, LIMITS, REJOIN_CODE_PATTERN, REJOIN_CODE_TTL_MS } from "../shared/protocol";
+import { cleanText, isTeamEmoji, LIMITS, REJOIN_CODE_PATTERN, REJOIN_CODE_TTL_MS, TEAM_EMOJI } from "../shared/protocol";
 
 export type TeamResult =
   | { ok: true; teamId: string; name: string; token: string }
@@ -41,14 +41,31 @@ export function joinTeam(sql: SqlStorage, rawName: unknown): TeamResult {
   const teamId = crypto.randomUUID();
   const token = randomToken();
   sql.exec(
-    "INSERT INTO team (id, name, name_key, token, created_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO team (id, name, name_key, token, created_at, emoji) VALUES (?, ?, ?, ?, ?, ?)",
     teamId,
     name,
     nameKey(name),
     token,
     Date.now(),
+    spareEmoji(sql),
   );
   return { ok: true, teamId, name, token };
+}
+
+/** A random emoji no other team has yet (any, once all are taken). The phone can change it. */
+function spareEmoji(sql: SqlStorage): string {
+  const used = new Set(sql.exec<{ emoji: string }>("SELECT emoji FROM team").toArray().map((r) => r.emoji));
+  const free = TEAM_EMOJI.filter((e) => !used.has(e));
+  const pool = free.length ? free : TEAM_EMOJI;
+  return pool[crypto.getRandomValues(new Uint32Array(1))[0]! % pool.length]!;
+}
+
+/** The team picks its own emoji. Two teams may share one; it's only decoration. */
+export function setEmoji(sql: SqlStorage, teamId: string, emoji: unknown): string | null {
+  if (!isTeamEmoji(emoji)) return "Pick one of the emojis shown";
+  if (!teamExists(sql, teamId)) return "That team no longer exists";
+  sql.exec("UPDATE team SET emoji = ? WHERE id = ?", emoji, teamId);
+  return null;
 }
 
 export function renameTeam(sql: SqlStorage, teamId: unknown, rawName: unknown): string | null {

@@ -13,7 +13,8 @@
   import Confetti from "../components/Confetti.svelte";
   import SaveIcon from "../components/SaveIcon.svelte";
   import { playLockSound, unlockAudio } from "../lib/lockSound";
-  import { soundSetting } from "../lib/storage";
+  import { pendingEmoji, soundSetting } from "../lib/storage";
+  import EmojiPicker from "../components/EmojiPicker.svelte";
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -102,6 +103,18 @@
     });
   }
 
+  // ---- team emoji: picked on the join page (sent on first connect), changeable from the header ----
+  const myEmoji = $derived(sync?.teams.find((t) => t.id === sync?.you?.teamId)?.emoji ?? "");
+  let pickingEmoji = $state(false);
+  function pickEmoji(e: string) {
+    pickingEmoji = false;
+    if (!sync) return;
+    socket?.send({ type: "team.emoji", emoji: e });
+    // Show it straight away; the server's teams.updated confirms it.
+    const me = sync.teams.find((t) => t.id === sync?.you?.teamId);
+    if (me) me.emoji = e;
+  }
+
   // ---- away reporting ----
   let hiddenAt: number | null = null;
   let pendingAwayEnd: number | null = null;
@@ -169,6 +182,11 @@
     sync = msg;
     lastError = null;
     if (msg.you && msg.you.name !== cred!.name) teamCredential.set(code, { ...cred!, name: msg.you.name });
+    const wanted = pendingEmoji.get(code);
+    if (wanted !== null) {
+      pendingEmoji.set(code, null);
+      if (wanted !== msg.teams.find((t) => t.id === msg.you?.teamId)?.emoji) socket?.send({ type: "team.emoji", emoji: wanted });
+    }
 
     const server = msg.myAnswers ?? {};
     const openIds = new Set((msg.rounds ?? []).filter((r) => r.status === "open").flatMap((r) => r.questions.map((q) => q.id)));
@@ -327,9 +345,18 @@
 
 <main class="page team">
   <div class="row" style="justify-content: space-between">
-    <h1 class="team-name" style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
+    <h1 class="team-name" style="font-size: 22px; flex: 1; min-width: 0">
+      {#if myEmoji}<button
+          type="button"
+          class="my-emoji"
+          onclick={() => (pickingEmoji = !pickingEmoji)}
+          aria-expanded={pickingEmoji}
+          aria-label={`Team emoji ${myEmoji}. Tap to change`}
+          data-testid="my-emoji">{myEmoji}</button
+        >{/if}{sync?.you?.name ?? cred?.name ?? ""}
+    </h1>
     {#if socket}
-      <span class="row" style="gap: 10px">
+      <span class="row" style="gap: 10px; flex: none">
       <button
         type="button"
         class="sound"
@@ -359,6 +386,17 @@
     {/if}
   </div>
 
+  {#if pickingEmoji && sync}
+    <div class="card stack" data-testid="emoji-card">
+      <b>Pick your team's emoji</b>
+      <EmojiPicker
+        selected={myEmoji}
+        taken={sync.teams.filter((t) => t.id !== sync?.you?.teamId).map((t) => t.emoji)}
+        onpick={pickEmoji}
+      />
+      <span class="muted" style="font-size: 13px">It shows beside your name on the TV. Faded ones are already taken.</span>
+    </div>
+  {/if}
   {#if socket?.status === "moved"}
     <div class="card stack" data-testid="team-moved">
       <p style="margin: 0"><b>{sync?.you?.name ?? cred?.name ?? "Your team"}</b> is now playing on another phone. Carry on
@@ -402,7 +440,7 @@
             in:scale={{ start: 0.4, duration: motionOk ? 450 : 0, delay: motionOk ? Math.min(i, 12) * 40 : 0, easing: backOut }}
             data-testid="lobby-team"
           >
-            {t.name}{#if t.id === sync.you?.teamId}<span class="you">you</span>{/if}
+            {#if t.emoji}<span class="chip-emoji" aria-hidden="true">{t.emoji}</span>{/if}{t.name}{#if t.id === sync.you?.teamId}<span class="you">you</span>{/if}
           </li>
         {/each}
       </ul>
@@ -773,6 +811,8 @@
     margin-left: auto;
     display: inline-flex;
   }
+  .my-emoji { min-height: 0; padding: 0 6px 0 0; margin: 0; border: none; background: none; font-size: 1em; line-height: 1; vertical-align: baseline; }
+  .chip-emoji { margin-right: 6px; }
   .sound { min-height: 0; padding: 2px 6px; font-size: 16px; line-height: 1; background: none; border: none; }
   /* Switching rounds (View Transitions): the round slides out one way and the next slides in. */
   .round-body { view-transition-name: round-body; }

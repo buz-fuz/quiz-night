@@ -3,7 +3,7 @@
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
-  const { code, view }: { code: string; view: AnswersView } = $props();
+  const { code, view, emojis = {} }: { code: string; view: AnswersView; emojis?: Record<string, string> } = $props();
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
@@ -101,7 +101,7 @@
             {#each cards as c, i (c.teamId)}
               <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
                 <div class="team">
-                  <span class="name">{c.teamName}</span>
+                  <span class="name">{#if emojis[c.teamId]}<span class="emoji" aria-hidden="true">{emojis[c.teamId]}</span>{/if}{c.teamName}</span>
                   {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
                 </div>
                 <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
@@ -161,6 +161,7 @@
   .card.wrong { background: var(--tv-bad-bg); border-color: var(--tv-bad-edge); }
   .team { display: flex; gap: 0.6em; align-items: center; font-size: clamp(0.9rem, 12cqh, 1.6rem); color: var(--tv-ink-3); white-space: nowrap; overflow: hidden; }
   .name { overflow: hidden; text-overflow: ellipsis; }
+  .emoji { margin-right: 0.35em; }
   .away { flex: none; font-size: 0.8em; padding: 0 0.5em; border-radius: 999px; background: var(--tv-away-bg); color: var(--tv-away-ink); }
   .text { flex: 1; min-height: 0; display: flex; align-items: center; font-size: clamp(1rem, 26cqh, 4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
   .text.blank { color: var(--tv-faint); }

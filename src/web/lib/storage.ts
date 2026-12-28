@@ -137,3 +137,22 @@ export const soundSetting = {
   get: () => get("quiz-night:sound") !== "off",
   set: (on: boolean) => set("quiz-night:sound", on ? null : "off"),
 };
+
+/** Per quiz: the emoji picked on the join page, sent once the phone first connects as the team. */
+export const pendingEmoji = {
+  get(code: string): string | null {
+    try {
+      return sessionStorage.getItem(`quiz-night:emoji:${code}`);
+    } catch {
+      return null;
+    }
+  },
+  set(code: string, emoji: string | null): void {
+    try {
+      if (emoji === null) sessionStorage.removeItem(`quiz-night:emoji:${code}`);
+      else sessionStorage.setItem(`quiz-night:emoji:${code}`, emoji);
+    } catch {
+      // ignore
+    }
+  },
+};
