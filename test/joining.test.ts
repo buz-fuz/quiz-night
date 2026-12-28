@@ -155,6 +155,17 @@ describe("TV screen", () => {
     expect((await tv.nextState()).explainer).toBeUndefined();
   });
 
+  it("pressing Next takes the how-it-works diagram down", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({ type: "round.import", roundType: "standard", title: "Trivia", questions: [{ text: "Femur?", expectedAnswer: "Femur", maxMarks: 2 }] });
+    await admin.nextState();
+    admin.send({ type: "tv.explainer", show: true });
+    expect((await admin.nextState()).explainer).toBe(true);
+    admin.send({ type: "show.next" });
+    expect((await admin.nextState()).explainer).toBeUndefined();
+  });
+
   it("needs the TV key or an admin login", async () => {
     const code = await createQuiz();
     for (const q of ["role=tv", "role=tv&key=guess", "role=tv&token=forged"]) {

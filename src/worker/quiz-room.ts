@@ -382,8 +382,12 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.setMotion(this.sql, msg.motion);
       case "round.add":
         return setup.addRound(this.sql, msg.roundType, msg.title);
-      case "show.next":
-        return show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
+      case "show.next": {
+        const err = show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
+        // The quiz moves on, so take the how-it-works diagram down rather than hide the change behind it.
+        if (!err) joining.setTvExplainer(this.sql, false);
+        return err;
+      }
       case "question.show":
         return asking.showQuestion(this.sql, msg.questionId, msg.shown);
       case "round.import":
