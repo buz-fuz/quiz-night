@@ -7,6 +7,7 @@
   import Fireworks from "../components/Fireworks.svelte";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
+  import TvExplainer from "../components/TvExplainer.svelte";
   import TvDivider from "../components/TvDivider.svelte";
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
@@ -147,6 +148,9 @@
       <FlippingFlakes {background} />
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
+    {/if}
+    {#if sync?.explainer}
+      <TvExplainer teams={sync.teams} />
     {/if}
     {#if qrOverlay}
       <div class="qr-overlay" data-testid="tv-qr-overlay">

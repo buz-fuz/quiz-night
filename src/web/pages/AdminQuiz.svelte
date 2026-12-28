@@ -124,6 +124,12 @@
           {sync.joining.showQr ? "Hide QR on TV" : "Show QR on TV"}
         </button>
       {/if}
+      {#if sync}
+        <button class:primary={sync.explainer} data-testid="explainer-toggle" onclick={() => send({ type: "tv.explainer", show: !sync?.explainer })}
+          title="Covers the TV with a diagram of how the quiz site works. Press again to go back to the quiz exactly where it was.">
+          {sync.explainer ? "Hide how it works" : "How it works on TV"}
+        </button>
+      {/if}
       <a class="btn" href={sync?.tvKey ? `/tv/${code}#key=${encodeURIComponent(sync.tvKey)}` : `/tv/${code}`} target="_blank" rel="noopener"
         title="Opens the TV view. To use another screen, copy this link to it; keep the link private.">Open TV screen</a>
     </div>
