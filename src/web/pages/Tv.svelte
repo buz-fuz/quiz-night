@@ -7,10 +7,12 @@
   import Fireworks from "../components/Fireworks.svelte";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
+  import TvExplainer from "../components/TvExplainer.svelte";
   import TvDivider from "../components/TvDivider.svelte";
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
+  import TvTiebreak from "../components/TvTiebreak.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
   import { adminToken, takeFromHash, tvKey } from "../lib/storage";
@@ -76,6 +78,8 @@
     sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
   );
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
+  /** Team emojis by team id, for the answer cards and the scoreboard. */
+  const emojis = $derived(Object.fromEntries((sync?.teams ?? []).filter((t) => t.emoji).map((t) => [t.id, t.emoji])));
   /** Away counts for the round on screen, most absences first. */
   const AWAY_CHIPS = 8;
   const awayRows = $derived(
@@ -125,7 +129,7 @@
 {:else}
   {#snippet awayStrip()}
     <footer class="away" data-testid="tv-away">
-      <span class="away-label">Away from the quiz page:</span>
+      <span class="away-label">Left quiz:</span>
       {#if awayRows.length === 0}
         <span class="muted-tv">nobody</span>
       {:else}
@@ -139,13 +143,16 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider}>
+  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider || !!sync?.tiebreak}>
     {#if theme && animationOf(theme) === "fireworks"}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {:else if theme && animationOf(theme) === "flakes"}
       <FlippingFlakes {background} />
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
+    {/if}
+    {#if sync?.explainer}
+      <TvExplainer teams={sync.teams} />
     {/if}
     {#if qrOverlay}
       <div class="qr-overlay" data-testid="tv-qr-overlay">
@@ -168,12 +175,14 @@
       </div>
     </header>
 
-    {#if sync?.scoreboard}
-      <TvScoreboard board={sync.scoreboard} />
+    {#if sync?.tiebreak}
+      <TvTiebreak tb={sync.tiebreak} />
+    {:else if sync?.scoreboard}
+      <TvScoreboard board={sync.scoreboard} {emojis} />
     {:else if sync?.divider}
       <TvDivider divider={sync.divider} />
     {:else if sync?.answersView}
-      <TvAnswers code={code!} view={sync.answersView} />
+      <TvAnswers code={code!} view={sync.answersView} {emojis} />
     {:else if pictureRound && pictureMode}
       <section class="picture-round">
         <div class="pic-head">
@@ -231,7 +240,7 @@
           <h2>Teams joined ({sync?.teams.length ?? 0})</h2>
           <div class="grid">
             {#each sync?.teams ?? [] as t (t.id)}
-              <div class="team" class:offline={!t.connected}>{t.name}</div>
+              <div class="team" class:offline={!t.connected}>{#if t.emoji}<span class="team-emoji" aria-hidden="true">{t.emoji}</span>{/if}{t.name}</div>
             {/each}
           </div>
         </div>
@@ -275,6 +284,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
   .team { padding: 16px 20px; background: var(--tv-panel); border: 1px solid var(--tv-line); border-radius: 12px; font-size: 1.5rem; overflow-wrap: anywhere; }
   .team.offline { opacity: 0.55; }
+  .team-emoji { margin-right: 0.4em; }
   .tv.pictures { height: 100vh; overflow: hidden; padding: var(--tv-compact-pad); gap: 1.5vh; }
   .tv.pictures::before { background: var(--tv-corners-compact); }
   .tv.pictures header { display: none; }

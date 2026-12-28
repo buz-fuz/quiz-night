@@ -15,6 +15,7 @@
   import { adminToken } from "../lib/storage";
   import SchemeToggle from "../components/SchemeToggle.svelte";
   import { useAdminScheme } from "../lib/scheme.svelte";
+  import { stage } from "../lib/stage";
 
   useAdminScheme();
 
@@ -104,7 +105,7 @@
       {:else}
         <h1>Quiz</h1>
       {/if}
-      <p class="muted">Code <b>{code}</b> · Phase: {sync?.quiz.phase ?? "…"} · <a href="/admin">All quizzes</a></p>
+      <p class="muted">Code <b>{code}</b> · <span data-testid="stage">{sync ? stage(sync) : "…"}</span> · <a href="/admin">All quizzes</a></p>
     </div>
     <div class="row">
       {#if sync}<ThemePicker
@@ -121,6 +122,12 @@
         <button class:primary={sync.joining.showQr} onclick={() => send({ type: "tv.qr", show: !sync?.joining?.showQr })}
           title="Puts the join QR code on the TV over whatever is showing, for late teams and new phones">
           {sync.joining.showQr ? "Hide QR on TV" : "Show QR on TV"}
+        </button>
+      {/if}
+      {#if sync}
+        <button class:primary={sync.explainer} data-testid="explainer-toggle" onclick={() => send({ type: "tv.explainer", show: !sync?.explainer })}
+          title="Covers the TV with a diagram of how the quiz site works. Press again, or press Next, to go back to the quiz.">
+          {sync.explainer ? "Hide how it works" : "How it works on TV"}
         </button>
       {/if}
       <a class="btn" href={sync?.tvKey ? `/tv/${code}#key=${encodeURIComponent(sync.tvKey)}` : `/tv/${code}`} target="_blank" rel="noopener"
@@ -153,7 +160,7 @@
   {#if !sync}
     <p class="muted">Connecting…</p>
   {:else if tab === "setup"}
-    <SetupEditor rounds={sync.setup?.rounds ?? []} {send} {code} token={token ?? ""} onerror={showNotice} />
+    <SetupEditor rounds={sync.setup?.rounds ?? []} tiebreak={sync.tiebreakSetup} {send} {code} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "scores"}
     <ScoresPanel {sync} {send} token={token ?? ""} onerror={showNotice} />
   {:else if tab === "run" && sync.quiz.phase === "finished"}

@@ -48,11 +48,22 @@
     return { position: next.position, names: tied.map((t) => t.name) };
   });
 
+  const tb = $derived(sync.tiebreak);
+  const fmtNum = (n: number | undefined) => (n === undefined ? "?" : n.toLocaleString("en-GB", { maximumFractionDigits: 6 }));
+
+  function revealNext() {
+    if (nextFinal?.position === 1 && nextFinal.names.length > 1 &&
+      !confirm(`Reveal the joint winners?\n\nTie for 1st: ${nextFinal.names.join(", ")}. This finishes the quiz.${sync.tiebreakSetup?.status === "none" && sync.tiebreakSetup.text && sync.tiebreakSetup.answer !== null ? " To ask your tie-breaker question instead, use the Next button." : " For a tie-breaker, run it now and add the points under Adjustments first."}`)) return;
+    send({ type: "final.step" });
+  }
+
   function startFinal() {
     const warn = [
       unrevealed ? `${unrevealed} question${unrevealed === 1 ? " hasn't" : "s haven't"} been revealed (their marks won't count)` : "",
       unmarked ? `${unmarked} revealed answer${unmarked === 1 ? " is" : "s are"} unmarked` : "",
     ].filter(Boolean);
+    const top = standings.filter((s) => s.position === 1);
+    if (top.length > 1) warn.push(`tie for 1st between ${top.map((t) => t.name).join(", ")}: run any tie-breaker before 1st is revealed`);
     if (confirm(`Start the final scoreboard on the TV?${warn.length ? `\n\nNote: ${warn.join("; ")}.` : ""}`)) send({ type: "final.start" });
   }
 
@@ -153,14 +164,32 @@
       <button onclick={() => confirm("Reopen marking? The TV goes back to the answers.") && send({ type: "quiz.reopen" })}>Reopen marking</button>
     {:else if board?.mode === "final"}
       <p>Final scoreboard on the TV: {board.rows.length} of {board.teams} places shown.</p>
-      {#if nextFinal}
-        <button class="primary big" onclick={() => send({ type: "final.step" })} data-testid="final-next">
+      {#if tb}
+        <div class="tiebreak stack" data-testid="admin-tiebreak">
+          <b>Tie-breaker {tb.status === "open" ? "(teams answering)" : tb.status === "locked" ? "(locked)" : "(answer revealed)"}</b>
+          <span class="muted" style="font-size: 13px">{tb.text} · Answer: <b>{fmtNum(tb.answer)}</b></span>
+          <ul>
+            {#each tb.teams as t (t.teamId)}
+              <li class:best={tb.closest?.includes(t.teamId)}>
+                {t.name}: {t.guess === undefined ? "no answer yet" : fmtNum(t.guess)}{t.distance !== undefined ? ` (${fmtNum(t.distance)} out)` : ""}
+              </li>
+            {/each}
+          </ul>
+          <div class="row">
+            {#if tb.status === "open"}<button onclick={() => send({ type: "tiebreak.lock" })}>Lock</button>{/if}
+            {#if tb.status !== "revealed"}<button onclick={() => send({ type: "tiebreak.reveal" })}>Reveal the answer</button>{/if}
+            <button class="small ghost" onclick={() => confirm("Cancel the tie-breaker? The guesses are cleared and the TV goes back to the scores.") && send({ type: "tiebreak.cancel" })}>Cancel tie-breaker</button>
+          </div>
+        </div>
+      {/if}
+      {#if nextFinal && (!tb || tb.status === "revealed")}
+        <button class="primary big" onclick={revealNext} data-testid="final-next">
           Reveal {ordinal(nextFinal.position)}{nextFinal.names.length > 1 ? " (tie)" : ""}
         </button>
         <p class="muted" style="font-size: 13px">Next up: {nextFinal.names.join(", ")}</p>
-        <button onclick={() => send({ type: "final.step", all: true })}>Reveal all</button>
+        <button onclick={() => confirm("Reveal every place at once, including the winner? This finishes the quiz.") && send({ type: "final.step", all: true })}>Reveal all</button>
       {/if}
-      <button class="small ghost" onclick={() => send({ type: "quiz.reopen" })}>Cancel final, back to answers</button>
+      <button class="small ghost" onclick={() => confirm("Cancel the final scores and go back to the answers? The places revealed so far are hidden again.") && send({ type: "quiz.reopen" })}>Cancel final, back to answers</button>
     {:else}
       <p class="muted" style="font-size: 13px">TV now: {board ? (board.mode === "total" ? "running total" : `Round ${board.round?.number} scores`) : "the answers"}</p>
       <button class:on={board?.mode === "total"} onclick={() => send({ type: "scoreboard.show", mode: "total" })} data-testid="show-total">Show running total</button>
@@ -185,6 +214,9 @@
   h3 { font-size: 16px; }
   .small { min-height: 34px; padding: 0 12px; font-size: 13px; }
   .ghost { background: transparent; }
+  .tiebreak { padding: 10px 12px; border: 1px solid var(--warn-line); border-radius: 8px; background: var(--warn-faint); gap: 6px; }
+  .tiebreak ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .tiebreak li.best { font-weight: 700; }
   .warn { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 14px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }

@@ -11,6 +11,8 @@ export type TvLayout = "grid" | "single" | "cycle";
 export interface TeamSummary {
   id: string;
   name: string;
+  /** The team's emoji, one of TEAM_EMOJI ("" for a team from before emojis existed). */
+  emoji: string;
   connected: boolean;
   /** Admin only: an unused rejoin code and when it expires (ms since epoch). */
   rejoin?: { code: string; expiresAt: number };
@@ -82,6 +84,12 @@ export interface Divider {
 /** Admin: what the Next button will do. */
 export interface NextStep {
   label: string;
+  /** One plain sentence on what pressing Next does to the TV and the phones. */
+  detail?: string;
+  /** Something the quiz master should know before pressing, e.g. a tie for 1st. */
+  warning?: string;
+  /** Ask the quiz master to confirm before taking the step. */
+  confirm?: boolean;
 }
 
 /** Admin only: one team's answer to one question. */
@@ -135,8 +143,8 @@ export interface Scoreboard {
   mode: ScoreboardMode;
   /** "round" mode: the round just finished (the board shows totals so far, with this round's score). */
   round?: { id: number; number: number; title: string };
-  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints. */
-  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number }[];
+  /** Best first. In "final" mode only the rows revealed so far (from the bottom). "round" mode adds roundPoints; "final" marks tiebreak on teams level on points that the tie-breaker placed apart. */
+  rows: { teamId: string; name: string; points: number; position: number; joint: boolean; roundPoints?: number; tiebreak?: boolean }[];
   /** Number of teams in total (so the TV can show places still to come). */
   teams: number;
   /** "final" mode: true once every place has been revealed. */
@@ -199,6 +207,38 @@ export interface Absence {
   source: "hidden" | "disconnected";
 }
 
+export type TiebreakStatus = "none" | "open" | "locked" | "revealed" | "done";
+
+/** Admin: the tie-breaker as written in Setup. */
+export interface TiebreakAdmin {
+  text: string;
+  answer: number | null;
+  status: TiebreakStatus;
+}
+
+/** TV and admin: the tie-breaker while it's being asked (only the teams tied for 1st answer). */
+export interface TiebreakView {
+  status: "open" | "locked" | "revealed";
+  text: string;
+  /** TV: once revealed. Admin: always. */
+  answer?: number;
+  /** guess: admin always, TV once revealed. distance: once revealed. */
+  teams: { teamId: string; name: string; answered: boolean; guess?: number; distance?: number }[];
+  /** Once revealed: the team(s) nearest the answer. */
+  closest?: string[];
+}
+
+/** Team: the tie-breaker is happening. Only a team in it gets the question. */
+export interface TeamTiebreak {
+  status: "open" | "locked" | "revealed";
+  inIt: boolean;
+  text?: string;
+  guess?: number;
+  /** Once revealed. */
+  answer?: number;
+  closest?: boolean;
+}
+
 /** State sent to a client when it connects and whenever it changes. Filtered by role. */
 export interface StateSync {
   type: "state.sync";
@@ -247,9 +287,17 @@ export interface StateSync {
   adjustments?: Adjustment[];
   /** TV and admin: whether new teams can join, and the secret the TV's QR code carries. */
   joining?: { open: boolean; key?: string; showQr?: boolean };
+  /** TV and admin: the "how this quiz works" diagram is up on the TV. */
+  explainer?: boolean;
   /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
   tvKey?: string;
   joinRequests?: JoinRequest[];
+  /** Admin only: the tie-breaker question from Setup. */
+  tiebreakSetup?: TiebreakAdmin;
+  /** TV and admin: the tie-breaker, while it's being asked or shown. */
+  tiebreak?: TiebreakView;
+  /** Team only: the tie-breaker, while it's being asked or shown. */
+  myTiebreak?: TeamTiebreak;
 }
 
 /** A team that typed the quiz code (rather than scanning the QR code) and is waiting to be let in. */
@@ -333,6 +381,8 @@ export type AdminMessage =
   | { type: "joining.newKey" }
   /** Put the join QR code on the TV over whatever is showing (for late arrivals and rejoins). */
   | { type: "tv.qr"; show: boolean }
+  /** Put the "how this quiz works" diagram on the TV over whatever is showing. */
+  | { type: "tv.explainer"; show: boolean }
   | { type: "request.approve"; requestId: string }
   | { type: "request.decline"; requestId: string }
   | { type: "round.open"; roundId: number }
@@ -360,18 +410,41 @@ export type AdminMessage =
   | { type: "final.start" }
   | { type: "final.step"; all?: boolean }
   /** Undo finishing: back to marking. */
-  | { type: "quiz.reopen" };
+  | { type: "quiz.reopen" }
+  // ---- tie-breaker ----
+  /** answer: a number, or null / "" to clear it. */
+  | { type: "tiebreak.update"; text?: string; answer?: number | string | null }
+  | { type: "tiebreak.lock" }
+  | { type: "tiebreak.reveal" }
+  /** Clear the guesses and put it back to not asked. */
+  | { type: "tiebreak.cancel" };
 
 /** Messages only a team phone may send. */
 export type TeamMessage =
   | { type: "answer.save"; questionId: number; text: string }
+  /** A team tied for 1st answers the tie-breaker (a number, typed). */
+  | { type: "tiebreak.answer"; guess: string | number }
   | { type: "away.start" }
+  /** The team picks its emoji (one of TEAM_EMOJI). */
+  | { type: "team.emoji"; emoji: string }
   /** hiddenMs: how long the page was hidden, as measured by the phone (used only if away.start was lost). */
   | { type: "away.end"; hiddenMs?: number };
 
 export type ClientMessage = Ping | AdminMessage | TeamMessage;
 
 // ---- limits and codes ----
+
+/** Emojis a team can pick: a fixed set, so nothing odd can reach the TV. */
+export const TEAM_EMOJI = [
+  "🦊", "🐻", "🐼", "🐨", "🦁", "🐯", "🐸", "🐙", "🦉", "🐧", "🦄", "🐝",
+  "🦖", "🐳", "🦩", "🦔", "🐌", "🦀", "🍕", "🌮", "🍩", "🧀", "🍾", "🥂",
+  "🍷", "🍸", "🎩", "👑", "🎸", "🎲", "🚀", "⚡", "🔥", "🌈", "❄️", "⛄",
+  "🎄", "🎆", "💎", "🍀", "🌵", "🧠", "🤓", "😎", "🤠", "👻", "👽", "🤖",
+] as const;
+
+export function isTeamEmoji(value: unknown): value is (typeof TEAM_EMOJI)[number] {
+  return typeof value === "string" && (TEAM_EMOJI as readonly string[]).includes(value);
+}
 
 export const LIMITS = {
   quizTitle: 80,
@@ -387,12 +460,25 @@ export const LIMITS = {
   maxDeduction: 20,
   maxAdjustment: 50,
   adjustmentReason: 100,
+  maxTiebreakNumber: 1e12,
 } as const;
 
 /** WebSocket close code: the team token is not (or no longer) valid for this quiz. */
 export const CLOSE_UNKNOWN_TEAM = 4003;
 /** WebSocket close code: this screen is not authorised to show the TV view. */
 export const CLOSE_NOT_AUTHORISED = 4001;
+/** WebSocket close code: the team now plays on another phone (moved with a rejoin code). */
+export const CLOSE_TEAM_MOVED = 4004;
+/** WebSocket close code: the server stopped hearing pings from this socket (phone off the Wi-Fi). */
+export const CLOSE_NO_HEARTBEAT = 4008;
+
+/**
+ * Heartbeat. Every socket pings this often. A phone that hears nothing back for `clientStaleMs`
+ * treats its connection as dead and reconnects; the server treats a team socket that has sent
+ * nothing for `serverDeadMs` as gone (so the quiz master sees it offline) and checks every
+ * `sweepMs`. serverDeadMs allows for pages loaded before the interval came down from 25 s.
+ */
+export const HEARTBEAT = { pingMs: 10_000, clientStaleMs: 25_000, probeMs: 5_000, serverDeadMs: 45_000, sweepMs: 15_000 } as const;
 
 /** Teams waiting to be let in: how many at once, and how long a request lasts. */
 export const JOIN_REQUESTS = { maxPending: 20, maxPendingPerIp: 10, ttlMs: 30 * 60 * 1000 } as const;

@@ -155,6 +155,29 @@ export const MIGRATIONS: string[] = [
   /* 14: a picture round can stay open on the TV while the other rounds are asked */ `
   ALTER TABLE round ADD COLUMN keep_on_tv INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 15: a phone a team has moved off is told so, rather than offered to join as a new team */ `
+  CREATE TABLE moved_token (
+    token TEXT PRIMARY KEY,
+    team_id TEXT NOT NULL
+  );
+  `,
+  /* 16: a nearest-number tie-breaker question, put to the teams tied for 1st before the winner is revealed */ `
+  ALTER TABLE quiz ADD COLUMN tiebreak_text TEXT NOT NULL DEFAULT '';
+  ALTER TABLE quiz ADD COLUMN tiebreak_answer REAL;
+  ALTER TABLE quiz ADD COLUMN tiebreak_status TEXT NOT NULL DEFAULT 'none'
+    CHECK (tiebreak_status IN ('none','open','locked','revealed','done'));
+  CREATE TABLE tiebreak_entry (
+    team_id TEXT PRIMARY KEY REFERENCES team(id) ON DELETE CASCADE,
+    guess REAL,
+    updated_at INTEGER
+  );
+  `,
+  /* 17: quiz master can put a "how this quiz works" diagram on the TV over anything */ `
+  ALTER TABLE quiz ADD COLUMN tv_explainer INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 18: each team has an emoji, shown beside its name on the phones and the TV */ `
+  ALTER TABLE team ADD COLUMN emoji TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function migrate(sql: SqlStorage): void {

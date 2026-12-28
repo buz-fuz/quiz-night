@@ -2,7 +2,8 @@
   import { onDestroy, untrack } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
-  import { joinKey, joinRequest, takeFromHash, teamCredential, type JoinRequestCredential } from "../lib/storage";
+  import { joinKey, joinRequest, pendingEmoji, takeFromHash, teamCredential, type JoinRequestCredential } from "../lib/storage";
+  import EmojiPicker from "../components/EmojiPicker.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
   import type { ThemeId } from "../../shared/themes";
 
@@ -17,6 +18,10 @@
   let busy = $state(false);
   let mode = $state<"name" | "rejoin">("name");
   let rejoinCode = $state("");
+  /** The team's emoji, if they pick one here (sent once the phone connects). Otherwise the quiz gives them a spare one. */
+  let emoji = $state(pendingEmoji.get(untrack(() => code)) ?? "");
+  let pickingEmoji = $state(false);
+  $effect(() => pendingEmoji.set(code, emoji || null));
 
   // Scanning the TV's QR code brings the quiz's join key in the fragment. Keep it for this tab only,
   // and take it out of the address bar so a shared link doesn't carry it.
@@ -170,7 +175,23 @@
   {:else}
     <form class="card stack" onsubmit={join}>
       <label for="team">Team name</label>
-      <input id="team" type="text" bind:value={name} maxlength="30" autocomplete="off" placeholder="e.g. Quizteama Aguilera" />
+      <div class="name-row">
+        <button
+          type="button"
+          class="emoji-btn"
+          onclick={() => (pickingEmoji = !pickingEmoji)}
+          aria-expanded={pickingEmoji}
+          class:empty={!emoji}
+          aria-label={emoji ? `Team emoji ${emoji}. Tap to change` : "Pick a team emoji"}
+          data-testid="emoji-button">{emoji || "＋"}</button
+        >
+        <input id="team" type="text" bind:value={name} maxlength="30" autocomplete="off" placeholder="e.g. Quizteama Aguilera" />
+      </div>
+      {#if pickingEmoji}
+        <EmojiPicker selected={emoji} onpick={(e) => ((emoji = e), (pickingEmoji = false))} />
+      {:else}
+        <span class="muted" style="font-size: 13px; margin-top: -6px">{emoji ? "Tap the emoji to change it." : "Tap ＋ to pick a team emoji, or we'll give you one."}</span>
+      {/if}
       {#if declined}<p class="error" role="alert">The quiz master didn't let that team in. Have a word with them.</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <button class="primary" type="submit" disabled={busy || title === null}>
@@ -188,3 +209,10 @@
     <button type="button" onclick={() => ((mode = "rejoin"), (error = ""))}>Got a rejoin code?</button>
   {/if}
 </main>
+
+<style>
+  .name-row { display: flex; gap: 8px; align-items: stretch; }
+  .name-row input { flex: 1; min-width: 0; }
+  .emoji-btn.empty { font-size: 22px; color: var(--muted); border-style: dashed; }
+  .emoji-btn { flex: none; width: 52px; min-height: 0; padding: 0; font-size: 28px; line-height: 1; }
+</style>

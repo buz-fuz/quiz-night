@@ -30,6 +30,8 @@ describe("running the night with Next", () => {
     let tvState: StateSync;
     async function next() {
       labels.push(s.next?.label ?? "(none)");
+      // Every step says in plain words what it will do.
+      expect(s.next?.detail).toMatch(/\w+ .*\./);
       admin.send({ type: "show.next" });
       s = await admin.nextState();
       tvState = await tv.nextState();
@@ -69,8 +71,15 @@ describe("running the night with Next", () => {
     await next(); // reveal: correct answer and teams' answers together
     expect(tvState!.answersView).toMatchObject({ revealed: true, showCorrect: true, question: { correct: "England" } });
     expect(tvState!.answersView!.cards![0]).toMatchObject({ text: "England", marks: 1 });
+    // Q1 is marked, so moving on needs no warning.
+    expect(s.next).toMatchObject({ label: "Go to question 2" });
+    expect(s.next!.warning).toBeUndefined();
+    expect(s.next!.confirm).toBeUndefined();
     await next(); // next question
     await next(); // reveal
+    // Q2 isn't marked: the scores step warns and asks to confirm.
+    expect(s.next).toMatchObject({ label: "Show the scores after Round 1 (News)", confirm: true });
+    expect(s.next!.warning).toContain("1 answer in this round isn't marked yet. Unmarked answers score 0.");
     await next(); // running scores after R1
     expect(tvState!.scoreboard).toMatchObject({ mode: "round", round: { id: r1!.id } });
     expect(tvState!.scoreboard!.rows[0]).toMatchObject({ name: "Alpha", points: 1, roundPoints: 1 });
@@ -99,7 +108,7 @@ describe("running the night with Next", () => {
       "Start the answers",
       "Show question 1",
       "Reveal the answers",
-      "Next: question 2",
+      "Go to question 2",
       "Reveal the answers",
       "Show the scores after Round 1 (News)",
       "Introduce the answers to Round 2 (Trivia)",

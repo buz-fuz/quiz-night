@@ -58,7 +58,7 @@
   }
 
   function stop() {
-    if (confirm("Go back to the asking phase? Marks are kept. Use this to reopen a round.")) send({ type: "answers.stop" });
+    if (confirm("Go back to asking questions? Marks are kept. Use this to reopen a round.")) send({ type: "answers.stop" });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -91,7 +91,7 @@
       </div>
     {/each}
     <p class="muted key">Grey: not revealed · blue: revealed · green: all marked. Keys: ← → move, R reveal.</p>
-    <button class="back" onclick={stop}>Back to asking phase</button>
+    <button class="back" onclick={stop}>Back to asking questions</button>
   </aside>
 
   <section class="main">
@@ -106,7 +106,7 @@
       {#if view.revealed}
         <span class="on-tv" data-testid="revealed">✓ Answers on the TV</span>
       {:else}
-        <button class="primary reveal" onclick={() => send({ type: "answers.reveal" })} data-testid="reveal">Reveal the answers</button>
+        <span class="hidden-tv" data-testid="not-revealed">Answers hidden on the TV</span>
       {/if}
     </div>
 
@@ -120,7 +120,12 @@
     </div>
 
     <div class="row">
-      <span class="muted">{unmarked === 0 ? "All marked" : `${unmarked} to mark`}{view.revealed ? "" : " · hide anything you don't want on the TV, then reveal the correct answer and everyone's answers"}</span>
+      {#if unmarked === 0}
+        <span class="all-marked" data-testid="mark-status">✓ All marked</span>
+      {:else}
+        <span class="to-mark" data-testid="mark-status">{unmarked} to mark</span>
+      {/if}
+      {#if !view.revealed}<span class="muted">Hide anything you don't want on the TV, then press Reveal the answers.</span>{/if}
       {#if blanksUnmarked.length}
         <button class="small" onclick={markBlanksWrong}>Mark {blanksUnmarked.length} blank{blanksUnmarked.length === 1 ? "" : "s"} ✗</button>
       {/if}
@@ -131,7 +136,7 @@
         <div class="card {cardStatus(c)}" data-testid="card-{c.teamName}">
           <div class="chead">
             <b>{c.teamName}</b>
-            {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}×</span>{/if}
+            {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
             <span class="spacer"></span>
             <button
               class="small ghost"
@@ -197,6 +202,9 @@
 </div>
 
 <style>
+  .hidden-tv { color: var(--muted); font-weight: 600; }
+  .to-mark { padding: 4px 10px; border-radius: 6px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-weight: 700; }
+  .all-marked { color: var(--good, inherit); font-weight: 700; }
   .mark { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
   @media (max-width: 800px) { .mark { grid-template-columns: 1fr; } }
   .jump { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 12px; }
@@ -212,7 +220,6 @@
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .pos { display: flex; flex-direction: column; line-height: 1.2; }
   .spacer { flex: 1; }
-  .reveal { min-height: 48px; padding: 0 22px; font-size: 17px; }
   .on-tv { color: var(--good); font-weight: 600; }
   .qbox { display: flex; gap: 14px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   .qimg { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; }

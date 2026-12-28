@@ -72,7 +72,7 @@ Deters teams from looking answers up on the answering phone. It is evidence, not
   - if the phone's connection drops instead (common when a phone locks), the disconnect and reconnect times are used.
   - An absence still running when the round locks is closed at the lock time.
 - **Teams are told up front**: the join screen and answer sheet say "Leaving this page during a round is logged and shown on the TV."
-- **TV**: during the asking phase, a strip along the bottom lists teams that have left the page in the current round, e.g. "Away from the quiz page: [Team 3] 2× · [Team 5] 1×", updating live. During the answers phase, each team's answer card shows a phone-off badge with that round's count.
+- **TV**: during the asking phase, a strip along the bottom lists teams that have left the page in the current round, e.g. "Left quiz: [Team 3] 2× · [Team 5] 1×", updating live. During the answers phase, each team's answer card shows a "Left quiz" badge with that round's count.
 - **Admin**: a marker beside the team in the live answers table with count and total time per round; tap it for each absence's start time and length. The QM decides whether to dock points.
 - **Limit**: only the answering phone is watched. Other phones at the table are not.
 

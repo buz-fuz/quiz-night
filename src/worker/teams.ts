@@ -1,6 +1,6 @@
 // Teams: joining, renaming, removing, and moving a team to a new phone with a rejoin code.
 
-import { cleanText, LIMITS, REJOIN_CODE_PATTERN, REJOIN_CODE_TTL_MS } from "../shared/protocol";
+import { cleanText, isTeamEmoji, LIMITS, REJOIN_CODE_PATTERN, REJOIN_CODE_TTL_MS, TEAM_EMOJI } from "../shared/protocol";
 
 export type TeamResult =
   | { ok: true; teamId: string; name: string; token: string }
@@ -41,14 +41,31 @@ export function joinTeam(sql: SqlStorage, rawName: unknown): TeamResult {
   const teamId = crypto.randomUUID();
   const token = randomToken();
   sql.exec(
-    "INSERT INTO team (id, name, name_key, token, created_at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO team (id, name, name_key, token, created_at, emoji) VALUES (?, ?, ?, ?, ?, ?)",
     teamId,
     name,
     nameKey(name),
     token,
     Date.now(),
+    spareEmoji(sql),
   );
   return { ok: true, teamId, name, token };
+}
+
+/** A random emoji no other team has yet (any, once all are taken). The phone can change it. */
+function spareEmoji(sql: SqlStorage): string {
+  const used = new Set(sql.exec<{ emoji: string }>("SELECT emoji FROM team").toArray().map((r) => r.emoji));
+  const free = TEAM_EMOJI.filter((e) => !used.has(e));
+  const pool = free.length ? free : TEAM_EMOJI;
+  return pool[crypto.getRandomValues(new Uint32Array(1))[0]! % pool.length]!;
+}
+
+/** The team picks its own emoji. Two teams may share one; it's only decoration. */
+export function setEmoji(sql: SqlStorage, teamId: string, emoji: unknown): string | null {
+  if (!isTeamEmoji(emoji)) return "Pick one of the emojis shown";
+  if (!teamExists(sql, teamId)) return "That team no longer exists";
+  sql.exec("UPDATE team SET emoji = ? WHERE id = ?", emoji, teamId);
+  return null;
 }
 
 export function renameTeam(sql: SqlStorage, teamId: unknown, rawName: unknown): string | null {
@@ -62,7 +79,7 @@ export function renameTeam(sql: SqlStorage, teamId: unknown, rawName: unknown): 
 
 export function removeTeam(sql: SqlStorage, teamId: unknown): string | null {
   if (typeof teamId !== "string" || !teamExists(sql, teamId)) return "That team no longer exists";
-  for (const table of ["answer", "deduction", "adjustment", "absence"]) {
+  for (const table of ["answer", "deduction", "adjustment", "absence", "moved_token", "tiebreak_entry"]) {
     sql.exec(`DELETE FROM ${table} WHERE team_id = ?`, teamId);
   }
   sql.exec("DELETE FROM team WHERE id = ?", teamId);
@@ -111,12 +128,27 @@ export function redeemRejoinCode(sql: SqlStorage, rawCode: unknown, now = Date.n
     return { ok: false, code: "bad_code", message: "That code is wrong or has expired. Ask the quiz master for a new one." };
   }
   const token = randomToken();
+  // Remember the old phone's token so that phone is told its team moved, not offered "Join again".
+  sql.exec("INSERT OR IGNORE INTO moved_token (token, team_id) SELECT token, id FROM team WHERE id = ?", team.id);
   sql.exec(
     "UPDATE team SET token = ?, rejoin_code = NULL, rejoin_expires_at = NULL WHERE id = ?",
     token,
     team.id,
   );
   return { ok: true, teamId: team.id, name: team.name, token };
+}
+
+/** The team a phone's old token belonged to, if that team has since moved to another phone. */
+export function movedTeam(sql: SqlStorage, token: string): { id: string; name: string } | null {
+  if (!token) return null;
+  return (
+    sql
+      .exec<{ id: string; name: string }>(
+        "SELECT team.id, team.name FROM moved_token JOIN team ON team.id = moved_token.team_id WHERE moved_token.token = ?",
+        token,
+      )
+      .toArray()[0] ?? null
+  );
 }
 
 function teamExists(sql: SqlStorage, teamId: string): boolean {

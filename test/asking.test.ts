@@ -224,3 +224,43 @@ describe("away tracking (live)", () => {
     });
   });
 });
+
+describe("heartbeat", () => {
+  it("drops a team socket that has stopped pinging, logs it away and shows it offline", async () => {
+    const { code, admin, phone, roundId, teamId } = await setupQuiz();
+    admin.send({ type: "round.open", roundId });
+    await admin.nextState();
+    phone.send({ type: "ping" });
+    expect((await phone.nextOf("pong")).type).toBe("pong");
+
+    // The ping is answered by the auto-response, which the sweep reads.
+    const stamped = await runInDurableObject(stub(code), (_i, state) =>
+      state.getWebSockets("team").map((ws) => state.getWebSocketAutoResponseTimestamp(ws) !== null),
+    );
+    expect(stamped).toEqual([true]);
+
+    // Still fresh: nothing dropped.
+    expect(await runInDurableObject(stub(code), (room) => room.sweepDeadSockets())).toBe(0);
+
+    // A minute later with no pings (phone off the Wi-Fi): dropped.
+    const dropped = await runInDurableObject(stub(code), (room) => room.sweepDeadSockets(Date.now() + 60_000));
+    expect(dropped).toBe(1);
+    const teams = await nextOf(admin, "teams.updated");
+    expect(teams.teams.find((t) => t.id === teamId)?.connected).toBe(false);
+    await runInDurableObject(stub(code), (_i, state) => {
+      const open = state.storage.sql
+        .exec("SELECT source FROM absence WHERE team_id = ? AND ended_at IS NULL", teamId)
+        .toArray();
+      expect(open).toEqual([{ source: "disconnected" }]);
+    });
+    // Nothing left to sweep.
+    expect(await runInDurableObject(stub(code), (room) => room.sweepDeadSockets(Date.now() + 120_000))).toBe(0);
+  });
+
+  it("leaves the TV and admin sockets alone", async () => {
+    const { code } = await setupQuiz();
+    await tvSocket(code);
+    const dropped = await runInDurableObject(stub(code), (room) => room.sweepDeadSockets(Date.now() + 60_000));
+    expect(dropped).toBe(1); // the phone only
+  });
+});

@@ -110,3 +110,49 @@ export const adminSchemePref = {
     set("quiz-night:admin-scheme", value === "auto" ? null : value);
   },
 };
+
+/**
+ * Per quiz: answers typed but not yet confirmed by the server, by question id. Kept so a reload,
+ * a crash or a dead battery in the half-second before saving loses nothing. Each one is dropped
+ * once the server confirms it.
+ */
+export const answerDrafts = {
+  get(code: string): Record<number, string> {
+    const raw = get(`quiz-night:drafts:${code}`);
+    if (!raw) return {};
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return v && typeof v === "object" ? (v as Record<number, string>) : {};
+    } catch {
+      return {};
+    }
+  },
+  set(code: string, drafts: Record<number, string>): void {
+    set(`quiz-night:drafts:${code}`, Object.keys(drafts).length ? JSON.stringify(drafts) : null);
+  },
+};
+
+/** Whether this phone plays the lock sound (on unless the team has muted it). */
+export const soundSetting = {
+  get: () => get("quiz-night:sound") !== "off",
+  set: (on: boolean) => set("quiz-night:sound", on ? null : "off"),
+};
+
+/** Per quiz: the emoji picked on the join page, sent once the phone first connects as the team. */
+export const pendingEmoji = {
+  get(code: string): string | null {
+    try {
+      return sessionStorage.getItem(`quiz-night:emoji:${code}`);
+    } catch {
+      return null;
+    }
+  },
+  set(code: string, emoji: string | null): void {
+    try {
+      if (emoji === null) sessionStorage.removeItem(`quiz-night:emoji:${code}`);
+      else sessionStorage.setItem(`quiz-night:emoji:${code}`, emoji);
+    } catch {
+      // ignore
+    }
+  },
+};

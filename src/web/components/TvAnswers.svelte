@@ -3,7 +3,7 @@
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
-  const { code, view }: { code: string; view: AnswersView } = $props();
+  const { code, view, emojis = {} }: { code: string; view: AnswersView; emojis?: Record<string, string> } = $props();
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
@@ -102,8 +102,8 @@
               <div class="card {status(c)}" data-team={c.teamId} style:animation-delay={`${Math.min(i, 20) * 40}ms`} data-testid="tv-card-{c.teamName}">
                 {#if c.marks !== null}<span class="mark" data-testid="tv-mark">{markLabel(c)}</span>{/if}
                 <div class="team">
-                  <span class="name">{c.teamName}</span>
-                  {#if c.away}<span class="away" title="Left the quiz page during this round">📵 {c.away}</span>{/if}
+                  <span class="name">{#if emojis[c.teamId]}<span class="emoji" aria-hidden="true">{emojis[c.teamId]}</span>{/if}{c.teamName}</span>
+                  {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
                 </div>
                 <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
                   {c.text === null ? "Hidden by the quiz master" : c.text.trim() || "—"}
@@ -164,6 +164,7 @@
   .card.right .team { color: var(--tv-card-right-ink); }
   .card.wrong .team { color: var(--tv-card-wrong-ink); }
   .name { overflow: hidden; text-overflow: ellipsis; }
+  .emoji { margin-right: 0.35em; }
   .away { flex: none; font-size: 0.85em; letter-spacing: normal; text-transform: none; color: var(--tv-away-ink); }
   .text { flex: 1; min-height: 0; display: flex; align-items: center; margin-top: 0.6vh; font-family: var(--tv-answer-font, var(--font-body)); font-size: clamp(1rem, 28cqh, 4.4rem); font-weight: var(--tv-answer-weight, 700); line-height: 1.1; overflow: hidden; overflow-wrap: anywhere; color: var(--tv-ink); }
   .card.wrong .text { color: var(--tv-card-wrong-ink); }

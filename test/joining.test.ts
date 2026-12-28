@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CLOSE_NOT_AUTHORISED, type StateSync } from "../src/shared/protocol";
+import { CLOSE_NOT_AUTHORISED, TEAM_EMOJI, type StateSync } from "../src/shared/protocol";
 import { adminSocket, call, clearLoginFailures, createQuiz, joinTeam, login, openSocket, post, quizKeys, tvSocket } from "./helpers";
 
 afterEach(clearLoginFailures);
@@ -144,6 +144,28 @@ describe("TV screen", () => {
     expect((await tv.nextState()).joining?.showQr).toBe(false);
   });
 
+  it("the quiz master can put the how-it-works diagram up over anything, and take it down", async () => {
+    const code = await createQuiz();
+    const tv = await tvSocket(code);
+    expect((await tv.nextState()).explainer).toBeUndefined();
+    const admin = await adminSocket(code);
+    admin.send({ type: "tv.explainer", show: true });
+    expect((await tv.nextState()).explainer).toBe(true);
+    admin.send({ type: "tv.explainer", show: false });
+    expect((await tv.nextState()).explainer).toBeUndefined();
+  });
+
+  it("pressing Next takes the how-it-works diagram down", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({ type: "round.import", roundType: "standard", title: "Trivia", questions: [{ text: "Femur?", expectedAnswer: "Femur", maxMarks: 2 }] });
+    await admin.nextState();
+    admin.send({ type: "tv.explainer", show: true });
+    expect((await admin.nextState()).explainer).toBe(true);
+    admin.send({ type: "show.next" });
+    expect((await admin.nextState()).explainer).toBeUndefined();
+  });
+
   it("needs the TV key or an admin login", async () => {
     const code = await createQuiz();
     for (const q of ["role=tv", "role=tv&key=guess", "role=tv&token=forged"]) {
@@ -169,5 +191,33 @@ describe("TV screen", () => {
     const t = await team.nextState();
     expect(t.joining).toBeUndefined();
     expect(t.tvKey).toBeUndefined();
+  });
+
+  it("tells phones already in when another team's phone connects, without rejoin codes", async () => {
+    const code = await createQuiz();
+    const a = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
+    const phoneA = await openSocket(code, `role=team&token=${a.token}`);
+    expect((await phoneA.next()).type).toBe("state.sync"); // its own state comes first
+    const b = (await (await joinTeam(code, "Bravo")).json()) as { token: string };
+    const phoneB = await openSocket(code, `role=team&token=${b.token}`);
+    expect((await phoneB.next()).type).toBe("state.sync");
+    const upd = await phoneA.nextOf("teams.updated");
+    expect(upd.teams.map((t) => [t.name, t.connected])).toEqual([
+      ["Alpha", true],
+      ["Bravo", true],
+    ]);
+    expect(upd.teams.every((t) => t.rejoin === undefined)).toBe(true);
+  });
+
+  it("gives each team an emoji, which its phone can change to one from the list", async () => {
+    const code = await createQuiz();
+    const a = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
+    const phone = await openSocket(code, `role=team&token=${a.token}`);
+    const first = await phone.nextState();
+    expect(TEAM_EMOJI as readonly string[]).toContain(first.teams[0]!.emoji);
+    phone.send({ type: "team.emoji", emoji: "🍾" });
+    expect((await phone.nextOf("teams.updated")).teams[0]!.emoji).toBe("🍾");
+    phone.send({ type: "team.emoji", emoji: "<b>" });
+    expect(await phone.nextOf("error")).toMatchObject({ code: "rejected" });
   });
 });

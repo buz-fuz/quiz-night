@@ -1,6 +1,8 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
+  import { offlineWarning } from "../lib/offline";
   import { untrack } from "svelte";
+  import { roundStatusText } from "../lib/stage";
   import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
@@ -27,6 +29,13 @@
   const openCount = $derived(rounds.filter((r) => r.status === "open").length);
   const lockedCount = $derived(rounds.filter((r) => r.status === "locked").length);
   const pendingCount = $derived(rounds.filter((r) => r.status === "pending").length);
+
+  /** Manual lock: same offline check as the Next button. */
+  function lock(m: AdminMessage) {
+    const w = offlineWarning(sync.teams);
+    if (w && !confirm(`Lock anyway?\n\n${w}`)) return;
+    send(m);
+  }
 
   function startAnswers() {
     const note = pendingCount ? ` ${pendingCount} unasked round${pendingCount === 1 ? "" : "s"} will be skipped.` : "";
@@ -111,12 +120,12 @@
       <div class="round" class:sel={r.id === selected?.id}>
         <button class="pick" onclick={() => (selectedId = r.id)}>
           <span>{roundLabel(r)}</span>
-          <span class="chip {r.status}">{r.status}</span>
+          <span class="chip {r.status}">{roundStatusText[r.status] ?? r.status}</span>
         </button>
         {#if !manual}
           <!-- open/lock under Manual controls -->
         {:else if r.status === "open"}
-          <button onclick={() => send({ type: "round.lock", roundId: r.id })}>Lock</button>
+          <button onclick={() => lock({ type: "round.lock", roundId: r.id })}>Lock</button>
         {:else}
           <button
             class:primary={r.status === "pending"}
@@ -132,7 +141,7 @@
       {manual ? "▾" : "▸"} Manual controls
     </button>
     {#if manual}
-    <button disabled={openCount === 0} onclick={() => send({ type: "round.lockAll" })}>Lock all open rounds</button>
+    <button disabled={openCount === 0} onclick={() => lock({ type: "round.lockAll" })}>Lock all open rounds</button>
     <div class="answers-box">
       <button
         class="primary"
@@ -226,7 +235,7 @@
                   </th>
                 {/each}
                 <th>Done</th>
-                <th>Away</th>
+                <th>Left quiz</th>
               </tr>
             </thead>
             <tbody>
