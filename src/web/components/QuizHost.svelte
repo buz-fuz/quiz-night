@@ -5,8 +5,9 @@
   import type { CharacterAction, CharacterLevel, CharacterView } from "../lib/character/characterTypes";
 
   /**
-   * The 3D quiz host in the bottom-right corner. It acts out whatever characterController.play()
-   * asks for. Three.js and the model load only when this mounts; without WebGL the corner stays
+   * The quiz host in the bottom-right corner: cut-out pictures from the character sheet (default) or
+   * the rigged 3D model (kind="3d"). It acts out whatever characterController.play()
+   * asks for. The host code loads only when this mounts; for 3D without WebGL the corner stays
    * empty. place: "tv" is bigger and ignores taps; "phone" is small, can be tucked away, and
    * leaves room at the bottom of the page so it never sits on top of an answer box.
    */
@@ -15,11 +16,13 @@
     place = "tv",
     tucked = false,
     modelUrl,
-  }: { level: CharacterLevel; place?: "tv" | "phone" | "demo"; tucked?: boolean; modelUrl?: string } = $props();
+    kind = "pictures",
+  }: { level: CharacterLevel; place?: "tv" | "phone" | "demo"; tucked?: boolean; modelUrl?: string; kind?: "pictures" | "3d" } = $props();
 
   const MINIMISED_KEY = "quizHost.minimised";
   let box = $state<HTMLDivElement>();
   let canvas = $state<HTMLCanvasElement>();
+  let stage = $state<HTMLDivElement>();
   let view = $state<(CharacterView & { current: CharacterAction | null }) | null>(null);
   let failed = $state(false);
   let loaded = $state(false);
@@ -39,13 +42,26 @@
   }
 
   onMount(() => {
-    if (!webglOk()) {
-      failed = true;
-      return;
-    }
     let v: (CharacterView & { current: CharacterAction | null }) | null = null;
     let gone = false;
-    import("../lib/character/characterScene")
+    if (kind === "pictures") {
+      import("../lib/character/pictureHost")
+        .then(({ PictureHost }) => {
+          if (gone || !stage) return;
+          v = new PictureHost(stage, {
+            onReady: () => {
+              loaded = true;
+              if (place !== "tv") v?.play("welcome");
+            },
+            onError: () => (failed = true),
+          });
+          view = v;
+        })
+        .catch(() => (failed = true));
+    } else if (!webglOk()) {
+      failed = true;
+      return;
+    } else import("../lib/character/characterScene")
       .then(({ HostScene }) => {
         if (gone || !canvas) return;
         const phone = place === "phone";
@@ -145,7 +161,7 @@
 
 {#if !failed}
   <div
-    class="host {place}"
+    class="host {place} {kind}"
     class:tucked
     class:hidden
     class:loaded
@@ -153,7 +169,11 @@
     data-testid="quiz-host"
     aria-hidden={place === "tv" ? "true" : undefined}
   >
-    <canvas bind:this={canvas}></canvas>
+    {#if kind === "pictures"}
+      <div class="stage" bind:this={stage}></div>
+    {:else}
+      <canvas bind:this={canvas}></canvas>
+    {/if}
     {#if place !== "tv"}
       <!-- The face is the hit area: a tap waves back; the rest of the box lets taps through. -->
       <button class="face" type="button" aria-label="Say hello to the quiz host" onclick={() => characterController.play("welcome")}></button>
@@ -187,6 +207,15 @@
   .host.tucked { transform: scale(0.62); opacity: 0.85; }
   .host.hidden { transform: translateY(120%); opacity: 0; }
   canvas { width: 100%; height: 100%; display: block; }
+  .stage { position: absolute; inset: 0; }
+  /* The pictures are cut from a sheet, so soften the sides as well as the bottom. */
+  .host.pictures {
+    aspect-ratio: 3 / 4;
+    -webkit-mask-image: linear-gradient(to bottom, black 76%, transparent 99%), linear-gradient(to right, transparent 0, black 9%, black 91%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to bottom, black 76%, transparent 99%), linear-gradient(to right, transparent 0, black 9%, black 91%, transparent 100%);
+    mask-composite: intersect;
+  }
   .face {
     position: absolute;
     left: 20%;
