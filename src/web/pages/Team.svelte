@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import { LIMITS, formatMarks, imageUrl, ordinal, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
@@ -12,6 +12,8 @@
   import { scale } from "svelte/transition";
   import Confetti from "../components/Confetti.svelte";
   import SaveIcon from "../components/SaveIcon.svelte";
+  import { playLockSound, unlockAudio } from "../lib/lockSound";
+  import { soundSetting } from "../lib/storage";
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -68,6 +70,37 @@
   const shownScore = $derived(
     Math.abs(scoreTween.current - (sync?.myScore ?? 0)) < 0.01 ? formatMarks(sync?.myScore ?? 0) : String(Math.round(scoreTween.current)),
   );
+
+  // ---- lock sound: phones only allow sound after a tap, so wake the audio on the first one ----
+  let soundOn = $state(soundSetting.get());
+  function toggleSound() {
+    soundOn = !soundOn;
+    soundSetting.set(soundOn);
+    if (soundOn) {
+      unlockAudio();
+      playLockSound(); // a preview, so they know what to listen for
+    }
+  }
+  const onGesture = () => unlockAudio();
+  document.addEventListener("pointerdown", onGesture, { capture: true });
+  document.addEventListener("keydown", onGesture, { capture: true });
+
+  // ---- switching rounds: the old round slides out and the new one in (where the browser can) ----
+  function selectRound(id: number | null) {
+    if (id === selectedRoundId) return;
+    const from = rounds.findIndex((r) => r.id === selectedRoundId);
+    const to = rounds.findIndex((r) => r.id === id);
+    const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => unknown };
+    if (!motionOk || !doc.startViewTransition || from < 0 || to < 0 || document.visibilityState !== "visible") {
+      selectedRoundId = id;
+      return;
+    }
+    document.documentElement.dataset.roundDir = to > from ? "next" : "prev";
+    doc.startViewTransition(async () => {
+      selectedRoundId = id;
+      await tick();
+    });
+  }
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -186,6 +219,7 @@
     const newlyLocked = (msg.rounds ?? []).filter((r) => r.status === "locked" && prevOpen.has(r.id));
     if (newlyLocked.length && !firstSync) {
       navigator.vibrate?.([200, 100, 200]);
+      if (soundOn) playLockSound();
       const title = newlyLocked.length === 1 ? `${roundName(newlyLocked[0]!)} locked` : "Rounds locked";
       lockFlash = { n: (lockFlash?.n ?? 0) + 1, title };
       clearTimeout(lockFlashTimer);
@@ -195,10 +229,10 @@
     // Jump to a newly opened round; otherwise keep the team where they are.
     const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
     const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
-    if (newlyOpened.length && !firstSync) selectedRoundId = newlyOpened[newlyOpened.length - 1]!.id;
+    if (newlyOpened.length && !firstSync) selectRound(newlyOpened[newlyOpened.length - 1]!.id);
     else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
     // During the answers, follow the round on the TV.
-    else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectedRoundId = msg.current.id;
+    else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectRound(msg.current.id);
 
     tbSending = false;
     // The tie-breaker has just been put to this team: buzz (Android) and start with an empty box.
@@ -252,6 +286,8 @@
 
   onDestroy(() => {
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("pointerdown", onGesture, { capture: true });
+    document.removeEventListener("keydown", onGesture, { capture: true });
     for (const id of [...timers.keys()]) flush(id);
     clearTimeout(lockFlashTimer);
     socket?.close();
@@ -293,6 +329,16 @@
   <div class="row" style="justify-content: space-between">
     <h1 class="team-name" style="font-size: 22px">{sync?.you?.name ?? cred?.name ?? ""}</h1>
     {#if socket}
+      <span class="row" style="gap: 10px">
+      <button
+        type="button"
+        class="sound"
+        onclick={toggleSound}
+        aria-pressed={soundOn}
+        aria-label={soundOn ? "Lock sound on. Tap to mute" : "Lock sound off. Tap to turn on"}
+        title={soundOn ? "Lock sound on" : "Lock sound off"}
+        data-testid="sound-toggle">{soundOn ? "🔔" : "🔕"}</button
+      >
       <span class="muted row" style="gap: 6px; font-size: 14px" data-testid="save-status">
         <span class="status-dot" class:on={socket.status === "open"}></span>
         {#if socket.status === "moved"}
@@ -308,6 +354,7 @@
         {:else}
           Connected
         {/if}
+      </span>
       </span>
     {/if}
   </div>
@@ -425,7 +472,7 @@
             class:picture={r.type === "picture"}
             title={`Round ${r.number}: ${roundName(r)}`}
             data-testid="round-tab"
-            onclick={() => (selectedRoundId = r.id)}
+            onclick={() => selectRound(r.id)}
           >
             <span class="tab-no">{r.number}</span>
             {#if roundIcon(r.type)}<span class="tab-icon" aria-hidden="true">{roundIcon(r.type)}</span>{/if}
@@ -438,7 +485,7 @@
     {/if}
 
     {#if selected}
-      <section class="stack">
+      <section class="stack round-body">
         <div>
           <div class="round-head">
             <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : ""}</h2>
@@ -726,6 +773,18 @@
     margin-left: auto;
     display: inline-flex;
   }
+  .sound { min-height: 0; padding: 2px 6px; font-size: 16px; line-height: 1; background: none; border: none; }
+  /* Switching rounds (View Transitions): the round slides out one way and the next slides in. */
+  .round-body { view-transition-name: round-body; }
+  :global(::view-transition-old(round-body)) { animation: 220ms cubic-bezier(0.4, 0, 1, 1) both vt-out; }
+  :global(::view-transition-new(round-body)) { animation: 320ms cubic-bezier(0, 0, 0.2, 1) both vt-in; }
+  :global(:root[data-round-dir="prev"]::view-transition-old(round-body)) { animation-name: vt-out-prev; }
+  :global(:root[data-round-dir="prev"]::view-transition-new(round-body)) { animation-name: vt-in-prev; }
+  :global(::view-transition-group(root)) { animation-duration: 250ms; }
+  @keyframes -global-vt-out { to { opacity: 0; transform: translateX(-18%); } }
+  @keyframes -global-vt-in { from { opacity: 0; transform: translateX(18%); } }
+  @keyframes -global-vt-out-prev { to { opacity: 0; transform: translateX(18%); } }
+  @keyframes -global-vt-in-prev { from { opacity: 0; transform: translateX(-18%); } }
   /* A newly revealed mark springs in. */
   .result.pop { animation: mark-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
   @keyframes mark-pop {

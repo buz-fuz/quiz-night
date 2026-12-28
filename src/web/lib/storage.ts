@@ -131,3 +131,9 @@ export const answerDrafts = {
     set(`quiz-night:drafts:${code}`, Object.keys(drafts).length ? JSON.stringify(drafts) : null);
   },
 };
+
+/** Whether this phone plays the lock sound (on unless the team has muted it). */
+export const soundSetting = {
+  get: () => get("quiz-night:sound") !== "off",
+  set: (on: boolean) => set("quiz-night:sound", on ? null : "off"),
+};
