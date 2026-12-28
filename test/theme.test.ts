@@ -96,7 +96,7 @@ describe("themes", () => {
     expect((await tv.nextState()).quiz.mascot).toBe(true);
 
     admin.send({ type: "quiz.mascot", on: "yes" as unknown as boolean });
-    expect(await admin.nextOf("error")).toMatchObject({ message: "Mascot must be on or off" });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "Quiz host must be on or off" });
 
     tv.send({ type: "quiz.mascot", on: false });
     expect(await tv.next()).toMatchObject({ type: "error", code: "forbidden" });

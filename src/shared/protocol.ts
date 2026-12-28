@@ -243,7 +243,7 @@ export interface TeamTiebreak {
 export interface StateSync {
   type: "state.sync";
   role: Role;
-  /** mascot: whether the TV shows the champagne mascot in its corner. */
+  /** mascot: whether the 3D quiz host shows in the corner of the TV and the phones (off by default). */
   quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId; mascot: boolean };
   teams: TeamSummary[];
   /** Present only for the team role: who this connection is. */

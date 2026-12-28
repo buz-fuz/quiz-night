@@ -5,8 +5,9 @@
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
-  import Mascot from "../components/Mascot.svelte";
-  import type { Reaction } from "../lib/mascot";
+  import QuizHost from "../components/QuizHost.svelte";
+  import { characterController } from "../lib/character/characterController";
+  import { tvCue, tvMoment, type TvMoment } from "../lib/character/hostCues";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvExplainer from "../components/TvExplainer.svelte";
@@ -98,27 +99,23 @@
   const busy = $derived(!sync?.divider && !sync?.scoreboard && (pictureMode || questionList || !!sync?.answersView));
   const background = $derived(motion === "off" ? "off" : motion === "calm" || busy ? "calm" : "full");
 
-  /** Mascot reactions: a glance at each new question, surprise at each reveal, a toast for dividers and scoreboards. */
-  let cue = $state<{ kind: Reaction; n: number } | null>(null);
-  let cueN = 0;
-  let seen = { shown: 0, round: 0, revealed: "", board: "", divider: 0 };
+  /** Quiz host reactions: thinking at each new question, surprise at each reveal, cheers for dividers and scoreboards, a toast for the winners. */
+  let moment: TvMoment | null = null;
+  let thinkTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     if (!sync) return;
-    const now = {
-      shown: current?.shown?.length ?? 0,
-      round: current?.id ?? 0,
-      revealed: sync.answersView?.revealed ? String(sync.answersView.question.id) : "",
-      board: sync.scoreboard ? `${sync.scoreboard.mode}:${sync.scoreboard.round?.id ?? ""}` : "",
-      divider: sync.divider ? 1 : 0,
-    };
-    const prev = seen;
-    seen = now;
-    let kind: Reaction | null = null;
-    if ((now.board && now.board !== prev.board) || (now.divider && !prev.divider)) kind = "cheers";
-    else if (now.revealed && now.revealed !== prev.revealed) kind = "surprise";
-    else if (now.round === prev.round && now.shown > prev.shown) kind = "look";
-    if (kind) cue = { kind, n: ++cueN };
+    const now = tvMoment(sync, current?.shown?.length ?? 0, current?.id ?? 0);
+    const cue = tvCue(moment, now);
+    moment = now;
+    if (!cue) return;
+    untrack(() => {
+      characterController.play(cue);
+      clearTimeout(thinkTimer);
+      // Nobody answers on the TV, so the host stops pondering after a while.
+      if (cue === "thinking") thinkTimer = setTimeout(() => characterController.play("idle"), 7000);
+    });
   });
+  onDestroy(() => clearTimeout(thinkTimer));
 
   function pick(e: SubmitEvent) {
     e.preventDefault();
@@ -176,7 +173,7 @@
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
     {/if}
     {#if sync?.quiz.mascot}
-      <Mascot level={motion} small={busy} {cue} />
+      <QuizHost level={motion} place="tv" tucked={busy} />
     {/if}
     {#if sync?.explainer}
       <TvExplainer teams={sync.teams} />

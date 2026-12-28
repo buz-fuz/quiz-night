@@ -31,9 +31,9 @@
       {#each MOTIONS as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
     </select>
   {/if}
-  <label class="check" title="TV only: a 3D head in the corner that looks about, sips champagne and reacts to the quiz. Follows the animation setting.">
+  <label class="check" title="A 3D quiz host in the corner of the TV and the phones: waves, ponders, cheers right answers, toasts the winners. Untick to switch it off at once everywhere. Follows the animation setting.">
     <input type="checkbox" checked={mascot} onchange={(e) => onmascot((e.currentTarget as HTMLInputElement).checked)} />
-    Mascot
+    Quiz host
   </label>
   <div class="previews" data-theme={value} aria-hidden="true" title="Preview: TV and phone">
     <div class="tv-tile">

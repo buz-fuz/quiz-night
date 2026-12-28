@@ -5,11 +5,11 @@
   import AdminQuiz from "./pages/AdminQuiz.svelte";
   import Home from "./pages/Home.svelte";
   import Join from "./pages/Join.svelte";
-  import MascotPreview from "./pages/MascotPreview.svelte";
+  import HostDemo from "./pages/HostDemo.svelte";
   import Team from "./pages/Team.svelte";
   import Tv from "./pages/Tv.svelte";
 
-  type Match = { page: "home" | "tv" | "join" | "team" | "admin" | "adminQuiz" | "mascot" | "notFound"; code?: string };
+  type Match = { page: "home" | "tv" | "join" | "team" | "admin" | "adminQuiz" | "host" | "notFound"; code?: string };
 
   function match(path: string): Match {
     const parts = path.split("/").filter(Boolean);
@@ -19,7 +19,7 @@
     if (parts[0] === "join" && code && parts.length === 2) return { page: "join", code };
     if (parts[0] === "team" && code && parts.length === 2) return { page: "team", code };
     if (parts[0] === "admin" && parts.length === 1) return { page: "admin" };
-    if (parts[0] === "mascot" && parts.length === 1) return { page: "mascot" };
+    if (parts[0] === "host" && parts.length === 1) return { page: "host" };
     if (parts[0] === "admin" && code && parts.length === 2) return { page: "adminQuiz", code };
     return { page: "notFound" };
   }
@@ -40,8 +40,8 @@
     <Admin />
   {:else if m.page === "adminQuiz" && m.code}
     <AdminQuiz code={m.code} />
-  {:else if m.page === "mascot"}
-    <MascotPreview />
+  {:else if m.page === "host"}
+    <HostDemo />
   {:else}
     <main class="page">
       <h1>Page not found</h1>

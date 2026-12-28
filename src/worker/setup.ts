@@ -122,7 +122,7 @@ export function setMotion(sql: SqlStorage, motion: unknown): Result {
 }
 
 export function setMascot(sql: SqlStorage, on: unknown): Result {
-  if (typeof on !== "boolean") return "Mascot must be on or off";
+  if (typeof on !== "boolean") return "Quiz host must be on or off";
   sql.exec("UPDATE quiz SET mascot = ? WHERE id = 1", on ? 1 : 0);
   return null;
 }
