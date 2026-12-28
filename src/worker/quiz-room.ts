@@ -221,7 +221,7 @@ export class QuizRoom extends DurableObject<Env> {
     if (role === "team") {
       // Back on the page: close any absence started when the phone dropped off.
       if (asking.endAbsence(this.sql, info.teamId!)) this.broadcastAway();
-      this.broadcastTeams();
+      this.broadcastTeams(undefined, server); // the new phone gets the full state below
       await this.scheduleAlarm();
     }
     this.send(server, this.stateFor(info));
@@ -583,14 +583,13 @@ export class QuizRoom extends DurableObject<Env> {
     }
   }
 
-  /** Connection dots changed: a small update rather than full state. */
-  private broadcastTeams(closing?: WebSocket): void {
+  /** Connection dots changed: a small update rather than full state, to every screen. */
+  private broadcastTeams(closing?: WebSocket, skip?: WebSocket): void {
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws === closing) continue;
+      if (ws === closing || ws === skip) continue;
       const info = ws.deserializeAttachment() as SocketInfo;
-      if (info.role === "tv" || info.role === "admin") {
-        this.send(ws, { type: "teams.updated", teams: this.teams(info.role === "admin", closing) });
-      }
+      // Phones too: the waiting room shows who's here and who has dropped off.
+      this.send(ws, { type: "teams.updated", teams: this.teams(info.role === "admin", closing) });
     }
   }
 

@@ -170,4 +170,20 @@ describe("TV screen", () => {
     expect(t.joining).toBeUndefined();
     expect(t.tvKey).toBeUndefined();
   });
+
+  it("tells phones already in when another team's phone connects, without rejoin codes", async () => {
+    const code = await createQuiz();
+    const a = (await (await joinTeam(code, "Alpha")).json()) as { token: string };
+    const phoneA = await openSocket(code, `role=team&token=${a.token}`);
+    expect((await phoneA.next()).type).toBe("state.sync"); // its own state comes first
+    const b = (await (await joinTeam(code, "Bravo")).json()) as { token: string };
+    const phoneB = await openSocket(code, `role=team&token=${b.token}`);
+    expect((await phoneB.next()).type).toBe("state.sync");
+    const upd = await phoneA.nextOf("teams.updated");
+    expect(upd.teams.map((t) => [t.name, t.connected])).toEqual([
+      ["Alpha", true],
+      ["Bravo", true],
+    ]);
+    expect(upd.teams.every((t) => t.rejoin === undefined)).toBe(true);
+  });
 });
