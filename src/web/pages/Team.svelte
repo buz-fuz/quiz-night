@@ -15,6 +15,9 @@
   import { playLockSound, unlockAudio } from "../lib/lockSound";
   import { pendingEmoji, soundSetting } from "../lib/storage";
   import EmojiPicker from "../components/EmojiPicker.svelte";
+  import QuizHost from "../components/QuizHost.svelte";
+  import { characterController } from "../lib/character/characterController";
+  import { teamCue } from "../lib/character/hostCues";
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -159,6 +162,8 @@
       if (msg.type === "state.sync") onState(msg);
       else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
       else if (msg.type === "answer.saved") {
+        // An answer is in: the host stops pondering.
+        if (msg.text.trim()) characterController.play("idle");
         saved[msg.questionId] = msg.text;
         if (pendingDrafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) keepDraft(msg.questionId, null);
         // If they typed nothing new meanwhile, take the server's version (it may have been trimmed).
@@ -173,6 +178,7 @@
 
   function onState(msg: StateSync) {
     const firstSync = sync === null;
+    const hostCue = teamCue(sync ? $state.snapshot(sync) as StateSync : null, msg);
     const prevTb = sync?.myTiebreak;
     const prevCurrent = sync?.current?.id;
     const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
@@ -260,6 +266,11 @@
     }
 
     if (pendingAwayEnd !== null && socket?.send({ type: "away.end", hiddenMs: pendingAwayEnd })) pendingAwayEnd = null;
+    if (hostCue) {
+      characterController.play(hostCue);
+      // The winners' toast follows their celebration.
+      if (hostCue === "celebrate" && msg.myPosition?.position === 1) setTimeout(() => characterController.play("toast"), 3500);
+    }
   }
 
   function onInput(questionId: number, text: string) {
@@ -606,6 +617,9 @@
     <p class="muted">Connecting…</p>
   {/if}
   <Confetti fire={confetti} />
+  {#if sync?.quiz.mascot}
+    <QuizHost level={sync.quiz.motion} place="phone" />
+  {/if}
   {#if lockFlash}
     {#key lockFlash.n}
       <div class="lock-flash" role="status" data-testid="lock-flash">

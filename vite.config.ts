@@ -5,7 +5,8 @@ import { defineConfig } from "vite";
 // For hot reload, run `wrangler dev` and `npm run dev:web` side by side: Vite proxies the API.
 export default defineConfig({
   plugins: [svelte()],
-  build: { outDir: "dist", emptyOutDir: true },
+  // The TV mascot chunk (Three.js) is about 570 kB; it loads only on the TV, and only when the mascot is on.
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 650 },
   server: {
     proxy: {
       "/api": "http://localhost:8787",

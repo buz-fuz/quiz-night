@@ -243,7 +243,8 @@ export interface TeamTiebreak {
 export interface StateSync {
   type: "state.sync";
   role: Role;
-  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId };
+  /** mascot: whether the 3D quiz host shows in the corner of the TV and the phones (off by default). */
+  quiz: { code: string; title: string; phase: QuizPhase; theme: ThemeId; motion: MotionId; mascot: boolean };
   teams: TeamSummary[];
   /** Present only for the team role: who this connection is. */
   you?: { teamId: string; name: string };
@@ -356,6 +357,7 @@ export type AdminMessage =
   | { type: "quiz.update"; title: string }
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
+  | { type: "quiz.mascot"; on: boolean }
   | { type: "round.add"; roundType: RoundType; title?: string }
   /** expect: the Next label the quiz master pressed. If the step has already moved on (a double tap), nothing happens. */
   | { type: "show.next"; expect?: string }

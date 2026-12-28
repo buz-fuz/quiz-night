@@ -5,6 +5,9 @@
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
+  import QuizHost from "../components/QuizHost.svelte";
+  import { characterController } from "../lib/character/characterController";
+  import { tvCue, tvMoment, type TvMoment } from "../lib/character/hostCues";
   import Snowfall from "../components/Snowfall.svelte";
   import TvAnswers from "../components/TvAnswers.svelte";
   import TvExplainer from "../components/TvExplainer.svelte";
@@ -96,6 +99,24 @@
   const busy = $derived(!sync?.divider && !sync?.scoreboard && (pictureMode || questionList || !!sync?.answersView));
   const background = $derived(motion === "off" ? "off" : motion === "calm" || busy ? "calm" : "full");
 
+  /** Quiz host reactions: thinking at each new question, surprise at each reveal, cheers for dividers and scoreboards, a toast for the winners. */
+  let moment: TvMoment | null = null;
+  let thinkTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    if (!sync) return;
+    const now = tvMoment(sync, current?.shown?.length ?? 0, current?.id ?? 0);
+    const cue = tvCue(moment, now);
+    moment = now;
+    if (!cue) return;
+    untrack(() => {
+      characterController.play(cue);
+      clearTimeout(thinkTimer);
+      // Nobody answers on the TV, so the host stops pondering after a while.
+      if (cue === "thinking") thinkTimer = setTimeout(() => characterController.play("idle"), 7000);
+    });
+  });
+  onDestroy(() => clearTimeout(thinkTimer));
+
   function pick(e: SubmitEvent) {
     e.preventDefault();
     const c = normaliseQuizCode(entered);
@@ -150,6 +171,9 @@
       <FlippingFlakes {background} />
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
+    {/if}
+    {#if sync?.quiz.mascot}
+      <QuizHost level={motion} place="tv" tucked={busy} />
     {/if}
     {#if sync?.explainer}
       <TvExplainer teams={sync.teams} />
