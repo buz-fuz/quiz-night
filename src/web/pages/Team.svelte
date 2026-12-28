@@ -6,7 +6,12 @@
   import { QuizSocket } from "../lib/socket.svelte";
   import { useQuizTheme } from "../lib/theme.svelte";
   import { useWakeLock } from "../lib/wakeLock.svelte";
-  import { teamCredential } from "../lib/storage";
+  import { answerDrafts, teamCredential } from "../lib/storage";
+  import { Tween } from "svelte/motion";
+  import { backOut, cubicOut } from "svelte/easing";
+  import { scale } from "svelte/transition";
+  import Confetti from "../components/Confetti.svelte";
+  import SaveIcon from "../components/SaveIcon.svelte";
 
   const props: { code: string } = $props();
   // The page is remounted when the code changes (see App.svelte), so read it once.
@@ -40,6 +45,29 @@
     tbSending = true;
     socket?.send({ type: "tiebreak.answer", guess: tbDraft.trim() });
   }
+
+  // ---- answers typed but not yet confirmed: kept on the phone so a reload loses nothing ----
+  const pendingDrafts: Record<number, string> = answerDrafts.get(code);
+  function keepDraft(questionId: number, text: string | null) {
+    if (text === null) delete pendingDrafts[questionId];
+    else pendingDrafts[questionId] = text;
+    answerDrafts.set(code, pendingDrafts);
+  }
+
+  // ---- reveals: marks pop in, the score counts up, the winners' phones get confetti ----
+  /** Question ids marked since the last update, so their ✓/✗ pops in (and only theirs). */
+  let freshMarks = $state<Record<number, boolean>>({});
+  const scoreTween = new Tween(0, { duration: 1100, easing: cubicOut });
+  /** Bumped each time the score goes up, to replay the pulse on the total. */
+  let scoreBump = $state(0);
+  /** The place counts down from last to the team's own place when the final result arrives. */
+  const placeTween = new Tween(0, { duration: 1600, easing: cubicOut });
+  let confetti = $state(0);
+  const motionOk = typeof matchMedia !== "function" || !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const marked = $derived(Object.keys(sync?.myMarks ?? {}).length > 0 || (sync?.myDeductions?.length ?? 0) > 0);
+  const shownScore = $derived(
+    Math.abs(scoreTween.current - (sync?.myScore ?? 0)) < 0.01 ? formatMarks(sync?.myScore ?? 0) : String(Math.round(scoreTween.current)),
+  );
 
   // ---- away reporting ----
   let hiddenAt: number | null = null;
@@ -83,8 +111,10 @@
   } else {
     socket = new QuizSocket(code, "team", cred.token, (msg) => {
       if (msg.type === "state.sync") onState(msg);
+      else if (msg.type === "teams.updated" && sync) sync.teams = msg.teams;
       else if (msg.type === "answer.saved") {
         saved[msg.questionId] = msg.text;
+        if (pendingDrafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) keepDraft(msg.questionId, null);
         // If they typed nothing new meanwhile, take the server's version (it may have been trimmed).
         if (!timers.has(msg.questionId) && drafts[msg.questionId]?.slice(0, LIMITS.answer) === msg.text) {
           drafts[msg.questionId] = msg.text;
@@ -100,6 +130,9 @@
     const prevTb = sync?.myTiebreak;
     const prevCurrent = sync?.current?.id;
     const prevOpen = new Set((sync?.rounds ?? []).filter((r) => r.status === "open").map((r) => r.id));
+    const prevMarks = sync?.myMarks ?? {};
+    const prevScore = sync?.myScore ?? 0;
+    const prevPosition = sync?.myPosition;
     sync = msg;
     lastError = null;
     if (msg.you && msg.you.name !== cred!.name) teamCredential.set(code, { ...cred!, name: msg.you.name });
@@ -115,6 +148,37 @@
         else if (!timers.has(q.id)) sendAnswer(q.id); // unsaved edit from before a reconnect
       }
     }
+    // Answers typed before a reload that never reached the server: put them back and send them.
+    for (const id of Object.keys(pendingDrafts).map(Number)) {
+      const text = pendingDrafts[id]!;
+      if (!openIds.has(id) || text === (server[id] ?? "")) keepDraft(id, null);
+      else if (firstSync) {
+        drafts[id] = text;
+        sendAnswer(id);
+      }
+    }
+
+    // Reveals: newly marked questions pop, the score counts up to its new total.
+    const marks = msg.myMarks ?? {};
+    const fresh = Object.keys(marks).map(Number).filter((id) => !(id in prevMarks));
+    const score = msg.myScore ?? 0;
+    if (firstSync) scoreTween.set(score, { duration: 0 });
+    else {
+      if (fresh.length) {
+        for (const id of fresh) freshMarks[id] = true;
+        setTimeout(() => {
+          for (const id of fresh) delete freshMarks[id];
+        }, 1500);
+      }
+      if (score > prevScore) scoreBump++;
+      scoreTween.set(score, { duration: motionOk ? 1100 : 0 });
+    }
+    // Final place: count down to it; winners get confetti.
+    if (msg.myPosition && !prevPosition) {
+      placeTween.set(msg.myPosition.of, { duration: 0 });
+      placeTween.set(msg.myPosition.position, { duration: motionOk ? 1600 : 0 });
+    } else if (msg.myPosition) placeTween.set(msg.myPosition.position, { duration: 0 });
+    if (msg.myPosition?.position === 1 && prevPosition?.position !== 1) confetti++;
 
     // Buzz the phone when the quiz master locks a round the team could still answer. Android only:
     // iPhone browsers have no vibration API, and Chrome ignores it until the page has been tapped once.
@@ -148,6 +212,7 @@
 
   function onInput(questionId: number, text: string) {
     drafts[questionId] = text;
+    keepDraft(questionId, text);
     clearTimeout(timers.get(questionId));
     timers.set(
       questionId,
@@ -194,6 +259,7 @@
 
   function rejoin() {
     teamCredential.set(code, null);
+    answerDrafts.set(code, {});
     navigate(`/join/${code}`, true);
   }
 
@@ -213,6 +279,7 @@
         body: JSON.stringify({ rejoinCode: movedBackCode }),
       });
       teamCredential.set(code, { teamId: r.team.id, name: r.team.name, token: r.token });
+      answerDrafts.set(code, {});
       location.reload();
     } catch (err) {
       movedBackError = (err as ApiError).message;
@@ -237,7 +304,7 @@
         {:else if unsaved > 0}
           Saving…
         {:else if anyOpen}
-          ✓ All saved
+          <SaveIcon status="saved" size={16} /> All saved
         {:else}
           Connected
         {/if}
@@ -271,6 +338,28 @@
       <p>You're in as <b>{sync.you?.name}</b> for <b>{sync.quiz.title}</b>.</p>
       <p class="muted">Waiting for the quiz master to open the first round. Keep this page open; it reconnects on its own if your phone locks.</p>
     </div>
+    <section class="lobby stack" data-testid="lobby">
+      <div class="lobby-head">
+        <h2 style="font-size: 18px">Who's here</h2>
+        {#key sync.teams.length}
+          <span class="lobby-count" in:scale={{ start: 0.6, duration: motionOk ? 350 : 0, easing: backOut }} data-testid="lobby-count">
+            {sync.teams.length} team{sync.teams.length === 1 ? "" : "s"} in
+          </span>
+        {/key}
+      </div>
+      <ul class="lobby-teams">
+        {#each sync.teams as t, i (t.id)}
+          <li
+            class:me={t.id === sync.you?.teamId}
+            class:offline={!t.connected}
+            in:scale={{ start: 0.4, duration: motionOk ? 450 : 0, delay: motionOk ? Math.min(i, 12) * 40 : 0, easing: backOut }}
+            data-testid="lobby-team"
+          >
+            {t.name}{#if t.id === sync.you?.teamId}<span class="you">you</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
   {:else if sync}
     {#if sync.myTiebreak}
       {@const tb = sync.myTiebreak}
@@ -309,15 +398,21 @@
     {/if}
     {#if sync.myPosition}
       <div class="final card" data-testid="my-position">
-        <div class="place">{sync.myPosition.joint ? "Joint " : ""}{ordinal(sync.myPosition.position)}</div>
+        <div class="place" class:settled={Math.round(placeTween.current) === sync.myPosition.position}>{sync.myPosition.joint ? "Joint " : ""}{ordinal(Math.max(1, Math.round(placeTween.current)))}</div>
         <div>of {sync.myPosition.of} teams · final score <b>{formatMarks(sync.myScore ?? 0)}</b></div>
         {#if sync.myPosition.position === 1}<div class="trophy">🏆 Winners!</div>{/if}
         <div class="muted" style="font-size: 13px">Thanks for playing.</div>
       </div>
     {:else if scoring}
       <div class="score card" data-testid="my-score">
-        <span>Answers are being revealed on the TV</span>
-        <span class="total">Score <b>{formatMarks(sync.myScore ?? 0)}</b></span>
+        {#if marked}
+          <span>Answers are being revealed on the TV</span>
+          <span class="total">Score
+            {#key scoreBump}<b class="score-num" class:bump={scoreBump > 0} data-testid="my-score-total">{shownScore}</b>{/key}
+          </span>
+        {:else}
+          <span data-testid="score-pending">Your score builds as answers are revealed on the TV.</span>
+        {/if}
       </div>
     {/if}
     {#if rounds.length > 1}
@@ -382,11 +477,13 @@
               <label for="answer-{q.id}"><b>Q{q.number}</b></label>
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
-                <span class="muted pending">saving…</span>
+                <span class="pending"><SaveIcon status="saving" /></span>
+              {:else if selected.status === "open" && (saved[q.id] ?? "") !== ""}
+                <span class="pending"><SaveIcon status="saved" /></span>
               {/if}
               {#if scoring}
                 {@const r = result(q)}
-                {#if r}<span class="result {r.cls}" data-testid="result-{q.number}">{r.label}</span>{/if}
+                {#if r}<span class="result {r.cls}" class:pop={freshMarks[q.id]} data-testid="result-{q.number}">{r.label}</span>{/if}
               {/if}
             </span>
             {#if q.text}<p class="qtext" data-testid="qtext-{q.number}">{q.text}</p>{/if}
@@ -423,6 +520,7 @@
   {:else}
     <p class="muted">Connecting…</p>
   {/if}
+  <Confetti fire={confetti} />
   {#if lockFlash}
     {#key lockFlash.n}
       <div class="lock-flash" role="status" data-testid="lock-flash">
@@ -626,7 +724,42 @@
   }
   .pending {
     margin-left: auto;
-    font-size: 12px;
+    display: inline-flex;
+  }
+  /* A newly revealed mark springs in. */
+  .result.pop { animation: mark-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  @keyframes mark-pop {
+    0% { transform: scale(0.2) rotate(-12deg); opacity: 0; }
+    60% { transform: scale(1.18) rotate(3deg); opacity: 1; }
+    100% { transform: none; }
+  }
+  .score-num { display: inline-block; font-variant-numeric: tabular-nums; }
+  .score-num.bump { animation: score-bump 0.7s ease-out; }
+  @keyframes score-bump {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.35); color: var(--good); }
+    100% { transform: scale(1); }
+  }
+  .final .place:not(.settled) { opacity: 0.7; }
+  .final .place.settled { animation: place-land 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes place-land { from { transform: scale(1.25); } to { transform: none; } }
+  .lobby-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .lobby-count { display: inline-block; font-size: 14px; color: var(--muted); }
+  .lobby-teams { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .lobby-teams li {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    transition: opacity 0.4s;
+  }
+  .lobby-teams li.me { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .lobby-teams li.offline { opacity: 0.45; }
+  .lobby-teams .you { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    .result.pop, .score-num.bump, .final .place.settled { animation: none; }
   }
   .thumb {
     width: 64px;

@@ -110,3 +110,24 @@ export const adminSchemePref = {
     set("quiz-night:admin-scheme", value === "auto" ? null : value);
   },
 };
+
+/**
+ * Per quiz: answers typed but not yet confirmed by the server, by question id. Kept so a reload,
+ * a crash or a dead battery in the half-second before saving loses nothing. Each one is dropped
+ * once the server confirms it.
+ */
+export const answerDrafts = {
+  get(code: string): Record<number, string> {
+    const raw = get(`quiz-night:drafts:${code}`);
+    if (!raw) return {};
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return v && typeof v === "object" ? (v as Record<number, string>) : {};
+    } catch {
+      return {};
+    }
+  },
+  set(code: string, drafts: Record<number, string>): void {
+    set(`quiz-night:drafts:${code}`, Object.keys(drafts).length ? JSON.stringify(drafts) : null);
+  },
+};
