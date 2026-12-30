@@ -8,6 +8,7 @@
     placeholder = "",
     maxlength,
     multiline = false,
+    rows = 2,
     disabled = false,
   }: {
     value: string;
@@ -16,6 +17,7 @@
     placeholder?: string;
     maxlength?: number;
     multiline?: boolean;
+    rows?: number;
     disabled?: boolean;
   } = $props();
 
@@ -50,7 +52,7 @@
     {placeholder}
     {maxlength}
     {disabled}
-    rows="2"
+    {rows}
     {oninput}
     onfocus={() => (focused = true)}
     onblur={() => {

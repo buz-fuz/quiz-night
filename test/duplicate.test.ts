@@ -55,6 +55,7 @@ describe("duplicating a quiz", () => {
     const { ws } = await admin(code);
     ws.send({ type: "round.add", roundType: "picture", title: "Faces" });
     ws.send({ type: "round.add", roundType: "wine", title: "Wine" });
+    ws.send({ type: "round.add", roundType: "scenario", title: "Champagne", scenario: "A tower of coupes." });
     await ws.drain(200);
     const [pic, wine] = (await admin(code)).state.setup!.rounds;
     ws.send({ type: "round.update", roundId: pic!.id, keepOnTv: true });
@@ -82,7 +83,7 @@ describe("duplicating a quiz", () => {
     expect(copy.tiebreakSetup).toMatchObject({ text: "How many bubbles?", answer: 42, status: "none" });
     const strip = (r: typeof original.setup) =>
       r!.rounds.map((x) => ({
-        number: x.number, title: x.title, type: x.type, tvLayout: x.tvLayout, keepOnTv: x.keepOnTv,
+        number: x.number, title: x.title, type: x.type, tvLayout: x.tvLayout, keepOnTv: x.keepOnTv, scenario: x.scenario,
         questions: x.questions.map((q) => ({ number: q.number, text: q.text, expectedAnswer: q.expectedAnswer, maxMarks: q.maxMarks, pic: !!q.image, ans: !!q.answerImage })),
       }));
     expect(strip(copy.setup)).toEqual(strip(original.setup));

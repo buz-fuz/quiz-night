@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
-  import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, questionLabel, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -548,7 +548,7 @@
       <section class="stack round-body">
         <div>
           <div class="round-head">
-            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : selected.type === "wine" ? " · Wine" : ""}</h2>
+            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type !== "standard" ? ` · ${roundName(selected)}` : ""}</h2>
             {#if selected.status === "locked"}
               <span class="locked-badge" data-testid="locked-note"><span aria-hidden="true">🔒</span> Answers are final</span>
             {/if}
@@ -569,6 +569,12 @@
         {#if selected.type === "picture" && selected.status === "open"}
           <p class="muted" style="font-size: 14px">Look at the TV for the full-size pictures.</p>
         {/if}
+        {#if selected.type === "scenario" && selected.scenario}
+          <div class="scenario card" data-testid="phone-scenario">
+            <span class="scenario-kicker">📜 Scenario</span>
+            {#each selected.scenario.split("\n\n") as para, i (i)}<p>{para}</p>{/each}
+          </div>
+        {/if}
         {#each selected.questions as q (q.id)}
           <div class="answer">
             <span class="answer-head">
@@ -584,7 +590,7 @@
               {#if selected.type === "wine"}
                 <b>{q.text || `Wine ${q.number}`}</b>
               {:else}
-                <label for="answer-{q.id}"><b>Q{q.number}</b></label>
+                <label for="answer-{q.id}"><b>{questionLabel(selected.type, q.number)}</b></label>
               {/if}
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
@@ -955,5 +961,9 @@
   .away-note {
     font-size: 13px;
   }
+  .scenario { padding: 12px 14px; font-size: 15px; line-height: 1.4; white-space: pre-line; }
+  .scenario p { margin: 0; }
+  .scenario p + p { margin-top: 8px; }
+  .scenario-kicker { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
   .qtext { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
 </style>

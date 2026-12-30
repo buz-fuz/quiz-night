@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
   import NextBar from "./NextBar.svelte";
-  import { formatMarks, imageUrl, LIMITS, parseWine, WINE_FIELDS, wineFieldMatches, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
+  import { formatMarks, imageUrl, LIMITS, parseWine, questionTag, WINE_FIELDS, wineFieldMatches, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -97,7 +97,7 @@
               class:rev={revealedSet.has(qq.id)}
               class:done
               title={`${revealedSet.has(qq.id) ? "Revealed" : "Not revealed"}${done ? " · all marked" : ""}`}
-              onclick={() => send({ type: "answers.goto", questionId: qq.id })}>{qq.number}</button
+              onclick={() => send({ type: "answers.goto", questionId: qq.id })}>{questionTag(r.type, qq.number)}</button
             >
           {/each}
         </div>
@@ -111,7 +111,7 @@
     <div class="bar">
       <button onclick={() => send({ type: "answers.step", step: -1 })} disabled={view.index === 0} aria-label="Previous question">◀</button>
       <div class="pos">
-        <b>Round {view.round.number} · {wine ? q.text || `Wine ${q.number}` : `Question ${q.number}`}</b>
+        <b>Round {view.round.number} · {wine ? q.text || `Wine ${q.number}` : `Question ${questionTag(view.round.type, q.number)}`}</b>
         <span class="muted">{view.index + 1} of {view.total}</span>
       </div>
       <button onclick={() => send({ type: "answers.step", step: 1 })} disabled={view.index === view.total - 1} aria-label="Next question">▶</button>

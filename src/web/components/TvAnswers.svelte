@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatMarks, imageUrl, parseWine, WINE_FIELDS, type AnswersView, type RevealCard } from "../../shared/protocol";
+  import { formatMarks, imageUrl, parseWine, questionTag, WINE_FIELDS, type AnswersView, type RevealCard } from "../../shared/protocol";
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
@@ -11,7 +11,8 @@
   const pic = $derived(q.answerImage ?? q.image);
   /** Wine rounds: one question per wine, its five details revealed together as bullets beside the label. */
   const wine = $derived(view.round.type === "wine");
-  const qName = $derived(wine ? q.text || `Wine ${q.number}` : `Question ${q.number}`);
+  /** "Question 3", "Question (c)" in a scenario round, "Wine 2" in a wine round. */
+  const qName = $derived(wine ? q.text || `Wine ${q.number}` : `Question ${questionTag(view.round.type, q.number)}`);
   const wineCorrect = $derived(wine && q.correct ? parseWine(q.correct) : null);
   let width = $state(0);
   let height = $state(0);
@@ -89,6 +90,9 @@
     {/if}
 
     <div class="right">
+      {#if view.round.scenario}
+        <div class="scenario" class:short={view.revealed} data-testid="tv-answers-scenario">📜 {view.round.scenario.replace(/\n+/g, " ")}</div>
+      {/if}
       {#if wine}
         {#if view.revealed || view.showCorrect}<div class="qtext" data-testid="tv-wine-name">{qName}</div>{/if}
       {:else if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}
@@ -155,6 +159,9 @@
   @keyframes unveil { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .qtext { font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.8rem; font-weight: var(--tv-qtext-weight, 700); line-height: 1.15; color: var(--tv-ink); }
+  /* Scenario rounds: a reminder of the scenario over the question, cut short once the answers are up. */
+  .scenario { font-size: 1.4rem; line-height: 1.3; color: var(--tv-ink-3); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .scenario.short { font-size: 1.2rem; -webkit-line-clamp: 2; line-clamp: 2; }
   .qtext.big { font-size: 3.6rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
   .qno { font-family: var(--font-display); font-size: 6rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-heading); }

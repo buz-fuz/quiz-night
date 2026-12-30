@@ -5,6 +5,7 @@ import { isMotionId, isThemeId } from "../shared/themes";
 import { imageKeys } from "./images";
 import { roundTypeColumns, roundTypeSql } from "./schema";
 import {
+  cleanScenario,
   cleanText,
   isValidMaxMarks,
   LIMITS,
@@ -18,7 +19,7 @@ import {
 
 type Result = string | null;
 
-const ROUND_TYPES: RoundType[] = ["standard", "picture", "wine"];
+const ROUND_TYPES: RoundType[] = ["standard", "picture", "wine", "scenario"];
 const TV_LAYOUTS: TvLayout[] = ["grid", "single", "cycle"];
 
 type RoundRow = {
@@ -30,11 +31,14 @@ type RoundRow = {
   tv_layout: TvLayout;
   keep_on_tv?: number;
   opened_at?: number | null;
+  scenario?: string | null;
 };
 
 export function loadRounds(sql: SqlStorage): RoundAdmin[] {
   const rounds = sql
-    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, tv_layout, keep_on_tv, opened_at FROM round ORDER BY number`)
+    .exec<RoundRow>(
+      `SELECT id, number, title, ${roundTypeSql()} AS type, status, tv_layout, keep_on_tv, opened_at, scenario FROM round ORDER BY number`,
+    )
     .toArray();
   const questions = sql
     .exec<{ id: number; round_id: number; number: number; text: string; expected_answer: string; max_marks: number }>(
@@ -63,6 +67,7 @@ export function loadRounds(sql: SqlStorage): RoundAdmin[] {
     tvLayout: r.tv_layout,
     keepOnTv: r.keep_on_tv === 1,
     openedAt: r.opened_at ?? null,
+    ...(r.scenario != null ? { scenario: r.scenario } : {}),
     questions: byRound.get(r.id) ?? [],
   }));
 }
@@ -138,21 +143,23 @@ function insertQuestion(sql: SqlStorage, roundId: number, number: number, type: 
   }
 }
 
-export function addRound(sql: SqlStorage, type: unknown, title: unknown): Result {
+export function addRound(sql: SqlStorage, type: unknown, title: unknown, scenario?: unknown): Result {
   if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
   if (count >= LIMITS.maxRounds) return `A quiz can have at most ${LIMITS.maxRounds} rounds`;
   const t = cleanText(title ?? "", LIMITS.roundTitle) ?? "";
-  const cols = roundTypeColumns(type as RoundType);
-  sql.exec("INSERT INTO round (number, title, type, wine) VALUES (?, ?, ?, ?)", count + 1, t, cols.type, cols.wine);
+  const s = scenario === undefined ? "" : cleanScenario(scenario);
+  if (s === null) return "Bad scenario";
+  sql.exec("INSERT INTO round (number, title) VALUES (?, ?)", count + 1, t);
   const id = sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id;
+  setRoundType(sql, id, type as RoundType, s);
   // Start every round with one empty question so there's something to fill in.
   insertQuestion(sql, id, 1, type as RoundType);
   return null;
 }
 
 /** A whole round in one go, from the admin's import box. All or nothing. */
-export function importRound(sql: SqlStorage, type: unknown, title: unknown, questions: unknown): Result {
+export function importRound(sql: SqlStorage, type: unknown, title: unknown, questions: unknown, scenario?: unknown): Result {
   if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
   if (!Array.isArray(questions) || questions.length === 0) return "A round needs at least one question";
   if (questions.length > LIMITS.maxQuestionsPerRound) return `A round can have at most ${LIMITS.maxQuestionsPerRound} questions`;
@@ -167,7 +174,7 @@ export function importRound(sql: SqlStorage, type: unknown, title: unknown, ques
       marks: maxMarks as number,
     });
   }
-  const err = addRound(sql, type, title);
+  const err = addRound(sql, type, title, scenario);
   if (err) return err;
   const id = sql.exec<{ id: number }>("SELECT id FROM round ORDER BY number DESC LIMIT 1").one().id;
   sql.exec("DELETE FROM question WHERE round_id = ?", id); // the starter question addRound makes
@@ -187,7 +194,7 @@ export function importRound(sql: SqlStorage, type: unknown, title: unknown, ques
 export function updateRound(
   sql: SqlStorage,
   roundId: unknown,
-  changes: { title?: unknown; roundType?: unknown; tvLayout?: unknown; keepOnTv?: unknown },
+  changes: { title?: unknown; roundType?: unknown; tvLayout?: unknown; keepOnTv?: unknown; scenario?: unknown },
 ): Result {
   const r = round(sql, roundId);
   if (!r) return "That round no longer exists";
@@ -199,12 +206,17 @@ export function updateRound(
   if (changes.roundType !== undefined) {
     if (!ROUND_TYPES.includes(changes.roundType as RoundType)) return "Unknown round type";
     if (r.status !== "pending") return "A round's type can't be changed once it has been opened";
-    const cols = roundTypeColumns(changes.roundType as RoundType);
-    sql.exec("UPDATE round SET type = ?, wine = ? WHERE id = ?", cols.type, cols.wine, r.id);
+    setRoundType(sql, r.id, changes.roundType as RoundType);
     // Wines are named "Wine 1", "Wine 2"...: fill in any question left blank.
     if (changes.roundType === "wine") {
       sql.exec("UPDATE question SET text = 'Wine ' || number WHERE round_id = ? AND text = ''", r.id);
     }
+  }
+  if (changes.scenario !== undefined) {
+    const s = cleanScenario(changes.scenario);
+    if (s === null) return "Bad scenario";
+    // Only a scenario round has one; it can be edited at any time, e.g. to fix a typo on the night.
+    sql.exec("UPDATE round SET scenario = ? WHERE id = ? AND scenario IS NOT NULL", s, r.id);
   }
   if (changes.tvLayout !== undefined) {
     if (!TV_LAYOUTS.includes(changes.tvLayout as TvLayout)) return "Unknown TV layout";
@@ -215,6 +227,19 @@ export function updateRound(
     sql.exec("UPDATE round SET keep_on_tv = ? WHERE id = ?", changes.keepOnTv ? 1 : 0, r.id);
   }
   return null;
+}
+
+/** Stores a round type in the type, wine and scenario columns (see roundTypeColumns). */
+function setRoundType(sql: SqlStorage, roundId: number, type: RoundType, scenario = ""): void {
+  const cols = roundTypeColumns(type);
+  sql.exec(
+    "UPDATE round SET type = ?, wine = ?, scenario = CASE WHEN ? THEN COALESCE(scenario, ?) ELSE NULL END WHERE id = ?",
+    cols.type,
+    cols.wine,
+    cols.scenario ? 1 : 0,
+    scenario,
+    roundId,
+  );
 }
 
 export function moveRound(sql: SqlStorage, roundId: unknown, direction: unknown): Result {

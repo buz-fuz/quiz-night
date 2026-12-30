@@ -439,7 +439,7 @@ export class QuizRoom extends DurableObject<Env> {
       case "quiz.mascot":
         return setup.setMascot(this.sql, msg.on);
       case "round.add":
-        return setup.addRound(this.sql, msg.roundType, msg.title);
+        return setup.addRound(this.sql, msg.roundType, msg.title, msg.scenario);
       case "show.next": {
         const err = show.next(this.sql, Date.now(), typeof msg.expect === "string" ? msg.expect : undefined);
         // The quiz moves on, so take the how-it-works diagram down rather than hide the change behind it.
@@ -449,7 +449,7 @@ export class QuizRoom extends DurableObject<Env> {
       case "question.show":
         return asking.showQuestion(this.sql, msg.questionId, msg.shown);
       case "round.import":
-        return setup.importRound(this.sql, msg.roundType, msg.title, msg.questions);
+        return setup.importRound(this.sql, msg.roundType, msg.title, msg.questions, msg.scenario);
       case "round.update":
         return setup.updateRound(this.sql, msg.roundId, msg);
       case "round.move":

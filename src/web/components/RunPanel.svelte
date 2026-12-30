@@ -3,7 +3,7 @@
   import { offlineWarning } from "../lib/offline";
   import { untrack } from "svelte";
   import { roundStatusText } from "../lib/stage";
-  import { IMAGE, formatDuration, imageUrl, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
+  import { IMAGE, formatDuration, imageUrl, questionLabel, questionTag, type AdminMessage, type StateSync, type TvLayout, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -196,6 +196,9 @@
         {/if}
       {/if}
       {#if selected.type !== "picture" && selected.questions.length}
+        {#if selected.type === "scenario"}
+          <p class="scenario" data-testid="run-scenario"><b>📜 Scenario</b> (on the TV and phones as soon as the round opens): {selected.scenario?.trim() || "not written yet, add it on the Questions tab"}</p>
+        {/if}
         <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — questions on screen</h3>
         {#if !isCurrent || selected.status === "pending"}
           <p class="muted" style="margin: 0; font-size: 14px">Open this round to put its questions on the TV and phones.</p>
@@ -204,7 +207,7 @@
           {#each selected.questions as q (q.id)}
             {@const on = shownIds.has(q.id)}
             <li class:on>
-              <span class="qn">{q.number}</span>
+              <span class="qn">{questionTag(selected.type, q.number)}</span>
               <span class="qt">{q.text || "(no question text)"}</span>
               <button
                 class="small"
@@ -231,7 +234,7 @@
                     {#if selected.type === "picture" && q.image}
                       <img class="hthumb" src={imageUrl(sync.quiz.code, q.image, "thumb")} alt="" />
                     {/if}
-                    Q{q.number}
+                    {questionLabel(selected.type, q.number)}
                   </th>
                 {/each}
                 <th>Done</th>
@@ -291,6 +294,7 @@
 </div>
 
 <style>
+  .scenario { margin: 0; font-size: 14px; white-space: pre-line; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); }
   .run { display: grid; grid-template-columns: 280px 1fr; gap: 24px; align-items: start; }
   @media (max-width: 800px) { .run { grid-template-columns: 1fr; } }
   h3 { font-size: 16px; }

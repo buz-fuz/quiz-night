@@ -4,7 +4,8 @@ import type { MotionId, ThemeId } from "./themes";
 export type Role = "tv" | "admin" | "team";
 
 export type QuizPhase = "setup" | "lobby" | "asking" | "answers" | "finished";
-export type RoundType = "standard" | "picture" | "wine";
+/** A scenario round is a standard round with a scenario (a short story) that its questions are all about. */
+export type RoundType = "standard" | "picture" | "wine" | "scenario";
 export type RoundStatus = "pending" | "open" | "locked" | "revealing" | "done";
 export type TvLayout = "grid" | "single" | "cycle";
 
@@ -40,6 +41,8 @@ export interface RoundAdmin {
   tvLayout: TvLayout;
   /** Picture rounds: stay open and on the TV while the rounds after it are asked. */
   keepOnTv: boolean;
+  /** Scenario rounds: the scenario the questions are about ("" until written). */
+  scenario?: string;
   /** When the round was first opened (null if never): the answers follow this order. */
   openedAt: number | null;
   questions: QuestionAdmin[];
@@ -52,6 +55,8 @@ export interface TeamRound {
   title: string;
   type: RoundType;
   status: RoundStatus;
+  /** Scenario rounds: the scenario, shown above the answer boxes from when the round opens. */
+  scenario?: string;
   /**
    * image: picture key for picture rounds (only once the round is opened).
    * text: the question, once the quiz master has put it on screen.
@@ -70,7 +75,9 @@ export interface CurrentRound {
   tvLayout: TvLayout;
   tvPicture: number;
   pictures?: { questionId: number; number: number; image: string | null }[];
-  /** TV and admin, standard rounds: questions put on screen so far, in order. */
+  /** TV and admin, scenario rounds: the scenario, on the TV from when the round opens. */
+  scenario?: string;
+  /** TV and admin, standard and scenario rounds: questions put on screen so far, in order. */
   shown?: { questionId: number; number: number; text: string }[];
 }
 
@@ -169,7 +176,7 @@ export interface AnswersView {
   /** Position of this question among all asked questions (0-based). */
   index: number;
   total: number;
-  round: { id: number; number: number; title: string; type: RoundType };
+  round: { id: number; number: number; title: string; type: RoundType; scenario?: string };
   question: {
     id: number;
     number: number;
@@ -358,7 +365,7 @@ export type AdminMessage =
   | { type: "quiz.theme"; theme: ThemeId }
   | { type: "quiz.motion"; motion: MotionId }
   | { type: "quiz.mascot"; on: boolean }
-  | { type: "round.add"; roundType: RoundType; title?: string }
+  | { type: "round.add"; roundType: RoundType; title?: string; scenario?: string }
   /** expect: the Next label the quiz master pressed. If the step has already moved on (a double tap), nothing happens. */
   | { type: "show.next"; expect?: string }
   | { type: "question.show"; questionId: number; shown: boolean }
@@ -367,8 +374,9 @@ export type AdminMessage =
       roundType: RoundType;
       title: string;
       questions: { text: string; expectedAnswer: string; maxMarks: number }[];
+      scenario?: string;
     }
-  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout; keepOnTv?: boolean }
+  | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout; keepOnTv?: boolean; scenario?: string }
   | { type: "round.move"; roundId: number; direction: "up" | "down" }
   | { type: "round.delete"; roundId: number }
   | { type: "question.add"; roundId: number }
@@ -451,6 +459,7 @@ export function isTeamEmoji(value: unknown): value is (typeof TEAM_EMOJI)[number
 export const LIMITS = {
   quizTitle: 80,
   roundTitle: 60,
+  scenario: 1500,
   questionText: 500,
   expectedAnswer: 200,
   teamName: 30,
@@ -557,21 +566,47 @@ export function cleanText(s: unknown, max: number): string | null {
 
 /** Icon that marks a round's type wherever rounds are listed (empty for ordinary rounds). */
 export function roundIcon(type: RoundType): string {
-  return type === "picture" ? "🖼️" : type === "wine" ? "🍷" : "";
+  return type === "picture" ? "🖼️" : type === "wine" ? "🍷" : type === "scenario" ? "📜" : "";
 }
 
 /** A round's short name for tabs: its title, or a fallback from its type. */
 export function roundName(r: { number: number; title: string; type: RoundType }): string {
   if (r.title.trim()) return r.title.trim();
-  return r.type === "picture" ? "Pictures" : r.type === "wine" ? "Wine" : `Round ${r.number}`;
+  return r.type === "picture" ? "Pictures" : r.type === "wine" ? "Wine" : r.type === "scenario" ? "Scenario" : `Round ${r.number}`;
 }
 
 /** Admin label: "R2 · 🖼️ Pictures", or just "R2" for an untitled ordinary round. */
 export function roundLabel(r: { number: number; title: string; type: RoundType }, prefix = "R"): string {
   const head = `${prefix}${r.number}`;
-  if (!r.title.trim() && r.type === "standard") return head;
+  if (!r.title.trim() && !roundIcon(r.type)) return head;
   const icon = roundIcon(r.type);
   return `${head} · ${icon ? `${icon} ` : ""}${roundName(r)}`;
+}
+
+/** How a question is numbered to players: "(a)", "(b)" … in a scenario round, else "1", "2" … */
+export function questionTag(type: RoundType, n: number): string {
+  if (type !== "scenario") return String(n);
+  let s = "";
+  for (let i = n; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(97 + ((i - 1) % 26)) + s;
+  return `(${s})`;
+}
+
+/** "Q2", or "(b)" in a scenario round. */
+export function questionLabel(type: RoundType, n: number): string {
+  return type === "scenario" ? questionTag(type, n) : `Q${n}`;
+}
+
+/** Tidies a scenario: trims each line, keeps paragraph breaks, at most LIMITS.scenario characters. */
+export function cleanScenario(s: unknown): string | null {
+  if (typeof s !== "string") return null;
+  return s
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((l) => l.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, LIMITS.scenario);
 }
 
 // ---- wine rounds ----

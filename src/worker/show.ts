@@ -8,7 +8,7 @@
 //
 // Every step is also available by hand elsewhere; this only chains them.
 
-import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
+import { formatMarks, questionTag, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
 import * as answers from "./answers";
 import { roundTypeSql } from "./schema";
 import * as asking from "./asking";
@@ -87,7 +87,13 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
   const all = rounds(sql);
   const divider = all.find((r) => r.id === q.divider_round_id);
   if (divider?.status === "pending") {
-    return { label: `Open ${roundName(divider)} on the phones`, detail: divider.type === "picture" ? "Puts the pictures on the TV and lets teams type answers on their phones." : "Lets teams type answers on their phones. The TV shows the questions as you show them.", run: () => asking.openRound(sql, divider.id, now) };
+    const detail =
+      divider.type === "picture"
+        ? "Puts the pictures on the TV and lets teams type answers on their phones."
+        : divider.type === "scenario"
+          ? "Puts the scenario on the TV and the phones, and lets teams type answers. The questions follow as you show them."
+          : "Lets teams type answers on their phones. The TV shows the questions as you show them.";
+    return { label: `Open ${roundName(divider)} on the phones`, detail, run: () => asking.openRound(sql, divider.id, now) };
   }
   // A picture round kept on the TV stays open while the rounds after it are asked, and is locked
   // last, once nothing else is left to ask.
@@ -102,7 +108,11 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         )
         .toArray()[0];
       if (unshown) {
-        return { label: open.type === "wine" ? `Show Wine ${unshown.number} on screen` : `Show question ${unshown.number} on screen`, detail: open.type === "wine" ? `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.` : `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
+        if (open.type === "wine") {
+          return { label: `Show Wine ${unshown.number} on screen`, detail: `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        }
+        return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
       }
     }
     return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
@@ -212,12 +222,12 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const i = seq.findIndex((s) => s.questionId === q.current_question_id);
   const cur = seq[i];
   if (!cur) return null;
-  /** "question 3", or "Wine 3" in a wine round. */
+  /** "question 3", "question (c)" in a scenario round, or "Wine 3" in a wine round. */
   const qName = (id: number) => {
     const r = sql
-      .exec<{ n: number; wine: number }>("SELECT q.number AS n, r.wine FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?", id)
+      .exec<{ n: number; type: RoundType }>(`SELECT q.number AS n, ${roundTypeSql("r")} AS type FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?`, id)
       .one();
-    return r.wine === 1 ? `Wine ${r.n}` : `question ${r.n}`;
+    return r.type === "wine" ? `Wine ${r.n}` : `question ${questionTag(r.type, r.n)}`;
   };
   if (q.divider_round_id !== null) {
     return {

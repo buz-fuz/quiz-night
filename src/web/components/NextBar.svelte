@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AdminMessage, StateSync } from "../../shared/protocol";
+  import { questionTag, type AdminMessage, type StateSync } from "../../shared/protocol";
   import { offlineWarning } from "../lib/offline";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
@@ -22,7 +22,7 @@
     if (sync.divider) return `${sync.divider.answers ? "Answers title" : "Title"}: ${roundName(sync.divider.round)}`;
     const v = sync.answersView;
     if (sync.quiz.phase === "answers" && v)
-      return `${roundName(v.round)}, ${v.round.type === "wine" ? v.question.text || `Wine ${v.question.number}` : `question ${v.question.number}`}${v.revealed ? " with the answers" : " (answers hidden)"}`;
+      return `${roundName(v.round)}, ${v.round.type === "wine" ? v.question.text || `Wine ${v.question.number}` : `question ${questionTag(v.round.type, v.question.number)}`}${v.revealed ? " with the answers" : " (answers hidden)"}`;
     const c = sync.current;
     const p = sync.pinned;
     if (p) {
