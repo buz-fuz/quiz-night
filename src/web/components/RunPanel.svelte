@@ -307,7 +307,7 @@
             </tbody>
           </table>
         </div>
-        <p class="muted" style="font-size: 13px">Absences under 2 seconds are ignored. Nothing is deducted automatically.</p>
+        <p class="muted" style="font-size: 13px">Switching away for under 1 second, or losing the connection for under 5 seconds (a reload or Wi-Fi blip), is ignored. Nothing is deducted automatically.</p>
       {/if}
     {/if}
   </section>

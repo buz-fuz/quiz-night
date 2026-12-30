@@ -312,7 +312,7 @@ export class QuizRoom extends DurableObject<Env> {
   /**
    * A team socket has closed, or been dropped by the heartbeat sweep. Logs the team as away if it
    * has no other connection, and updates the connection dots. Safe to call twice for one socket.
-   * Returns true if an absence was started.
+   * Returns true if an absence was started or relabelled (so the alarm needs rescheduling).
    */
   private teamSocketGone(ws: WebSocket): boolean {
     const info = ws.deserializeAttachment() as SocketInfo | null;
@@ -322,9 +322,12 @@ export class QuizRoom extends DurableObject<Env> {
       .some((other) => other !== ws && other.readyState === WebSocket.OPEN);
     // A team that was removed or moved has no row any more; don't log it as away.
     const exists = this.sql.exec("SELECT 1 FROM team WHERE id = ?", info.teamId).toArray().length > 0;
+    // Hidden a moment ago and now the socket's gone: a reload or a closed tab, so the offline threshold applies.
+    const relabelled = !stillConnected && exists && asking.hiddenBecameUnload(this.sql, info.teamId);
+    if (relabelled) this.broadcastAway();
     const started = !stillConnected && exists && asking.startAbsence(this.sql, info.teamId, "disconnected");
     this.broadcastTeams(ws);
-    return started;
+    return started || relabelled;
   }
 
   /**

@@ -128,7 +128,7 @@ describe("answers", () => {
 });
 
 describe("away tracking (rules)", () => {
-  it("only counts absences of 2 s or more, only while a round is open, against the current round", async () => {
+  it("only counts absences of 1 s or more, only while a round is open, against the current round", async () => {
     const { code, admin, roundId, teamId } = await setupQuiz();
     await runInDurableObject(stub(code), (_i, state) => {
       const sql = state.storage.sql;
@@ -143,11 +143,12 @@ describe("away tracking (rules)", () => {
       const t0 = Date.now();
       expect(asking.startAbsence(sql, teamId, "hidden", t0)).toBe(true);
       expect(asking.startAbsence(sql, teamId, "disconnected", t0 + 100)).toBe(false); // already away
-      expect(asking.awaySummary(sql, t0 + 1500)).toEqual([]); // under 2 s: not yet counted
-      expect(asking.awaySummary(sql, t0 + 6000)).toEqual([
-        { teamId, roundId, count: 1, totalMs: 6000, awayNow: true },
+      expect(asking.awaySummary(sql, t0 + 900)).toEqual([]); // under 1 s: not yet counted
+      expect(asking.awaySummary(sql, t0 + 1000)).toEqual([
+        { teamId, roundId, count: 1, totalMs: 1000, awayNow: true },
       ]);
-      asking.endAbsence(sql, teamId, undefined, t0 + 1500); // back after 1.5 s
+      expect(asking.nextAwayThreshold(sql, t0)).toBe(t0 + 1000);
+      asking.endAbsence(sql, teamId, undefined, t0 + 900); // back after 0.9 s
       expect(asking.awaySummary(sql, t0 + 60_000)).toEqual([]);
 
       asking.startAbsence(sql, teamId, "hidden", t0 + 10_000);
@@ -165,7 +166,7 @@ describe("away tracking (rules)", () => {
     await runInDurableObject(stub(code), (_i, state) => {
       const sql = state.storage.sql;
       const t0 = Date.now();
-      expect(asking.endAbsence(sql, teamId, 1500, t0)).toBe(false); // under 2 s
+      expect(asking.endAbsence(sql, teamId, 900, t0)).toBe(false); // under 1 s
       expect(asking.endAbsence(sql, teamId, 8000, t0)).toBe(true);
       expect(asking.awaySummary(sql, t0)[0]).toMatchObject({ count: 1, totalMs: 8000 });
       // A disconnect absence just closed by reconnecting covers the same gap.
@@ -173,6 +174,40 @@ describe("away tracking (rules)", () => {
       asking.endAbsence(sql, teamId, undefined, t0 + 20_000);
       expect(asking.endAbsence(sql, teamId, 10_000, t0 + 20_500)).toBe(false);
       expect(asking.awaySummary(sql, t0 + 30_000)[0]!.count).toBe(2);
+    });
+  });
+
+  it("needs 5 s offline to count a lost connection, and treats a reload as one", async () => {
+    const { code, admin, roundId, teamId } = await setupQuiz();
+    admin.send({ type: "round.open", roundId });
+    await admin.nextState();
+    await runInDurableObject(stub(code), (_i, state) => {
+      const sql = state.storage.sql;
+      const t0 = Date.now();
+      // Wi-Fi blip: offline 3 s, then reconnects. Not counted.
+      asking.startAbsence(sql, teamId, "disconnected", t0);
+      expect(asking.nextAwayThreshold(sql, t0)).toBe(t0 + 5000);
+      asking.endAbsence(sql, teamId, undefined, t0 + 3000);
+      expect(asking.awaySummary(sql, t0 + 60_000)).toEqual([]);
+
+      // Reload: hidden, socket closes straight after, back 2 s later. Not counted.
+      asking.startAbsence(sql, teamId, "hidden", t0 + 10_000);
+      expect(asking.hiddenBecameUnload(sql, teamId, t0 + 10_050)).toBe(true);
+      asking.endAbsence(sql, teamId, undefined, t0 + 12_000);
+      expect(asking.awaySummary(sql, t0 + 60_000)).toEqual([]);
+
+      // Switched app; the socket only dropped 8 s later. Stays "switched away" and counts.
+      asking.startAbsence(sql, teamId, "hidden", t0 + 20_000);
+      expect(asking.hiddenBecameUnload(sql, teamId, t0 + 28_000)).toBe(false);
+      asking.endAbsence(sql, teamId, undefined, t0 + 30_000);
+
+      // Offline 6 s: counts.
+      asking.startAbsence(sql, teamId, "disconnected", t0 + 40_000);
+      asking.endAbsence(sql, teamId, undefined, t0 + 46_000);
+      expect(asking.absences(sql, t0 + 60_000).map((a) => [a.source, (a.endedAt ?? 0) - a.startedAt])).toEqual([
+        ["hidden", 10_000],
+        ["disconnected", 6000],
+      ]);
     });
   });
 
