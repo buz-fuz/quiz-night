@@ -15,12 +15,13 @@ export const COLUMNS = {
     skip: [
       "id", "code", "title", "phase", "current_round_id", "current_question_id", "created_at", "tv_picture",
       "show_correct", "tv_scoreboard", "scoreboard_round_id", "final_revealed", "divider_round_id", "join_key",
-      "tv_key", "joining_open", "tv_qr", "tiebreak_status", "tv_explainer",
+      "tv_key", "joining_open", "tv_qr", "tiebreak_status", "tv_explainer", "tv_kept_round_id", "tv_kept_since",
+      "tv_kept_hold",
     ],
   },
   round: {
     copy: ["number", "title", "type", "wine", "tv_layout", "keep_on_tv", "scenario"],
-    skip: ["id", "status", "opened_at"],
+    skip: ["id", "status", "opened_at", "tv_picture"],
   },
   question: {
     copy: ["number", "text", "expected_answer", "max_marks"],

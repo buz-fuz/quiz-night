@@ -3,6 +3,7 @@
 
 import {
   AWAY_THRESHOLD_MS,
+  KEPT_TV,
   LIMITS,
   type Absence,
   type AnswerAdmin,
@@ -11,6 +12,7 @@ import {
   type QuizPhase,
   type RoundStatus,
   type RoundType,
+  type StateSync,
   type TeamRound,
   type TvLayout,
 } from "../shared/protocol";
@@ -52,6 +54,10 @@ export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   // The TV starts a newly opened picture round at its first picture. A standard round leaves the
   // position alone, so a picture round kept on the TV doesn't jump back to picture 1.
   const restart = r.type === "picture" && tvPictureRound(sql)?.id !== r.id;
+  const keep = r.type === "picture" && sql.exec<{ k: number }>("SELECT keep_on_tv AS k FROM round WHERE id = ?", r.id).one().k === 1;
+  // Another kept round on the TV keeps its place in its pictures for its next turn.
+  const up = keep ? pinnedRound(sql) : null;
+  if (up && up.id !== r.id) sql.exec("UPDATE round SET tv_picture = (SELECT tv_picture FROM quiz WHERE id = 1) WHERE id = ?", up.id);
   // First opening only: reopening a round to fix something keeps its place in the answers.
   sql.exec("UPDATE round SET status = 'open', opened_at = COALESCE(opened_at, ?) WHERE id = ?", now, r.id);
   sql.exec(
@@ -59,6 +65,8 @@ export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
     restart ? 1 : 0,
     r.id,
   );
+  // A kept picture round goes up on the TV as it opens, and takes its turn from there.
+  if (keep) sql.exec("UPDATE quiz SET tv_kept_round_id = ?, tv_kept_since = ? WHERE id = 1", r.id, now);
   return null;
 }
 
@@ -67,7 +75,14 @@ export function lockRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   if (!r) return "That round no longer exists";
   if (r.status !== "open") return null;
   const wasKept = pinnedRound(sql)?.id === r.id;
+  if (wasKept) sql.exec("UPDATE round SET tv_picture = (SELECT tv_picture FROM quiz WHERE id = 1) WHERE id = ?", r.id);
   sql.exec("UPDATE round SET status = 'locked' WHERE id = ?", r.id);
+  // Locked while it had the TV: the next kept round (if any) takes over, at its own place.
+  const next = wasKept ? pinnedRound(sql) : null;
+  if (next) {
+    sql.exec("UPDATE quiz SET tv_picture = (SELECT tv_picture FROM round WHERE id = ?) WHERE id = 1", next.id);
+    sql.exec("UPDATE quiz SET tv_kept_round_id = ?, tv_kept_since = ? WHERE id = 1", next.id, now);
+  }
   if (!anyRoundOpen(sql)) {
     closeAllAbsences(sql, now);
     // A picture round kept on the TV and locked last: the TV says that round is locked, rather than
@@ -126,18 +141,105 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
 }
 
 /**
- * An open picture round set to stay on the TV while the other rounds are asked (the latest opened, if
- * there are several). The TV shows its pictures instead of the current round's questions.
+ * An open picture round set to stay on the TV while the other rounds are asked. With several, the
+ * one whose turn it is (see keptTurns); otherwise the latest opened. The TV shows its pictures
+ * instead of the current round's questions.
  */
 export function pinnedRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
     .exec<ViewRow>(
       `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, r.scenario, q.tv_picture FROM round r, quiz q
        WHERE q.id = 1 AND q.phase = 'asking' AND r.type = 'picture' AND r.status = 'open' AND r.keep_on_tv = 1
-       ORDER BY r.opened_at DESC, r.number DESC LIMIT 1`,
+       ORDER BY r.id = q.tv_kept_round_id DESC, r.opened_at DESC, r.number DESC LIMIT 1`,
     )
     .toArray()[0];
   return r ? roundView(sql, r, withPictures) : null;
+}
+
+// ---- several kept picture rounds take turns on the TV ----
+
+type KeptRow = { id: number; number: number; title: string };
+
+/** Open picture rounds kept on the TV, in round order (the order they take turns in). */
+function keptOpen(sql: SqlStorage): KeptRow[] {
+  return sql
+    .exec<KeptRow>(
+      `SELECT r.id, r.number, r.title FROM round r, quiz q
+       WHERE q.id = 1 AND q.phase = 'asking' AND r.type = 'picture' AND r.status = 'open' AND r.keep_on_tv = 1
+       ORDER BY r.number`,
+    )
+    .toArray();
+}
+
+function keptState(sql: SqlStorage): { since: number; hold: boolean } {
+  const q = sql.exec<{ tv_kept_since: number; tv_kept_hold: number }>("SELECT tv_kept_since, tv_kept_hold FROM quiz WHERE id = 1").one();
+  return { since: q.tv_kept_since, hold: q.tv_kept_hold === 1 };
+}
+
+/**
+ * Gives the TV to a kept picture round, restarting its turn. Each round keeps its place in its own
+ * pictures ("one at a time" layout) while another has the TV.
+ */
+function giveTvTo(sql: SqlStorage, roundId: number, now: number): void {
+  const up = pinnedRound(sql);
+  if (up && up.id !== roundId) {
+    sql.exec("UPDATE round SET tv_picture = (SELECT tv_picture FROM quiz WHERE id = 1) WHERE id = ?", up.id);
+    sql.exec("UPDATE quiz SET tv_picture = (SELECT tv_picture FROM round WHERE id = ?) WHERE id = 1", roundId);
+  }
+  sql.exec("UPDATE quiz SET tv_kept_round_id = ?, tv_kept_since = ? WHERE id = 1", roundId, now);
+}
+
+/** What the TV and admin need when kept rounds take turns (two or more); null otherwise. */
+export function keptTurns(sql: SqlStorage, now = Date.now()): StateSync["keptTv"] | null {
+  const rounds = keptOpen(sql);
+  if (rounds.length < 2) return null;
+  const { since, hold } = keptState(sql);
+  return { rounds, hold, swapInMs: hold ? null : Math.max(0, since + KEPT_TV.swapSeconds * 1000 - now) };
+}
+
+/** When the next automatic swap is due (null if none): for the alarm. */
+export function nextKeptSwap(sql: SqlStorage): number | null {
+  if (keptOpen(sql).length < 2) return null;
+  const { since, hold } = keptState(sql);
+  return hold ? null : since + KEPT_TV.swapSeconds * 1000;
+}
+
+/** Swaps to the next kept round if its turn is due. True if the TV changed. */
+export function swapKeptIfDue(sql: SqlStorage, now = Date.now()): boolean {
+  const due = nextKeptSwap(sql);
+  if (due === null || now < due) return false;
+  return stepKept(sql, 1, now);
+}
+
+function stepKept(sql: SqlStorage, step: number, now: number): boolean {
+  const rounds = keptOpen(sql);
+  if (rounds.length < 2) return false;
+  const at = Math.max(0, rounds.findIndex((r) => r.id === pinnedRound(sql)?.id));
+  giveTvTo(sql, rounds[(((at + step) % rounds.length) + rounds.length) % rounds.length]!.id, now);
+  return true;
+}
+
+/**
+ * The quiz master's controls for kept rounds taking turns: show a given round (roundId) or the
+ * next/previous (step), each of which restarts the 30 s turn; or hold the TV on the round that's up
+ * (hold true) and let it swap again (hold false).
+ */
+export function setKeptTv(sql: SqlStorage, msg: { roundId?: unknown; step?: unknown; hold?: unknown }, now = Date.now()): Result {
+  const rounds = keptOpen(sql);
+  if (msg.hold !== undefined) {
+    if (typeof msg.hold !== "boolean") return "Bad hold setting";
+    sql.exec("UPDATE quiz SET tv_kept_hold = ?, tv_kept_since = ? WHERE id = 1", msg.hold ? 1 : 0, now);
+  }
+  if (msg.step !== undefined) {
+    if (msg.step !== 1 && msg.step !== -1) return "Bad step";
+    if (rounds.length < 2) return "Only one picture round is kept on the TV";
+    stepKept(sql, msg.step, now);
+  }
+  if (msg.roundId !== undefined) {
+    if (!rounds.some((r) => r.id === msg.roundId)) return "That picture round isn't kept on the TV";
+    giveTvTo(sql, msg.roundId as number, now);
+  }
+  return null;
 }
 
 /** The picture round whose pictures are on the TV, if any: a kept one, or else the current round. */
