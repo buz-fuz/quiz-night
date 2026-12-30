@@ -44,6 +44,14 @@
   /** What the server last confirmed, by question id. */
   let saved = $state<Record<number, string>>({});
   let selectedRoundId = $state<number | null>(null);
+  /** Rounds that opened while the team was typing: highlighted rather than jumped to. */
+  let freshRounds = $state<Record<number, true>>({});
+  let lastTyped = 0;
+  /** Typing an answer (box focused, or a key in the last few seconds): don't move the screen under them. */
+  function typing(): boolean {
+    const a = document.activeElement;
+    return (a instanceof HTMLInputElement && !!a.closest(".round-body")) || Date.now() - lastTyped < 8000;
+  }
   let lastError = $state<string | null>(null);
   /** Thumbnail being shown larger (tap to open, tap to close). */
   let zoomed = $state<{ key: string; number: number } | null>(null);
@@ -102,6 +110,7 @@
 
   // ---- switching rounds: the old round slides out and the new one in (where the browser can) ----
   function selectRound(id: number | null) {
+    if (id !== null) delete freshRounds[id];
     if (id === selectedRoundId) return;
     const from = rounds.findIndex((r) => r.id === selectedRoundId);
     const to = rounds.findIndex((r) => r.id === id);
@@ -264,7 +273,10 @@
     // Jump to a newly opened round; otherwise keep the team where they are.
     const newlyOpened = (msg.rounds ?? []).filter((r) => r.status === "open" && !prevOpen.has(r.id));
     const stillThere = (msg.rounds ?? []).some((r) => r.id === selectedRoundId);
-    if (newlyOpened.length && !firstSync) selectRound(newlyOpened[newlyOpened.length - 1]!.id);
+    const openedId = newlyOpened.at(-1)?.id;
+    // Mid-answer, stay put (or the next letters land in the new round's boxes) and flag the new tab.
+    if (openedId !== undefined && !firstSync && stillThere && typing()) freshRounds[openedId] = true;
+    else if (openedId !== undefined && !firstSync) selectRound(openedId);
     else if (!stillThere || firstSync) selectedRoundId = msg.current?.id ?? msg.rounds?.at(-1)?.id ?? null;
     // During the answers, follow the round on the TV.
     else if (msg.quiz.phase === "answers" && msg.current && msg.current.id !== prevCurrent) selectRound(msg.current.id);
@@ -285,6 +297,7 @@
   }
 
   function onInput(questionId: number, text: string) {
+    lastTyped = Date.now();
     drafts[questionId] = text;
     keepDraft(questionId, text);
     clearTimeout(timers.get(questionId));
@@ -530,6 +543,7 @@
             aria-selected={r.id === selectedRoundId}
             class:active={r.id === selectedRoundId}
             class:picture={r.type === "picture"}
+            class:fresh={freshRounds[r.id] && r.id !== selectedRoundId}
             title={`Round ${r.number}: ${roundName(r)}`}
             data-testid="round-tab"
             onclick={() => selectRound(r.id)}
@@ -543,6 +557,12 @@
         {/each}
       </div>
     {/if}
+
+    {#each rounds.filter((r) => freshRounds[r.id] && r.id !== selectedRoundId && r.status === "open") as r (r.id)}
+      <button class="fresh-round" data-testid="fresh-round" onclick={() => selectRound(r.id)}>
+        <span aria-hidden="true">🔔</span> {roundName(r)} is now open · Go to it
+      </button>
+    {/each}
 
     {#if selected}
       <section class="stack round-body">
@@ -764,6 +784,30 @@
   }
   .round-tabs button.picture:not(.active) {
     border-color: var(--accent);
+  }
+  .round-tabs button.fresh {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
+    animation: fresh-pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes fresh-pulse {
+    50% { box-shadow: 0 0 0 4px var(--accent); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .round-tabs button.fresh { animation: none; }
+  }
+  /* Fixed, so it never shifts the answer boxes under a finger mid-answer. */
+  .fresh-round {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 20;
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 40%, transparent);
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+    font-weight: 600;
   }
   .round-tabs button.active {
     background: var(--accent);

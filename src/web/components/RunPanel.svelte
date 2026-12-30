@@ -189,10 +189,30 @@
             disabled={selected.status === "locked" || sync.quiz.phase === "answers" || sync.quiz.phase === "finished"}
             onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
           />
-          Keep on the TV for the rest of the quiz: stays open on the phones while the other rounds are asked, and Next locks it last
+          Keep on the TV for the rest of the quiz: the pictures stay up while the other rounds are asked
         </label>
         {#if missingPictures > 0}
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
+        {/if}
+        {#if selected.questions.length}
+          <!-- Quiz master only: every picture with its question and answer (the TV shows all pictures at once, so no Show buttons). -->
+          <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — pictures and answers</h3>
+          <ol class="qlist" data-testid="piclist">
+            {#each selected.questions as q (q.id)}
+              <li class:on={onTv && selected.tvLayout === "single" && tvIndex === q.number - 1}>
+                <span class="qn">{q.number}</span>
+                {#if q.image}
+                  <img class="pthumb" src={imageUrl(sync.quiz.code, q.image, "thumb")} alt="Picture {q.number}" />
+                {:else}
+                  <span class="pthumb none">No picture</span>
+                {/if}
+                <span class="qt">
+                  {#if q.text}{q.text}{:else}<span class="muted">Picture {q.number}</span>{/if}
+                  <span class="ans" data-testid="pic-answer-{q.number}">Answer: {q.expectedAnswer || "not set"}</span>
+                </span>
+              </li>
+            {/each}
+          </ol>
         {/if}
       {/if}
       {#if selected.type !== "picture" && selected.questions.length}
@@ -324,6 +344,9 @@
   .keep { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
   .keep input { margin-top: 3px; }
   .warn { color: var(--bad); margin: 0; font-size: 14px; }
+  .pthumb { width: 72px; height: 54px; object-fit: cover; border-radius: 4px; flex: none; }
+  .pthumb.none { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); background: var(--line-soft); }
+  .qlist .ans { display: block; color: var(--muted); font-size: 13px; }
   .hthumb { display: block; width: 48px; height: 36px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }

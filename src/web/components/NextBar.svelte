@@ -27,9 +27,7 @@
     const p = sync.pinned;
     if (p) {
       if (!c || c.id === p.id) return `${roundName(p)}, pictures (kept up all quiz)`;
-      const n = c.shown?.length ?? 0;
-      const lock = c.status === "locked" ? ", locked" : "";
-      return `${roundName(p)}, pictures (kept up). ${roundName(c)} on the phones: ${n ? `${n} question${n === 1 ? "" : "s"} shown` : "no questions shown yet"}${lock}`;
+      return `${roundName(p)}, pictures (kept up all quiz). ${roundName(c)}'s questions go to the phones only.`;
     }
     if (c) {
       const lock = c.status === "locked" ? ", locked" : "";
@@ -39,6 +37,32 @@
     }
     if (sync.quiz.phase === "finished") return "Final scores";
     return "Join screen";
+  });
+
+  /**
+   * The round the quiz master is running now: the one opened most recently (several can be open at
+   * once), or the stage of the night once the questions are done. Kept apart from what the TV shows,
+   * because a kept picture round can stay on the TV while another round is asked.
+   */
+  const yourRound = $derived.by((): { title: string; status: string } => {
+    const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` · ${r.title}` : ""}`;
+    if (sync.tiebreak) return { title: "Tie-breaker", status: "" };
+    if (sync.quiz.phase === "finished") return { title: "Quiz finished", status: "" };
+    if (sync.scoreboard?.mode === "final") return { title: "Final scores", status: "" };
+    const v = sync.answersView;
+    if (sync.quiz.phase === "answers") {
+      if (!v) return { title: "Answers", status: "" };
+      const q = v.round.type === "wine" ? v.question.text || `Wine ${v.question.number}` : `question ${questionTag(v.round.type, v.question.number)}`;
+      return { title: `Answers: ${roundName(v.round)}`, status: `On ${q}` };
+    }
+    const c = sync.current;
+    if (!c) return { title: "Not started", status: "Teams are joining" };
+    const icon = c.type === "picture" ? "🖼️ " : "";
+    if (c.status === "locked") return { title: `${icon}${roundName(c)}`, status: "🔒 Locked" };
+    if (c.type === "picture") return { title: `${icon}${roundName(c)}`, status: "Open on phones · all pictures up" };
+    const total = sync.setup?.rounds.find((r) => r.id === c.id)?.questions.length ?? 0;
+    const n = c.shown?.length ?? 0;
+    return { title: roundName(c), status: `Open on phones · ${n} of ${total} question${total === 1 ? "" : "s"} shown` };
   });
 
   // ---- several kept picture rounds taking turns on the TV ----
@@ -71,51 +95,67 @@
   }
 </script>
 
-<div class="next" data-testid="next-bar">
-  <div class="now">
-    <span class="muted">On the TV now</span>
-    <b data-testid="on-tv">{onTv}</b>
-  </div>
-  {#if turns}
-    <div class="turns" data-testid="kept-turns">
-      <span class="muted">🖼️ Picture rounds take turns on the TV, {KEPT_TV.swapSeconds} s each. Tap one to show it now:</span>
-      <div class="row">
-        {#each turns.rounds as r (r.id)}
-          {@const up = r.id === sync.pinned?.id}
-          <button class="pick" class:up onclick={() => send({ type: "tv.kept", roundId: r.id })} aria-pressed={up} data-testid="kept-{r.number}">
-            {turnName(r)}{#if up}<span class="badge">ON TV</span>{/if}
-          </button>
-        {/each}
-        <button onclick={() => send({ type: "tv.kept", step: 1 })} data-testid="kept-next">Next picture round ⏭</button>
-        {#if turns.hold}
-          <button class="primary" onclick={() => send({ type: "tv.kept", hold: false })} data-testid="kept-resume">▶ Start swapping again</button>
-          <span class="state" data-testid="kept-state">Held: stays on this one until you tap</span>
-        {:else}
-          <button onclick={() => send({ type: "tv.kept", hold: true })} data-testid="kept-hold">⏸ Hold this one</button>
-          <span class="state" data-testid="kept-state">{swapIn === null ? "" : `Swaps in ${swapIn} s`}</span>
-        {/if}
-      </div>
+<div class="boxes">
+  <div class="next" data-testid="next-bar">
+    <div class="now">
+      <span class="muted">Your round now</span>
+      <b class="round" data-testid="your-round">{yourRound.title}</b>
+      {#if yourRound.status}<span class="status" data-testid="your-round-status">{yourRound.status}</span>{/if}
     </div>
-  {/if}
-  {#if sync.next}
-    <button class="primary go" onclick={press} data-testid="next">
-      {sync.next.label} <span aria-hidden="true">→</span>
-    </button>
-    {#if sync.next.detail}<p class="what" data-testid="next-detail"><span class="muted">Next will:</span> {sync.next.detail}</p>{/if}
-    {#if sync.next.warning}<p class="warn" role="alert" data-testid="next-warning">⚠️ {sync.next.warning}</p>{/if}
-    {#if offline}<p class="warn" role="alert" data-testid="offline-warning">📵 {offline}</p>{/if}
-  {:else}
-    <span class="muted done">Nothing left to do.</span>
-  {/if}
+    {#if sync.next}
+      <button class="primary go" onclick={press} data-testid="next">
+        {sync.next.label} <span aria-hidden="true">→</span>
+      </button>
+      {#if sync.next.detail}<p class="what" data-testid="next-detail"><span class="muted">Next will:</span> {sync.next.detail}</p>{/if}
+      {#if sync.next.warning}<p class="warn" role="alert" data-testid="next-warning">⚠️ {sync.next.warning}</p>{/if}
+      {#if offline}<p class="warn" role="alert" data-testid="offline-warning">📵 {offline}</p>{/if}
+    {:else}
+      <span class="muted done">Nothing left to do.</span>
+    {/if}
+  </div>
+
+  <div class="tv" data-testid="tv-box">
+    <div class="tvnow">
+      <span class="muted">📺 On the TV now</span>
+      <span data-testid="on-tv">{onTv}</span>
+    </div>
+    {#if turns}
+      <div class="turns" data-testid="kept-turns">
+        <span class="muted">🖼️ Picture rounds take turns on the TV, {KEPT_TV.swapSeconds} s each. Tap one to show it now:</span>
+        <div class="row">
+          {#each turns.rounds as r (r.id)}
+            {@const up = r.id === sync.pinned?.id}
+            <button class="pick" class:up onclick={() => send({ type: "tv.kept", roundId: r.id })} aria-pressed={up} data-testid="kept-{r.number}">
+              {turnName(r)}{#if up}<span class="badge">ON TV</span>{/if}
+            </button>
+          {/each}
+          <button onclick={() => send({ type: "tv.kept", step: 1 })} data-testid="kept-next">Next picture round ⏭</button>
+          {#if turns.hold}
+            <button class="primary" onclick={() => send({ type: "tv.kept", hold: false })} data-testid="kept-resume">▶ Start swapping again</button>
+            <span class="state" data-testid="kept-state">Held: stays on this one until you tap</span>
+          {:else}
+            <button onclick={() => send({ type: "tv.kept", hold: true })} data-testid="kept-hold">⏸ Hold this one</button>
+            <span class="state" data-testid="kept-state">{swapIn === null ? "" : `Swaps in ${swapIn} s`}</span>
+          {/if}
+        </div>
+      </div>
+    {/if}
+  </div>
 </div>
 
 <style>
+  .boxes { display: flex; flex-direction: column; gap: 10px; }
+  .round { font-size: 20px; }
+  .status { font-size: 15px; }
+  .tv { display: flex; flex-direction: column; gap: 10px; padding: 10px 16px; border: 1px dashed var(--line-strong); border-radius: 10px; background: var(--card); font-size: 15px; }
+  .tvnow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .tvnow .muted { font-size: 13px; white-space: nowrap; }
   .next { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   .now { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .now .muted { font-size: 13px; }
   .go { min-height: 64px; padding: 0 30px; font-size: 21px; }
   .done { font-size: 15px; }
-  .turns { flex-basis: 100%; order: 1; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .turns { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
   .turns .muted { font-size: 14px; }
   .turns .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .turns button { min-height: 44px; font-size: 16px; }

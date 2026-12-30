@@ -328,7 +328,7 @@
             onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
           />
           Keep on the TV for the rest of the quiz. The pictures stay up and teams can answer them any time, while the other
-          rounds' questions go to the phones as you read them out. Next locks this round after the last round.
+          rounds' questions go to the phones as you read them out. Next locks every round after the last round.
         </label>
       {/if}
 

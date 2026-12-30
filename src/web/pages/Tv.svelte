@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
-  import { formatDuration, KEPT_TV, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import { formatDuration, KEPT_TV, normaliseQuizCode, questionTag, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
@@ -76,10 +76,26 @@
   const pictureMode = $derived(
     !!pictureRound && pictureRound.type === "picture" && pictureRound.status === "open" && !!pictureRound.pictures?.length,
   );
-  /** With a kept picture round up: the other round being asked, and how far it has got. */
+  /**
+   * With a kept picture round up: the round being played now (the one opened most recently), shown
+   * in the "Now playing" panel beside the pictures. Not when that round is itself a kept picture round.
+   */
   const alsoAsking = $derived(
-    sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
+    sync?.pinned && current && current.id !== sync.pinned.id && current.status !== "pending" &&
+      !(sync.keptTv?.rounds ?? []).some((r) => r.id === current.id)
+      ? current
+      : null,
   );
+  /** The "Now playing" panel's progress line. */
+  const alsoLine = $derived.by(() => {
+    const a = alsoAsking;
+    if (!a) return "";
+    if (a.status === "locked") return "Answers locked";
+    const last = a.shown?.at(-1);
+    if (a.type === "picture") return "Answer on your phones";
+    if (!last) return a.type === "scenario" ? "Read the scenario on your phones" : "First question coming up";
+    return a.type === "wine" ? `Wine ${last.number}` : `Question ${questionTag(a.type, last.number)}`;
+  });
   /** Several kept picture rounds taking turns on the TV: the turn order, and which is up. */
   const turns = $derived(sync?.keptTv && sync.pinned ? sync.keptTv : null);
   const turnAt = $derived(turns ? turns.rounds.findIndex((r) => r.id === sync!.pinned!.id) : -1);
@@ -217,13 +233,7 @@
         <div class="pic-head">
           <span>
             <b>Round {pictureRound.number}</b>{pictureRound.title ? ` · ${pictureRound.title}` : ""} — {sync?.pinned ? "answer on your phones any time" : "write your answers on your phones"}
-            {#if alsoAsking}
-              <span class="also" data-testid="tv-also-asking">
-                · Now on your phones: Round {alsoAsking.number}{alsoAsking.shown?.length
-                  ? `, question ${alsoAsking.shown.at(-1)!.number}`
-                  : ""}
-              </span>
-            {/if}
+
           </span>
           {#if turns && turnAt >= 0}
             <span class="turns" data-testid="tv-kept-turns" aria-label={`Picture round ${turnAt + 1} of ${turns.rounds.length}`}>
@@ -242,9 +252,21 @@
             </div>
           {/key}
         {/if}
-        {#key pictureRound.id}
-          <div class="turn"><TvPictures code={code!} current={pictureRound} /></div>
-        {/key}
+        <div class="pic-body">
+          {#key pictureRound.id}
+            <div class="turn"><TvPictures code={code!} current={pictureRound} /></div>
+          {/key}
+          {#if alsoAsking}
+            <aside class="now-playing" data-testid="tv-also-asking">
+              <span class="np-label">Now playing</span>
+              <span class="np-round">Round {alsoAsking.number}</span>
+              {#if alsoAsking.title}<span class="np-title">{alsoAsking.title}</span>{/if}
+              <span class="np-line">{alsoLine}</span>
+              {#if alsoAsking.status === "open" && alsoAsking.shown?.length}<span class="np-sub">Answer on your phones</span>{/if}
+              <span class="np-note">🖼️ Pictures stay up so you can keep guessing</span>
+            </aside>
+          {/if}
+        </div>
       </section>
       {@render awayStrip()}
     {:else if current && questionList}
@@ -333,7 +355,19 @@
   .tv.pictures header { display: none; }
   .picture-round { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: var(--tv-ink-2); }
-  .pic-head .also { color: var(--tv-ink); }
+  .pic-body { flex: 1; min-height: 0; display: flex; gap: 2vw; }
+  /* The round being played while a kept picture round holds the screen: bottom right, beside the pictures. */
+  .now-playing {
+    flex: 0 0 22vw; align-self: flex-end; display: flex; flex-direction: column; gap: 0.6vh;
+    padding: 2.2vh 1.6vw; border-radius: var(--tv-corners, 14px); background: var(--tv-panel); border: 2px solid var(--tv-gold);
+    animation: turn-in 0.6s ease-out;
+  }
+  .np-label { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tv-gold-text); }
+  .np-round { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); font-size: 3.4rem; line-height: 1.05; color: var(--tv-heading); }
+  .np-title { font-family: var(--font-display); font-style: var(--tv-subtitle-style, normal); font-size: 2.1rem; line-height: 1.15; color: var(--tv-ink); overflow-wrap: anywhere; }
+  .np-line { margin-top: 0.8vh; font-size: 1.9rem; font-weight: 700; color: var(--tv-ink); }
+  .np-sub { font-size: 1.3rem; color: var(--tv-ink); }
+  .np-note { margin-top: 1vh; padding-top: 1vh; border-top: 1px solid var(--tv-line); font-size: 1.1rem; line-height: 1.3; color: var(--tv-ink-2); }
   .pic-head .turns { flex-shrink: 0; display: flex; gap: 0.6vw; align-items: center; align-self: center; }
   .pic-head .dot { width: 1.1vw; height: 1.1vw; min-width: 10px; min-height: 10px; border-radius: 50%; border: 2px solid var(--tv-ink-2); opacity: 0.6; }
   .pic-head .dot.on { background: var(--tv-ink); border-color: var(--tv-ink); opacity: 1; }
