@@ -82,6 +82,35 @@ describe("quiz setup", () => {
     expect(s!.setup!.rounds.map((r) => r.title)).toEqual(["Three", "One"]);
   });
 
+  it("moves a round straight to any position (drag and drop)", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    let s: StateSync | undefined;
+    for (const title of ["A", "B", "C", "D", "E"]) {
+      admin.send({ type: "round.import", roundType: "standard", title, questions: [{ text: "Q", expectedAnswer: "A", maxMarks: 1 }] });
+      s = await admin.nextState();
+    }
+    const id = (t: string) => s!.setup!.rounds.find((r) => r.title === t)!.id;
+    const order = () => s!.setup!.rounds.map((r) => `${r.number}${r.title}`).join(" ");
+
+    admin.send({ type: "round.move", roundId: id("E"), to: 2 });
+    s = await admin.nextState();
+    expect(order()).toBe("1A 2E 3B 4C 5D");
+
+    admin.send({ type: "round.move", roundId: id("A"), to: 5 });
+    s = await admin.nextState();
+    expect(order()).toBe("1E 2B 3C 4D 5A");
+
+    admin.send({ type: "round.move", roundId: id("C"), to: 1 });
+    s = await admin.nextState();
+    expect(order()).toBe("1C 2E 3B 4D 5A");
+    // Questions travel with their round.
+    expect(s!.setup!.rounds[0]!.questions).toHaveLength(1);
+
+    admin.send({ type: "round.move", roundId: id("C"), to: 6 });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "Bad position" });
+  });
+
   it("never sends questions or answers to the TV or teams", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
