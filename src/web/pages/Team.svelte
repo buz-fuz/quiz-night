@@ -498,6 +498,8 @@
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
                 bind:value={tbDraft}
                 maxlength="20"
                 placeholder="A number"
@@ -631,6 +633,8 @@
                       type="text"
                       autocomplete="off"
                       autocapitalize="words"
+                      autocorrect="off"
+                      spellcheck="false"
                       inputmode={f.key === "year" ? "numeric" : "text"}
                       maxlength={WINE_FIELD_MAX}
                       value={wineBox(q.id, i)}
@@ -649,6 +653,8 @@
               type="text"
               autocomplete="off"
               autocapitalize="sentences"
+              autocorrect="off"
+              spellcheck="false"
               maxlength={LIMITS.answer}
               value={drafts[q.id] ?? ""}
               disabled={selected.status !== "open"}
