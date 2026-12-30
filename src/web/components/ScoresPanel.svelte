@@ -210,7 +210,9 @@
 
 <style>
   .scores { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
-  @media (max-width: 900px) { .scores { grid-template-columns: 1fr; } }
+  /* minmax(0, 1fr): the wide score table scrolls inside its box instead of pushing the whole page off a phone screen. */
+  @media (max-width: 900px) { .scores { grid-template-columns: minmax(0, 1fr); } }
+  .scores > section { min-width: 0; }
   h3 { font-size: 16px; }
   .small { min-height: 34px; padding: 0 12px; font-size: 13px; }
   .ghost { background: transparent; }
