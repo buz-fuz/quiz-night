@@ -14,6 +14,7 @@
   import TvDivider from "../components/TvDivider.svelte";
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
+  import { fit } from "../lib/fit";
   import TvScoreboard from "../components/TvScoreboard.svelte";
   import TvTiebreak from "../components/TvTiebreak.svelte";
   import { navigate } from "../lib/router.svelte";
@@ -96,6 +97,18 @@
     if (!last) return a.type === "scenario" ? "Read the scenario on your phones" : "First question coming up";
     return a.type === "wine" ? `Wine ${last.number}` : `Question ${questionTag(a.type, last.number)}`;
   });
+  /**
+   * The words for the "Now playing" panel: the question just shown (never an answer) and, in a
+   * scenario round, the scenario. With either, the panel grows to the column's full height.
+   */
+  const npQuestion = $derived.by(() => {
+    const a = alsoAsking;
+    const last = a?.status === "open" && a.type !== "picture" ? a.shown?.at(-1) : undefined;
+    return last?.text.trim() ? { tag: a!.type === "wine" ? `Wine ${last.number}` : `Q${questionTag(a!.type, last.number)}`, text: last.text.trim() } : null;
+  });
+  const npScenario = $derived(alsoAsking?.status === "open" && alsoAsking.type === "scenario" ? (alsoAsking.scenario ?? "").trim() : "");
+  const npTall = $derived(!!npQuestion || !!npScenario);
+  let viewportWidth = $state(window.innerWidth);
   /** Several kept picture rounds taking turns on the TV: the turn order, and which is up. */
   const turns = $derived(sync?.keptTv && sync.pinned ? sync.keptTv : null);
   const turnAt = $derived(turns ? turns.rounds.findIndex((r) => r.id === sync!.pinned!.id) : -1);
@@ -148,6 +161,8 @@
     document.documentElement.requestFullscreen?.().catch(() => {});
   }
 </script>
+
+<svelte:window bind:innerWidth={viewportWidth} />
 
 {#if code && socket?.status === "rejected"}
   <main class="page">
@@ -257,12 +272,31 @@
             <div class="turn"><TvPictures code={code!} current={pictureRound} /></div>
           {/key}
           {#if alsoAsking}
-            <aside class="now-playing" data-testid="tv-also-asking">
+            <aside class="now-playing" class:tall={npTall} data-testid="tv-also-asking">
               <span class="np-label">Now playing</span>
               <span class="np-round">Round {alsoAsking.number}</span>
               {#if alsoAsking.title}<span class="np-title">{alsoAsking.title}</span>{/if}
-              <span class="np-line">{alsoLine}</span>
-              {#if alsoAsking.status === "open" && alsoAsking.shown?.length}<span class="np-sub">Answer on your phones</span>{/if}
+              {#if npTall}
+                <!-- The words shrink (see fit) to fill the column without being cut off. Nothing in here may move (transform). -->
+                <div
+                  class="np-fit"
+                  data-testid="tv-np-text"
+                  use:fit={{ key: `${npScenario}|${npQuestion?.tag}|${npQuestion?.text}|${viewportWidth}`, minPx: 12, variable: { name: "--np-size", maxPx: viewportWidth * 0.024 } }}
+                >
+                  {#if npScenario}
+                    <div class="np-scenario">
+                      <span class="np-kicker">📜 Scenario</span>
+                      {#each npScenario.split("\n\n") as para, i (i)}<p>{para}</p>{/each}
+                    </div>
+                  {/if}
+                  {#if npQuestion}
+                    <p class="np-q"><span class="np-qn">{npQuestion.tag}</span> {npQuestion.text}</p>
+                  {/if}
+                </div>
+              {:else}
+                <span class="np-line">{alsoLine}</span>
+              {/if}
+              {#if alsoAsking.status === "open" && (alsoAsking.shown?.length || npScenario)}<span class="np-sub">Answer on your phones</span>{/if}
               <span class="np-note">🖼️ Pictures stay up so you can keep guessing</span>
             </aside>
           {/if}
@@ -369,6 +403,13 @@
     padding: 2.2vh 1.6vw; border-radius: var(--tv-corners, 14px); background: var(--tv-panel); border: 2px solid var(--tv-gold);
     animation: turn-in 0.6s ease-out;
   }
+  .now-playing.tall { flex-basis: 30vw; align-self: stretch; }
+  .np-fit { --np-size: 2.4vw; flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 1.6vh; margin: 1vh 0 0.4vh; }
+  .np-q { margin: 0; flex-shrink: 0; font-size: var(--np-size); line-height: 1.25; font-weight: 600; color: var(--tv-heading); overflow-wrap: anywhere; white-space: pre-line; }
+  .np-qn { font-weight: 800; color: var(--tv-gold-text); margin-right: 0.3em; }
+  .np-scenario { flex-shrink: 0; font-size: calc(var(--np-size) * 0.72); line-height: 1.3; color: var(--tv-ink); padding-bottom: 1.4vh; border-bottom: 1px solid var(--tv-line); }
+  .np-scenario p { margin: 0.4em 0 0; overflow-wrap: anywhere; }
+  .np-kicker { font-weight: 700; color: var(--tv-gold-text); }
   .np-label { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tv-gold-text); }
   .np-round { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); font-size: 3.4rem; line-height: 1.05; color: var(--tv-heading); }
   .np-title { font-family: var(--font-display); font-style: var(--tv-subtitle-style, normal); font-size: 2.1rem; line-height: 1.15; color: var(--tv-ink); overflow-wrap: anywhere; }
