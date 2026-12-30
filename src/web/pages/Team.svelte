@@ -264,7 +264,8 @@
     if (newlyLocked.length && !firstSync) {
       navigator.vibrate?.([200, 100, 200]);
       if (soundOn) playLockSound();
-      const title = newlyLocked.length === 1 ? `${roundName(newlyLocked[0]!)} locked` : "Rounds locked";
+      const noneOpen = !(msg.rounds ?? []).some((r) => r.status === "open");
+      const title = newlyLocked.length === 1 ? `${roundName(newlyLocked[0]!)} locked` : noneOpen ? "All rounds locked" : "Rounds locked";
       lockFlash = { n: (lockFlash?.n ?? 0) + 1, title };
       clearTimeout(lockFlashTimer);
       lockFlashTimer = setTimeout(() => (lockFlash = null), LOCK_FLASH_MS);

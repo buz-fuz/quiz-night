@@ -66,6 +66,8 @@ describe("running the night with Next", () => {
     expect(s.next?.label).toBe("Lock all 2 open rounds");
     await next(); // lock both
     expect(s.setup!.rounds.map((r) => r.status)).toEqual(["locked", "locked"]);
+    // The TV says every round is locked, not just the last one.
+    expect(tvState!.allLocked).toBe(2);
     await next(); // start answers
     expect(s.quiz.phase).toBe("answers");
     expect(tvState!.divider).toMatchObject({ round: { id: r1!.id }, answers: true });

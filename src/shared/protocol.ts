@@ -303,6 +303,8 @@ export interface StateSync {
   joining?: { open: boolean; key?: string; showQr?: boolean };
   /** TV and admin: the "how this quiz works" diagram is up on the TV. */
   explainer?: boolean;
+  /** TV and admin: every round is asked and locked (two or more), waiting for the answers. How many. */
+  allLocked?: number;
   /** Admin only: the key that lets a screen show the TV view, and teams asking to be let in. */
   tvKey?: string;
   joinRequests?: JoinRequest[];
