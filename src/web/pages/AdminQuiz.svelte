@@ -30,6 +30,21 @@
   let notice = $state("");
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
+  let duplicating = $state(false);
+
+  /** A copy of this quiz's questions, pictures and settings, with no teams or scores, e.g. for a test run. */
+  async function duplicateQuiz() {
+    if (!confirm("Make a copy of this quiz for a test run? The copy gets its own code, with the same questions, pictures and settings, and no teams or scores. This quiz is not changed.")) return;
+    duplicating = true;
+    try {
+      const r = await api<{ quiz: { code: string } }>(`/api/quizzes/${code}/duplicate`, { method: "POST", token, body: "{}" });
+      location.assign(`/admin/${r.quiz.code}`);
+    } catch (err) {
+      showNotice((err as ApiError).message);
+      duplicating = false;
+    }
+  }
+
   function showNotice(text: string) {
     notice = text;
     clearTimeout(noticeTimer);
@@ -132,6 +147,10 @@
           {sync.explainer ? "Hide how it works" : "How it works on TV"}
         </button>
       {/if}
+      <button onclick={duplicateQuiz} disabled={duplicating} data-testid="duplicate-quiz"
+        title="Makes a new quiz with the same questions, pictures and settings, and no teams or scores. Use it for a test run.">
+        {duplicating ? "Copying…" : "Duplicate"}
+      </button>
       <a class="btn" href={sync?.tvKey ? `/tv/${code}#key=${encodeURIComponent(sync.tvKey)}` : `/tv/${code}`} target="_blank" rel="noopener"
         title="Opens the TV view. To use another screen, copy this link to it; keep the link private.">Open TV screen</a>
     </div>
