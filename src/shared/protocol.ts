@@ -529,7 +529,7 @@ export const IMAGE = {
   cycleSeconds: 15,
 } as const;
 /** Picture rounds kept on the TV take turns: each is up this long before the next. */
-export const KEPT_TV = { swapSeconds: 30 } as const;
+export const KEPT_TV = { swapSeconds: 20 } as const;
 export const IMAGE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 export type ImageVariant = "tv" | "thumb";
 
