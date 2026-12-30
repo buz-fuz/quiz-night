@@ -19,6 +19,7 @@ import type { Env } from "./env";
 import { migrate } from "./schema";
 import * as answers from "./answers";
 import * as asking from "./asking";
+import * as backup from "./backup";
 import * as duplicate from "./duplicate";
 import * as exporter from "./export";
 import * as images from "./images";
@@ -167,6 +168,21 @@ export class QuizRoom extends DurableObject<Env> {
 
   writePicture(ref: duplicate.PictureRef, variants: duplicate.PictureVariant[]): void {
     this.ctx.storage.transactionSync(() => duplicate.writePicture(this.sql, ref, variants, images.newKey()));
+  }
+
+  /** Backup download: the night so far, as a record (the Worker has checked the login). Read only. */
+  readResults(): backup.Results | null {
+    if (!this.quizRow()) return null;
+    return backup.readResults(this.sql);
+  }
+
+  /** Restore: question ids by round and question number, so the browser can upload the pictures. */
+  questionIds(): { round: number; question: number; id: number }[] {
+    return this.sql
+      .exec<{ round: number; question: number; id: number }>(
+        "SELECT r.number AS round, q.number AS question, q.id FROM question q JOIN round r ON r.id = q.round_id",
+      )
+      .toArray();
   }
 
   /** For the Worker's tests only: the columns of the tables a duplicate copies. */
