@@ -3,6 +3,7 @@
   import { adminDevice, adminToken } from "../lib/storage";
   import SchemeToggle from "../components/SchemeToggle.svelte";
   import { useAdminScheme } from "../lib/scheme.svelte";
+  import { navigate } from "../lib/router.svelte";
 
   useAdminScheme();
 
@@ -55,6 +56,23 @@
     quizzes = null;
   }
 
+  let duplicating = $state<string | null>(null);
+  let listError = $state("");
+
+  /** A copy of the quiz's questions, pictures and settings, with no teams or scores, e.g. for a test run. */
+  async function duplicateQuiz(q: Quiz) {
+    listError = "";
+    duplicating = q.code;
+    try {
+      const r = await api<{ quiz: Quiz }>(`/api/quizzes/${q.code}/duplicate`, { method: "POST", token, body: "{}" });
+      navigate(`/admin/${r.quiz.code}`);
+    } catch (err) {
+      listError = (err as ApiError).message;
+    } finally {
+      duplicating = null;
+    }
+  }
+
   async function create(e: SubmitEvent) {
     e.preventDefault();
     createError = "";
@@ -93,6 +111,7 @@
 
     <section class="stack">
       <h2 style="font-size: 18px">Quizzes</h2>
+      {#if listError}<p class="error" role="alert">{listError}</p>{/if}
       {#if quizzes === null}
         <p class="muted">Loading…</p>
       {:else if quizzes.length === 0}
@@ -108,6 +127,10 @@
             </div>
             <div class="row">
               <a href={`/tv/${q.code}`} target="_blank" rel="noopener">Open TV</a>
+              <button class="link" disabled={duplicating !== null} onclick={() => duplicateQuiz(q)}
+                title="Makes a new quiz with the same questions, pictures and settings, and no teams or scores. Use it for a test run.">
+                {duplicating === q.code ? "Copying…" : "Duplicate"}
+              </button>
               <a href={`/admin/${q.code}`}>Manage</a>
             </div>
           </div>
@@ -127,5 +150,7 @@
 <style>
   .foot { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
   .spacer { flex: 1; }
+  .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
+  .link:disabled { opacity: 0.6; cursor: default; }
   .logout { min-height: 36px; font-size: 14px; padding: 0 14px; }
 </style>

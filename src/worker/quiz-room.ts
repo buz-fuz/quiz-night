@@ -19,6 +19,7 @@ import type { Env } from "./env";
 import { migrate } from "./schema";
 import * as answers from "./answers";
 import * as asking from "./asking";
+import * as duplicate from "./duplicate";
 import * as exporter from "./export";
 import * as images from "./images";
 import * as joining from "./joining";
@@ -147,6 +148,34 @@ export class QuizRoom extends DurableObject<Env> {
     const err = this.ctx.storage.transactionSync(() => images.deleteImage(this.sql, questionId, slot));
     if (!err) this.broadcastState();
     return err;
+  }
+
+  /** Duplicate: this quiz's setup, to copy into a new quiz (the Worker has checked the login). */
+  readSetup(): duplicate.SetupCopy | null {
+    return duplicate.readSetup(this.sql);
+  }
+
+  /** Duplicate: fills a newly created quiz with a copied setup. */
+  writeSetup(copy: duplicate.SetupCopy): string | null {
+    if (!this.quizRow()) return "No quiz with that code";
+    return this.ctx.storage.transactionSync(() => duplicate.writeSetup(this.sql, copy));
+  }
+
+  readPicture(ref: duplicate.PictureRef): duplicate.PictureVariant[] {
+    return duplicate.readPicture(this.sql, ref);
+  }
+
+  writePicture(ref: duplicate.PictureRef, variants: duplicate.PictureVariant[]): void {
+    this.ctx.storage.transactionSync(() => duplicate.writePicture(this.sql, ref, variants, images.newKey()));
+  }
+
+  /** For the Worker's tests only: the columns of the tables a duplicate copies. */
+  columnsForTest(): Record<keyof typeof duplicate.COLUMNS, string[]> {
+    return {
+      quiz: duplicate.tableColumns(this.sql, "quiz"),
+      round: duplicate.tableColumns(this.sql, "round"),
+      question: duplicate.tableColumns(this.sql, "question"),
+    };
   }
 
   /** For the Worker's tests only (not reachable over HTTP): the quiz's keys. */
