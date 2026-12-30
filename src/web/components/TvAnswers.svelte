@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatMarks, imageUrl, questionTag, type AnswersView, type RevealCard } from "../../shared/protocol";
+  import { formatMarks, imageUrl, parseWine, questionTag, WINE_FIELDS, type AnswersView, type RevealCard } from "../../shared/protocol";
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
@@ -7,10 +7,13 @@
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
-  /** "Question 3", or "Question (c)" in a scenario round. */
-  const qName = $derived(`Question ${questionTag(view.round.type, q.number)}`);
   /** The answer picture (e.g. the wine) takes over from the question's picture once the answer is up. */
   const pic = $derived(q.answerImage ?? q.image);
+  /** Wine rounds: one question per wine, its five details revealed together as bullets beside the label. */
+  const wine = $derived(view.round.type === "wine");
+  /** "Question 3", "Question (c)" in a scenario round, "Wine 2" in a wine round. */
+  const qName = $derived(wine ? q.text || `Wine ${q.number}` : `Question ${questionTag(view.round.type, q.number)}`);
+  const wineCorrect = $derived(wine && q.correct ? parseWine(q.correct) : null);
   let width = $state(0);
   let height = $state(0);
 
@@ -90,8 +93,16 @@
       {#if view.round.scenario}
         <div class="scenario" class:short={view.revealed} data-testid="tv-answers-scenario">📜 {view.round.scenario.replace(/\n+/g, " ")}</div>
       {/if}
-      {#if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}
-      {#if view.showCorrect && q.correct}
+      {#if wine}
+        {#if view.revealed || view.showCorrect}<div class="qtext" data-testid="tv-wine-name">{qName}</div>{/if}
+      {:else if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}
+      {#if view.showCorrect && wineCorrect}
+        <ul class="wine-correct" data-testid="tv-wine-correct" class:solo={!view.revealed}>
+          {#each WINE_FIELDS as f, i (f.key)}
+            <li style:animation-delay={`${i * 120}ms`}><span class="wl">{f.label}</span> <b>{wineCorrect[i] || "—"}</b></li>
+          {/each}
+        </ul>
+      {:else if view.showCorrect && q.correct}
         <div class="correct" data-testid="tv-correct">Answer: <b>{q.correct}</b></div>
       {/if}
 
@@ -109,9 +120,16 @@
                   <span class="name">{#if emojis[c.teamId]}<span class="emoji" aria-hidden="true">{emojis[c.teamId]}</span>{/if}{c.teamName}</span>
                   {#if c.away}<span class="away" title="Left the quiz page during this round">Left quiz {c.away}×</span>{/if}
                 </div>
+                {#if wine && c.text !== null && c.text.trim()}
+                  {@const given = parseWine(c.text)}
+                  <div class="text wine-text" use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
+                    {#each WINE_FIELDS as f, i (f.key)}<span class:blank={!given[i]}>{given[i] || "—"}</span>{/each}
+                  </div>
+                {:else}
                 <div class="text" class:blank={c.text !== null && !c.text.trim()} class:hidden={c.text === null} use:fit={{ key: `${c.text}|${cols}|${rows}` }}>
                   {c.text === null ? "Hidden by the quiz master" : c.text.trim() || "—"}
                 </div>
+                {/if}
                 <div class="foot">
                   {#each c.deductions as d (d.id)}
                     <span class="dock" data-testid="tv-dock">−{formatMarks(d.points)}{d.reason ? ` ${d.reason}` : ""}</span>
@@ -180,5 +198,13 @@
   .dock { padding: 0 0.5em; border-radius: 999px; background: var(--tv-dock); color: var(--tv-on-solid); font-weight: 800; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%; }
   /* Sits straight under the question, in the question's font. That font needs a true italic. */
   .correct { margin-top: -0.5vh; font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.4rem; font-style: italic; line-height: 1.15; color: var(--tv-good-text); animation: unveil 0.4s ease-out both; }
+  /* Wine: the five details as bullets, beside the label picture. */
+  .wine-correct { margin: -0.5vh 0 0; padding-left: 1.2em; display: grid; grid-template-columns: repeat(auto-fit, minmax(16em, 1fr)); gap: 0.2em 1.5em; font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.1rem; line-height: 1.2; color: var(--tv-good-text); }
+  .wine-correct.solo { grid-template-columns: 1fr; font-size: 3rem; gap: 0.35em; margin-top: 2vh; }
+  .wine-correct li { animation: unveil 0.45s ease-out both; }
+  .wine-correct .wl { font-style: italic; }
+  .wine-correct b { font-weight: var(--tv-qtext-weight, 700); color: var(--tv-ink); }
+  .wine-text { flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.15; }
+  .wine-text .blank { color: var(--tv-faint); }
   .correct b { font-weight: var(--tv-qtext-weight, 700); color: var(--tv-ink); }
 </style>

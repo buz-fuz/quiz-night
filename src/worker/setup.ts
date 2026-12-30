@@ -3,7 +3,7 @@
 
 import { isMotionId, isThemeId } from "../shared/themes";
 import { imageKeys } from "./images";
-import { roundTypeSql } from "./schema";
+import { roundTypeColumns, roundTypeSql } from "./schema";
 import {
   cleanScenario,
   cleanText,
@@ -14,11 +14,12 @@ import {
   type RoundStatus,
   type RoundType,
   type TvLayout,
+  WINE_DEFAULT_MARKS,
 } from "../shared/protocol";
 
 type Result = string | null;
 
-const ROUND_TYPES: RoundType[] = ["standard", "picture", "scenario"];
+const ROUND_TYPES: RoundType[] = ["standard", "picture", "wine", "scenario"];
 const TV_LAYOUTS: TvLayout[] = ["grid", "single", "cycle"];
 
 type RoundRow = {
@@ -133,6 +134,15 @@ export function setMascot(sql: SqlStorage, on: unknown): Result {
   return null;
 }
 
+/** A new blank question. In a wine round it's "Wine N", worth a mark per detail. */
+function insertQuestion(sql: SqlStorage, roundId: number, number: number, type: RoundType): void {
+  if (type === "wine") {
+    sql.exec("INSERT INTO question (round_id, number, text, max_marks) VALUES (?, ?, ?, ?)", roundId, number, `Wine ${number}`, WINE_DEFAULT_MARKS);
+  } else {
+    sql.exec("INSERT INTO question (round_id, number) VALUES (?, ?)", roundId, number);
+  }
+}
+
 export function addRound(sql: SqlStorage, type: unknown, title: unknown, scenario?: unknown): Result {
   if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
@@ -144,7 +154,7 @@ export function addRound(sql: SqlStorage, type: unknown, title: unknown, scenari
   const id = sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id;
   setRoundType(sql, id, type as RoundType, s);
   // Start every round with one empty question so there's something to fill in.
-  sql.exec("INSERT INTO question (round_id, number) VALUES (?, 1)", id);
+  insertQuestion(sql, id, 1, type as RoundType);
   return null;
 }
 
@@ -197,6 +207,10 @@ export function updateRound(
     if (!ROUND_TYPES.includes(changes.roundType as RoundType)) return "Unknown round type";
     if (r.status !== "pending") return "A round's type can't be changed once it has been opened";
     setRoundType(sql, r.id, changes.roundType as RoundType);
+    // Wines are named "Wine 1", "Wine 2"...: fill in any question left blank.
+    if (changes.roundType === "wine") {
+      sql.exec("UPDATE question SET text = 'Wine ' || number WHERE round_id = ? AND text = ''", r.id);
+    }
   }
   if (changes.scenario !== undefined) {
     const s = cleanScenario(changes.scenario);
@@ -215,12 +229,14 @@ export function updateRound(
   return null;
 }
 
-/** Stores a round type: a scenario round is type 'standard' with scenario text (see roundTypeSql). */
+/** Stores a round type in the type, wine and scenario columns (see roundTypeColumns). */
 function setRoundType(sql: SqlStorage, roundId: number, type: RoundType, scenario = ""): void {
+  const cols = roundTypeColumns(type);
   sql.exec(
-    "UPDATE round SET type = ?, scenario = CASE WHEN ? THEN COALESCE(scenario, ?) ELSE NULL END WHERE id = ?",
-    type === "picture" ? "picture" : "standard",
-    type === "scenario" ? 1 : 0,
+    "UPDATE round SET type = ?, wine = ?, scenario = CASE WHEN ? THEN COALESCE(scenario, ?) ELSE NULL END WHERE id = ?",
+    cols.type,
+    cols.wine,
+    cols.scenario ? 1 : 0,
     scenario,
     roundId,
   );
@@ -257,7 +273,7 @@ export function addQuestion(sql: SqlStorage, roundId: unknown): Result {
   if (r.status !== "pending") return "Questions can only be added before the round is opened";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (count >= LIMITS.maxQuestionsPerRound) return `A round can have at most ${LIMITS.maxQuestionsPerRound} questions`;
-  sql.exec("INSERT INTO question (round_id, number) VALUES (?, ?)", r.id, count + 1);
+  insertQuestion(sql, r.id, count + 1, r.type);
   return null;
 }
 

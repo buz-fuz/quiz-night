@@ -2,10 +2,10 @@
 // the TV, marking, docking and hiding. Pure functions over the quiz's SQLite database.
 // Each action returns null on success or a user-facing error message.
 
-import { roundTypeSql } from "./schema";
 import { cleanText, LIMITS, type AnswersView, type Deduction, type RevealCard, type RoundType } from "../shared/protocol";
 import { awaySummary } from "./asking";
 import { answerImageKey, imageKeys } from "./images";
+import { roundTypeSql } from "./schema";
 
 type Result = string | null;
 

@@ -9,8 +9,8 @@
 // Every step is also available by hand elsewhere; this only chains them.
 
 import { formatMarks, questionTag, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
-import { roundTypeSql } from "./schema";
 import * as answers from "./answers";
+import { roundTypeSql } from "./schema";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
 import * as tiebreak from "./tiebreak";
@@ -109,6 +109,9 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         .toArray()[0];
       if (unshown) {
         const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
+        if (open.type === "wine") {
+          return { label: `Show Wine ${unshown.number} on screen`, detail: `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        }
         return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
       }
     }
@@ -219,10 +222,16 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const i = seq.findIndex((s) => s.questionId === q.current_question_id);
   const cur = seq[i];
   if (!cur) return null;
-  const number = (id: number) => sql.exec<{ n: number }>("SELECT number AS n FROM question WHERE id = ?", id).one().n;
+  /** "question 3", "question (c)" in a scenario round, or "Wine 3" in a wine round. */
+  const qName = (id: number) => {
+    const r = sql
+      .exec<{ n: number; type: RoundType }>(`SELECT q.number AS n, ${roundTypeSql("r")} AS type FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?`, id)
+      .one();
+    return r.type === "wine" ? `Wine ${r.n}` : `question ${questionTag(r.type, r.n)}`;
+  };
   if (q.divider_round_id !== null) {
     return {
-      label: `Show question ${number(cur.questionId)}`,
+      label: `Show ${qName(cur.questionId)}`,
       detail: "Swaps the title card for the question. Teams' answers stay hidden until you reveal them.",
       run: () => {
         setDivider(sql, null);
@@ -235,7 +244,7 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const next = seq[i + 1];
   if (next && next.roundId === cur.roundId) {
     return guardMarks(
-      { label: `Go to question ${number(next.questionId)}`, detail: "Moves the TV on to the next question. Answers stay hidden until you reveal them.", run: () => answers.gotoQuestion(sql, next.questionId) },
+      { label: `Go to ${qName(next.questionId)}`, detail: "Moves the TV on to the next question. Answers stay hidden until you reveal them.", run: () => answers.gotoQuestion(sql, next.questionId) },
       unmarked(sql, [cur.questionId]),
       "to this question",
     );

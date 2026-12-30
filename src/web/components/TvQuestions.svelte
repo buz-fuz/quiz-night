@@ -30,7 +30,7 @@
     <ol class="list">
       {#each shown as q, i (q.questionId)}
         <li class:latest={i === shown.length - 1}>
-          <span class="n">{questionTag(current.type, q.number)}</span>
+          {#if current.type !== "wine"}<span class="n">{questionTag(current.type, q.number)}</span>{/if}
           <span class="t">{q.text || "…"}</span>
         </li>
       {/each}

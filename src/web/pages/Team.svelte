@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
-  import { LIMITS, formatMarks, imageUrl, ordinal, questionLabel, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+  import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, questionLabel, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -30,6 +30,17 @@
   let socket = $state<QuizSocket | null>(null);
   /** What the team has typed, by question id. */
   let drafts = $state<Record<number, string>>({});
+  /** Wine rounds: the five boxes as typed (drafts holds them joined, trimmed, as they're saved). */
+  let wineBoxes = $state<Record<number, string[]>>({});
+  function wineBox(questionId: number, i: number): string {
+    return wineBoxes[questionId]?.[i] ?? parseWine(drafts[questionId])[i] ?? "";
+  }
+  function onWineInput(questionId: number, i: number, value: string) {
+    const boxes = wineBoxes[questionId] ?? parseWine(drafts[questionId]);
+    boxes[i] = value.replace(/\|/g, "/");
+    wineBoxes[questionId] = boxes;
+    onInput(questionId, formatWine(boxes));
+  }
   /** What the server last confirmed, by question id. */
   let saved = $state<Record<number, string>>({});
   let selectedRoundId = $state<number | null>(null);
@@ -576,7 +587,11 @@
                   <span class="thumb empty" aria-hidden="true">{q.number}</span>
                 {/if}
               {/if}
-              <label for="answer-{q.id}"><b>{questionLabel(selected.type, q.number)}</b></label>
+              {#if selected.type === "wine"}
+                <b>{q.text || `Wine ${q.number}`}</b>
+              {:else}
+                <label for="answer-{q.id}"><b>{questionLabel(selected.type, q.number)}</b></label>
+              {/if}
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}
                 <span class="pending"><SaveIcon status="saving" /></span>
@@ -588,6 +603,27 @@
                 {#if r}<span class="result {r.cls}" class:pop={freshMarks[q.id]} data-testid="result-{q.number}">{r.label}</span>{/if}
               {/if}
             </span>
+            {#if selected.type === "wine"}
+              <div class="wine-boxes" data-testid="wine-boxes-{q.number}">
+                {#each WINE_FIELDS as f, i (f.key)}
+                  <label class="wine-box">
+                    <span>{f.label}</span>
+                    <input
+                      type="text"
+                      autocomplete="off"
+                      autocapitalize="words"
+                      inputmode={f.key === "year" ? "numeric" : "text"}
+                      maxlength={WINE_FIELD_MAX}
+                      value={wineBox(q.id, i)}
+                      disabled={selected.status !== "open"}
+                      oninput={(e) => onWineInput(q.id, i, e.currentTarget.value)}
+                      onblur={() => flush(q.id)}
+                      data-testid="wine-{q.number}-{f.key}"
+                    />
+                  </label>
+                {/each}
+              </div>
+            {:else}
             {#if q.text}<p class="qtext" data-testid="qtext-{q.number}">{q.text}</p>{/if}
             <input
               id="answer-{q.id}"
@@ -601,6 +637,7 @@
               onblur={() => flush(q.id)}
               data-testid="answer-{q.number}"
             />
+            {/if}
             {#each docksByQuestion.get(q.id) ?? [] as d}
               <span class="dock">−{formatMarks(d.points)} docked{d.reason ? `: ${d.reason}` : ""}</span>
             {/each}
@@ -756,6 +793,9 @@
     gap: 8px;
     font-size: 14px;
   }
+  .wine-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wine-box { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 600; color: var(--muted); min-width: 0; }
+  .wine-box:last-child { grid-column: 1 / -1; }
   .answer input {
     font-size: 17px;
     padding: 10px 12px;

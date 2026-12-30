@@ -1,6 +1,8 @@
 // Schema for each quiz's own SQLite database (inside its QuizRoom Durable Object).
 // Append new migrations to the end; never edit one that has shipped.
 
+import type { RoundType } from "../shared/protocol";
+
 export const MIGRATIONS: string[] = [
   /* 1: initial schema */ `
   CREATE TABLE quiz (
@@ -181,19 +183,31 @@ export const MIGRATIONS: string[] = [
   /* 19: the 3D quiz host in the corner of the TV and phones (off until the quiz master turns it on) */ `
   ALTER TABLE quiz ADD COLUMN mascot INTEGER NOT NULL DEFAULT 0;
   `,
-  /* 20: scenario rounds: a short story the round's questions are all about (NULL for any other round) */ `
+  /* 20: wine rounds. round.type's CHECK predates them and SQLite can't change it in place (rebuilding
+     the table would cascade-delete the questions), so a wine round is stored as type 'standard' with
+     wine = 1. Read it with roundTypeSql(). */ `
+  ALTER TABLE round ADD COLUMN wine INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 21: scenario rounds: a short story the round's questions are all about. Stored, like a wine round,
+     as type 'standard', with the scenario text set (NULL for every other round). */ `
   ALTER TABLE round ADD COLUMN scenario TEXT;
   `,
 ];
 
-/**
- * The round type as the app sees it. round.type's CHECK only allows 'standard' and 'picture' (changing
- * a CHECK means rebuilding the table, which would cascade-delete the questions), so a scenario round is
- * stored as type 'standard' with its scenario text set. Use as `${roundTypeSql("r")} AS type`.
- */
+/** SQL for a round's RoundType ("standard", "picture", "wine" or "scenario"), for `SELECT ${roundTypeSql("r")} AS type`. */
 export function roundTypeSql(alias?: string): string {
-  const c = (col: string) => (alias ? `${alias}.${col}` : col);
-  return `CASE WHEN ${c("scenario")} IS NOT NULL THEN 'scenario' ELSE ${c("type")} END`;
+  const p = alias ? `${alias}.` : "";
+  return `CASE WHEN ${p}wine = 1 THEN 'wine' WHEN ${p}scenario IS NOT NULL THEN 'scenario' ELSE ${p}type END`;
+}
+
+/**
+ * Column values that store a RoundType (see migrations 20 and 21). scenario: true means keep the
+ * round's scenario text (or start it empty); false clears it.
+ */
+export function roundTypeColumns(type: RoundType): { type: string; wine: number; scenario: boolean } {
+  if (type === "wine") return { type: "standard", wine: 1, scenario: false };
+  if (type === "scenario") return { type: "standard", wine: 0, scenario: true };
+  return { type, wine: 0, scenario: false };
 }
 
 export function migrate(sql: SqlStorage): void {
