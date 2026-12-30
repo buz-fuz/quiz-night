@@ -5,6 +5,7 @@
 import { cleanText, LIMITS, type AnswersView, type Deduction, type RevealCard, type RoundType } from "../shared/protocol";
 import { awaySummary } from "./asking";
 import { answerImageKey, imageKeys } from "./images";
+import { roundTypeSql } from "./schema";
 
 type Result = string | null;
 
@@ -263,7 +264,7 @@ export function answersView(sql: SqlStorage, forAdmin: boolean): AnswersView | u
       round_type: RoundType;
     }>(
       `SELECT q.id, q.number, q.text, q.expected_answer, q.max_marks, q.revealed_at,
-              r.id AS round_id, r.number AS round_number, r.title AS round_title, r.type AS round_type
+              r.id AS round_id, r.number AS round_number, r.title AS round_title, ${roundTypeSql("r")} AS round_type
        FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?`,
       cur,
     )

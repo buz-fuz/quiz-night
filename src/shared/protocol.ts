@@ -4,7 +4,7 @@ import type { MotionId, ThemeId } from "./themes";
 export type Role = "tv" | "admin" | "team";
 
 export type QuizPhase = "setup" | "lobby" | "asking" | "answers" | "finished";
-export type RoundType = "standard" | "picture";
+export type RoundType = "standard" | "picture" | "wine";
 export type RoundStatus = "pending" | "open" | "locked" | "revealing" | "done";
 export type TvLayout = "grid" | "single" | "cycle";
 
@@ -557,19 +557,59 @@ export function cleanText(s: unknown, max: number): string | null {
 
 /** Icon that marks a round's type wherever rounds are listed (empty for ordinary rounds). */
 export function roundIcon(type: RoundType): string {
-  return type === "picture" ? "🖼️" : "";
+  return type === "picture" ? "🖼️" : type === "wine" ? "🍷" : "";
 }
 
 /** A round's short name for tabs: its title, or a fallback from its type. */
 export function roundName(r: { number: number; title: string; type: RoundType }): string {
   if (r.title.trim()) return r.title.trim();
-  return r.type === "picture" ? "Pictures" : `Round ${r.number}`;
+  return r.type === "picture" ? "Pictures" : r.type === "wine" ? "Wine" : `Round ${r.number}`;
 }
 
 /** Admin label: "R2 · 🖼️ Pictures", or just "R2" for an untitled ordinary round. */
 export function roundLabel(r: { number: number; title: string; type: RoundType }, prefix = "R"): string {
   const head = `${prefix}${r.number}`;
-  if (!r.title.trim() && r.type !== "picture") return head;
+  if (!r.title.trim() && r.type === "standard") return head;
   const icon = roundIcon(r.type);
   return `${head} · ${icon ? `${icon} ` : ""}${roundName(r)}`;
 }
+
+// ---- wine rounds ----
+// Each question is one wine ("Wine 1"). Its correct answer and each team's answer hold the five
+// details in one string, "Red | Merlot | France | 2019 | Bordeaux", so anything that shows the raw
+// text still reads sensibly. A detail can't contain "|" (the boxes swap it for "/").
+
+export const WINE_FIELDS = [
+  { key: "colour", label: "Colour" },
+  { key: "grape", label: "Grape" },
+  { key: "country", label: "Country" },
+  { key: "year", label: "Year" },
+  { key: "region", label: "Region" },
+] as const;
+
+/** Longest one detail can be: five of them, with separators, fit LIMITS.answer and LIMITS.expectedAnswer. */
+export const WINE_FIELD_MAX = 36;
+
+/** The five details of a wine answer, in WINE_FIELDS order ("" for any not given). */
+export function parseWine(text: string | null | undefined): string[] {
+  const parts = (text ?? "").split("|").map((p) => p.trim());
+  return WINE_FIELDS.map((_, i) => parts[i] ?? "");
+}
+
+/** Five details back into one answer string ("" when all are blank). */
+export function formatWine(fields: readonly string[]): string {
+  const clean = WINE_FIELDS.map((_, i) => (fields[i] ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim().slice(0, WINE_FIELD_MAX));
+  return clean.some(Boolean) ? clean.join(" | ") : "";
+}
+
+/** Loose match for marking hints: case, accents, spaces and punctuation ignored. */
+export function wineFieldMatches(given: string, correct: string): boolean {
+  const norm = (s: string) =>
+    s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const g = norm(given);
+  const c = norm(correct);
+  return !!g && !!c && g === c;
+}
+
+/** Marks a new wine question is worth: one per detail. */
+export const WINE_DEFAULT_MARKS = WINE_FIELDS.length;

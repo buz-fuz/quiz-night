@@ -10,6 +10,7 @@
 
 import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
 import * as answers from "./answers";
+import { roundTypeSql } from "./schema";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
 import * as tiebreak from "./tiebreak";
@@ -46,7 +47,7 @@ function quiz(sql: SqlStorage): QuizRow {
 function rounds(sql: SqlStorage): (RoundRow & { questions: number })[] {
   return sql
     .exec<RoundRow & { questions: number }>(
-      `SELECT r.id, r.number, r.title, r.type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
        FROM round r ORDER BY r.number`,
     )
     .toArray();
@@ -93,7 +94,7 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
   const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
   const open = all.find((r) => r.status === "open" && !kept(r));
   if (open) {
-    if (open.type === "standard") {
+    if (open.type !== "picture") {
       const unshown = sql
         .exec<{ id: number; number: number }>(
           "SELECT id, number FROM question WHERE round_id = ? AND shown_at IS NULL ORDER BY number LIMIT 1",
@@ -101,7 +102,7 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         )
         .toArray()[0];
       if (unshown) {
-        return { label: `Show question ${unshown.number} on screen`, detail: `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        return { label: open.type === "wine" ? `Show Wine ${unshown.number} on screen` : `Show question ${unshown.number} on screen`, detail: open.type === "wine" ? `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.` : `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
       }
     }
     return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
@@ -211,10 +212,16 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const i = seq.findIndex((s) => s.questionId === q.current_question_id);
   const cur = seq[i];
   if (!cur) return null;
-  const number = (id: number) => sql.exec<{ n: number }>("SELECT number AS n FROM question WHERE id = ?", id).one().n;
+  /** "question 3", or "Wine 3" in a wine round. */
+  const qName = (id: number) => {
+    const r = sql
+      .exec<{ n: number; wine: number }>("SELECT q.number AS n, r.wine FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?", id)
+      .one();
+    return r.wine === 1 ? `Wine ${r.n}` : `question ${r.n}`;
+  };
   if (q.divider_round_id !== null) {
     return {
-      label: `Show question ${number(cur.questionId)}`,
+      label: `Show ${qName(cur.questionId)}`,
       detail: "Swaps the title card for the question. Teams' answers stay hidden until you reveal them.",
       run: () => {
         setDivider(sql, null);
@@ -227,7 +234,7 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const next = seq[i + 1];
   if (next && next.roundId === cur.roundId) {
     return guardMarks(
-      { label: `Go to question ${number(next.questionId)}`, detail: "Moves the TV on to the next question. Answers stay hidden until you reveal them.", run: () => answers.gotoQuestion(sql, next.questionId) },
+      { label: `Go to ${qName(next.questionId)}`, detail: "Moves the TV on to the next question. Answers stay hidden until you reveal them.", run: () => answers.gotoQuestion(sql, next.questionId) },
       unmarked(sql, [cur.questionId]),
       "to this question",
     );
@@ -256,7 +263,7 @@ export function divider(sql: SqlStorage): Divider | undefined {
   if (q.divider_round_id === null) return undefined;
   const r = sql
     .exec<{ id: number; number: number; title: string; type: RoundType }>(
-      "SELECT id, number, title, type FROM round WHERE id = ?",
+      `SELECT id, number, title, ${roundTypeSql()} AS type FROM round WHERE id = ?`,
       q.divider_round_id,
     )
     .toArray()[0];
