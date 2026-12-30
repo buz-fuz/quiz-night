@@ -3,6 +3,8 @@
 
 import {
   AWAY_THRESHOLD_MS,
+  DISCONNECT_AWAY_MS,
+  UNLOAD_WINDOW_MS,
   KEPT_TV,
   LIMITS,
   type Absence,
@@ -454,7 +456,22 @@ export function closeAllAbsences(sql: SqlStorage, now = Date.now()): void {
   sql.exec("UPDATE absence SET ended_at = ? WHERE ended_at IS NULL", now);
 }
 
-/** Counted absences (2 s or more, including ones still running) summarised per team per round. */
+/** SQL: how long an absence must last to count, by its source. Takes two params: hidden, disconnected. */
+const COUNTS_FROM = "CASE source WHEN 'disconnected' THEN ? ELSE ? END";
+
+/**
+ * The team's socket closed while its page had just been hidden: a reload or a closed tab, not a
+ * switch to another app. Relabels the absence as a lost connection so the longer threshold
+ * applies (a reload is back within it; a closed tab soon passes it). Returns true if relabelled.
+ */
+export function hiddenBecameUnload(sql: SqlStorage, teamId: string, now = Date.now()): boolean {
+  const open = openAbsence(sql, teamId);
+  if (!open || open.source !== "hidden" || now - open.started_at > UNLOAD_WINDOW_MS) return false;
+  sql.exec("UPDATE absence SET source = 'disconnected' WHERE id = ?", open.id);
+  return true;
+}
+
+/** Counted absences (1 s or more switched away, 5 s or more offline, including ones still running) summarised per team per round. */
 export function awaySummary(sql: SqlStorage, now = Date.now()): AwaySummary[] {
   return sql
     .exec<{ team_id: string; round_id: number; n: number; total: number; away_now: number }>(
@@ -462,10 +479,11 @@ export function awaySummary(sql: SqlStorage, now = Date.now()): AwaySummary[] {
               SUM(COALESCE(ended_at, ?) - started_at) AS total,
               MAX(ended_at IS NULL) AS away_now
        FROM absence
-       WHERE COALESCE(ended_at, ?) - started_at >= ?
+       WHERE COALESCE(ended_at, ?) - started_at >= ${COUNTS_FROM}
        GROUP BY team_id, round_id`,
       now,
       now,
+      DISCONNECT_AWAY_MS,
       AWAY_THRESHOLD_MS,
     )
     .toArray()
@@ -476,8 +494,9 @@ export function absences(sql: SqlStorage, now = Date.now()): Absence[] {
   return sql
     .exec<{ id: number; team_id: string; round_id: number; started_at: number; ended_at: number | null; source: "hidden" | "disconnected" }>(
       `SELECT id, team_id, round_id, started_at, ended_at, source FROM absence
-       WHERE COALESCE(ended_at, ?) - started_at >= ? ORDER BY started_at`,
+       WHERE COALESCE(ended_at, ?) - started_at >= ${COUNTS_FROM} ORDER BY started_at`,
       now,
+      DISCONNECT_AWAY_MS,
       AWAY_THRESHOLD_MS,
     )
     .toArray()
@@ -491,12 +510,15 @@ export function absences(sql: SqlStorage, now = Date.now()): Absence[] {
     }));
 }
 
-/** Earliest moment a still-running absence will cross the 2 s threshold, if any is pending. */
+/** Earliest moment a still-running absence will cross its threshold, if any is pending. */
 export function nextAwayThreshold(sql: SqlStorage, now = Date.now()): number | null {
   const r = sql
     .exec<{ t: number | null }>(
-      "SELECT MIN(started_at) + ? AS t FROM absence WHERE ended_at IS NULL AND started_at + ? > ?",
+      `SELECT MIN(started_at + ${COUNTS_FROM}) AS t FROM absence
+       WHERE ended_at IS NULL AND started_at + ${COUNTS_FROM} > ?`,
+      DISCONNECT_AWAY_MS,
       AWAY_THRESHOLD_MS,
+      DISCONNECT_AWAY_MS,
       AWAY_THRESHOLD_MS,
       now,
     )

@@ -539,8 +539,15 @@ export function imageUrl(code: string, key: string, variant: ImageVariant): stri
   return `/api/quizzes/${code}/images/${key}/${variant}`;
 }
 
-/** Absences shorter than this are ignored. */
-export const AWAY_THRESHOLD_MS = 2000;
+/** A phone that switches away from the quiz page for this long or more counts as having left. */
+export const AWAY_THRESHOLD_MS = 1000;
+/**
+ * A lost connection (or a reload, or a closed tab) must last this long to count. Reconnecting
+ * takes over a second by design, so a Wi-Fi blip, a reload or a deploy would otherwise count.
+ */
+export const DISCONNECT_AWAY_MS = 5000;
+/** A page that is hidden and loses its socket within this window was reloaded or closed. */
+export const UNLOAD_WINDOW_MS = 1500;
 
 /** True for 0.5, 1, 1.5 … up to LIMITS.maxMarks. */
 export function isValidMaxMarks(n: unknown): n is number {
