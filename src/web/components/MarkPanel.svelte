@@ -1,11 +1,7 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
   import NextBar from "./NextBar.svelte";
-<<<<<<< HEAD
   import { formatMarks, imageUrl, LIMITS, parseWine, questionTag, WINE_FIELDS, wineFieldMatches, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
-=======
-  import { formatMarks, imageUrl, LIMITS, parseWine, WINE_FIELDS, wineFieldMatches, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
->>>>>>> origin/main
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -115,11 +111,7 @@
     <div class="bar">
       <button onclick={() => send({ type: "answers.step", step: -1 })} disabled={view.index === 0} aria-label="Previous question">◀</button>
       <div class="pos">
-<<<<<<< HEAD
         <b>Round {view.round.number} · {wine ? q.text || `Wine ${q.number}` : `Question ${questionTag(view.round.type, q.number)}`}</b>
-=======
-        <b>Round {view.round.number} · {wine ? q.text || `Wine ${q.number}` : `Question ${q.number}`}</b>
->>>>>>> origin/main
         <span class="muted">{view.index + 1} of {view.total}</span>
       </div>
       <button onclick={() => send({ type: "answers.step", step: 1 })} disabled={view.index === view.total - 1} aria-label="Next question">▶</button>

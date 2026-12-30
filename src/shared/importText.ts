@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 import { cleanScenario, formatWine, isValidMaxMarks, LIMITS, WINE_DEFAULT_MARKS, WINE_FIELDS, type RoundType } from "./protocol";
-=======
-import { formatWine, isValidMaxMarks, LIMITS, WINE_DEFAULT_MARKS, WINE_FIELDS, type RoundType } from "./protocol";
->>>>>>> origin/main
 
 /** A round as written in the import box, before it is sent to the quiz. */
 export interface ImportRound {
@@ -21,28 +17,20 @@ Picture round: Pictures
 Name the film | The Truman Show | 1
 
 Wine round: Wine tasting
-<<<<<<< HEAD
 Red | Merlot | France | 2019 | Bordeaux | 5
 
 Scenario round: Champagne tower
 Scenario: You're building a pyramid of coupes for 60 guests. Each coupe holds 150 ml.
 How many levels does the smallest tower have? | 7 | 1
 How many coupes is that? | 84 | 1`;
-=======
-Red | Merlot | France | 2019 | Bordeaux | 5`;
->>>>>>> origin/main
 
 /**
  * Parses the import box. One round per "Round: title" (or "Picture round: title") line, then one
  * question per line as "question | answer | marks". Marks are optional (default 1). A "Wine round:"
  * takes one wine per line as "colour | grape | country | year | region | marks" (marks optional,
-<<<<<<< HEAD
  * default 5), and names the wines "Wine 1", "Wine 2"... A "Scenario round:" takes its scenario from
  * "Scenario: …" lines (several make paragraphs) before its questions. Blank lines and lines starting
  * with # are ignored.
-=======
- * default 5), and names the wines "Wine 1", "Wine 2"... Blank lines and lines starting with # are ignored.
->>>>>>> origin/main
  */
 export function parseImport(input: string): { rounds: ImportRound[]; errors: string[] } {
   const rounds: ImportRound[] = [];
@@ -51,19 +39,11 @@ export function parseImport(input: string): { rounds: ImportRound[]; errors: str
     const line = raw.trim();
     const at = `Line ${i + 1}`;
     if (!line || line.startsWith("#")) return;
-<<<<<<< HEAD
     const header = line.match(/^(picture\s+round|wine\s+round|scenario\s+round|round)\s*:\s*(.*)$/i);
     if (header) {
       if (rounds.length >= LIMITS.maxRounds) return errors.push(`${at}: a quiz can have at most ${LIMITS.maxRounds} rounds`);
       rounds.push({
         roundType: /^picture/i.test(header[1]!) ? "picture" : /^wine/i.test(header[1]!) ? "wine" : /^scenario/i.test(header[1]!) ? "scenario" : "standard",
-=======
-    const header = line.match(/^(picture\s+round|wine\s+round|round)\s*:\s*(.*)$/i);
-    if (header) {
-      if (rounds.length >= LIMITS.maxRounds) return errors.push(`${at}: a quiz can have at most ${LIMITS.maxRounds} rounds`);
-      rounds.push({
-        roundType: /^picture/i.test(header[1]!) ? "picture" : /^wine/i.test(header[1]!) ? "wine" : "standard",
->>>>>>> origin/main
         title: header[2]!.trim().slice(0, LIMITS.roundTitle),
         questions: [],
       });
@@ -72,7 +52,6 @@ export function parseImport(input: string): { rounds: ImportRound[]; errors: str
     }
     const current = rounds.at(-1);
     if (!current) return errors.push(`${at}: start with a "Round: title" line`);
-<<<<<<< HEAD
     const scenario = line.match(/^scenario\s*:\s*(.*)$/i);
     if (scenario) {
       if (current.roundType !== "scenario") return errors.push(`${at}: "Scenario:" lines go in a "Scenario round: title" round`);
@@ -80,8 +59,6 @@ export function parseImport(input: string): { rounds: ImportRound[]; errors: str
       current.scenario = cleanScenario([current.scenario, scenario[1]].filter(Boolean).join("\n\n")) ?? "";
       return;
     }
-=======
->>>>>>> origin/main
     if (current.roundType === "wine") {
       const parts = line.split("|").map((s) => s.trim());
       if (parts.length < WINE_FIELDS.length || parts.length > WINE_FIELDS.length + 1) {

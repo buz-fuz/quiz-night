@@ -8,11 +8,7 @@
 <!-- Title slide between rounds. Styled entirely by theme tokens. -->
 {#key `${r.id}:${divider.answers}`}
   <section class="divider" data-testid="tv-divider">
-<<<<<<< HEAD
     <div class="kicker">{divider.answers ? "The answers" : r.type === "picture" ? "Picture round" : r.type === "wine" ? "Wine round" : r.type === "scenario" ? "Scenario round" : "Next up"}</div>
-=======
-    <div class="kicker">{divider.answers ? "The answers" : r.type === "picture" ? "Picture round" : r.type === "wine" ? "Wine round" : "Next up"}</div>
->>>>>>> origin/main
     <div class="no">Round {r.number}</div>
     <div class="rule" aria-hidden="true"></div>
     {#if r.title}<div class="title">{r.title}</div>{/if}

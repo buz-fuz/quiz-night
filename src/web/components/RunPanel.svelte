@@ -196,12 +196,9 @@
         {/if}
       {/if}
       {#if selected.type !== "picture" && selected.questions.length}
-<<<<<<< HEAD
         {#if selected.type === "scenario"}
           <p class="scenario" data-testid="run-scenario"><b>📜 Scenario</b> (on the TV and phones as soon as the round opens): {selected.scenario?.trim() || "not written yet, add it on the Questions tab"}</p>
         {/if}
-=======
->>>>>>> origin/main
         <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — questions on screen</h3>
         {#if !isCurrent || selected.status === "pending"}
           <p class="muted" style="margin: 0; font-size: 14px">Open this round to put its questions on the TV and phones.</p>

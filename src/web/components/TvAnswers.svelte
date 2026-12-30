@@ -1,9 +1,5 @@
 <script lang="ts">
-<<<<<<< HEAD
   import { formatMarks, imageUrl, parseWine, questionTag, WINE_FIELDS, type AnswersView, type RevealCard } from "../../shared/protocol";
-=======
-  import { formatMarks, imageUrl, parseWine, WINE_FIELDS, type AnswersView, type RevealCard } from "../../shared/protocol";
->>>>>>> origin/main
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
@@ -15,12 +11,8 @@
   const pic = $derived(q.answerImage ?? q.image);
   /** Wine rounds: one question per wine, its five details revealed together as bullets beside the label. */
   const wine = $derived(view.round.type === "wine");
-<<<<<<< HEAD
   /** "Question 3", "Question (c)" in a scenario round, "Wine 2" in a wine round. */
   const qName = $derived(wine ? q.text || `Wine ${q.number}` : `Question ${questionTag(view.round.type, q.number)}`);
-=======
-  const qName = $derived(wine ? q.text || `Wine ${q.number}` : `Question ${q.number}`);
->>>>>>> origin/main
   const wineCorrect = $derived(wine && q.correct ? parseWine(q.correct) : null);
   let width = $state(0);
   let height = $state(0);
@@ -98,12 +90,9 @@
     {/if}
 
     <div class="right">
-<<<<<<< HEAD
       {#if view.round.scenario}
         <div class="scenario" class:short={view.revealed} data-testid="tv-answers-scenario">📜 {view.round.scenario.replace(/\n+/g, " ")}</div>
       {/if}
-=======
->>>>>>> origin/main
       {#if wine}
         {#if view.revealed || view.showCorrect}<div class="qtext" data-testid="tv-wine-name">{qName}</div>{/if}
       {:else if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}

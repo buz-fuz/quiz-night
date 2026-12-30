@@ -4,12 +4,8 @@ import type { MotionId, ThemeId } from "./themes";
 export type Role = "tv" | "admin" | "team";
 
 export type QuizPhase = "setup" | "lobby" | "asking" | "answers" | "finished";
-<<<<<<< HEAD
 /** A scenario round is a standard round with a scenario (a short story) that its questions are all about. */
 export type RoundType = "standard" | "picture" | "wine" | "scenario";
-=======
-export type RoundType = "standard" | "picture" | "wine";
->>>>>>> origin/main
 export type RoundStatus = "pending" | "open" | "locked" | "revealing" | "done";
 export type TvLayout = "grid" | "single" | "cycle";
 
@@ -570,36 +566,23 @@ export function cleanText(s: unknown, max: number): string | null {
 
 /** Icon that marks a round's type wherever rounds are listed (empty for ordinary rounds). */
 export function roundIcon(type: RoundType): string {
-<<<<<<< HEAD
   return type === "picture" ? "🖼️" : type === "wine" ? "🍷" : type === "scenario" ? "📜" : "";
-=======
-  return type === "picture" ? "🖼️" : type === "wine" ? "🍷" : "";
->>>>>>> origin/main
 }
 
 /** A round's short name for tabs: its title, or a fallback from its type. */
 export function roundName(r: { number: number; title: string; type: RoundType }): string {
   if (r.title.trim()) return r.title.trim();
-<<<<<<< HEAD
   return r.type === "picture" ? "Pictures" : r.type === "wine" ? "Wine" : r.type === "scenario" ? "Scenario" : `Round ${r.number}`;
-=======
-  return r.type === "picture" ? "Pictures" : r.type === "wine" ? "Wine" : `Round ${r.number}`;
->>>>>>> origin/main
 }
 
 /** Admin label: "R2 · 🖼️ Pictures", or just "R2" for an untitled ordinary round. */
 export function roundLabel(r: { number: number; title: string; type: RoundType }, prefix = "R"): string {
   const head = `${prefix}${r.number}`;
-<<<<<<< HEAD
   if (!r.title.trim() && !roundIcon(r.type)) return head;
-=======
-  if (!r.title.trim() && r.type === "standard") return head;
->>>>>>> origin/main
   const icon = roundIcon(r.type);
   return `${head} · ${icon ? `${icon} ` : ""}${roundName(r)}`;
 }
 
-<<<<<<< HEAD
 /** How a question is numbered to players: "(a)", "(b)" … in a scenario round, else "1", "2" … */
 export function questionTag(type: RoundType, n: number): string {
   if (type !== "scenario") return String(n);
@@ -626,8 +609,6 @@ export function cleanScenario(s: unknown): string | null {
     .slice(0, LIMITS.scenario);
 }
 
-=======
->>>>>>> origin/main
 // ---- wine rounds ----
 // Each question is one wine ("Wine 1"). Its correct answer and each team's answer hold the five
 // details in one string, "Red | Merlot | France | 2019 | Bordeaux", so anything that shows the raw
