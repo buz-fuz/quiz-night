@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import QRCode from "qrcode";
-  import { formatDuration, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
+  import { formatDuration, KEPT_TV, normaliseQuizCode, QUIZ_CODE_PATTERN, type StateSync } from "../../shared/protocol";
   import { animationOf } from "../../shared/themes";
   import FlippingFlakes from "../components/FlippingFlakes.svelte";
   import Fireworks from "../components/Fireworks.svelte";
@@ -80,6 +80,9 @@
   const alsoAsking = $derived(
     sync?.pinned && current && current.id !== sync.pinned.id && current.status === "open" ? current : null,
   );
+  /** Several kept picture rounds taking turns on the TV: the turn order, and which is up. */
+  const turns = $derived(sync?.keptTv && sync.pinned ? sync.keptTv : null);
+  const turnAt = $derived(turns ? turns.rounds.findIndex((r) => r.id === sync!.pinned!.id) : -1);
   const teamName = $derived(new Map((sync?.teams ?? []).map((t) => [t.id, t.name])));
   /** Team emojis by team id, for the answer cards and the scoreboard. */
   const emojis = $derived(Object.fromEntries((sync?.teams ?? []).filter((t) => t.emoji).map((t) => [t.id, t.emoji])));
@@ -222,12 +225,26 @@
               </span>
             {/if}
           </span>
+          {#if turns && turnAt >= 0}
+            <span class="turns" data-testid="tv-kept-turns" aria-label={`Picture round ${turnAt + 1} of ${turns.rounds.length}`}>
+              {#each turns.rounds as r, i (r.id)}<span class="dot" class:on={i === turnAt}></span>{/each}
+            </span>
+          {/if}
           <span class="late">
             {#if joinOpen}Late? Join at {location.host} · code <b>{code}</b>{:else}Joining is closed{/if}
             <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
           </span>
         </div>
-        <TvPictures code={code!} current={pictureRound} />
+        {#if turns?.swapInMs != null}
+          {#key `${pictureRound.id}:${turns.swapInMs}`}
+            <div class="turn-bar" aria-hidden="true">
+              <div style:--from={1 - turns.swapInMs / (KEPT_TV.swapSeconds * 1000)} style:animation-duration={`${turns.swapInMs}ms`}></div>
+            </div>
+          {/key}
+        {/if}
+        {#key pictureRound.id}
+          <div class="turn"><TvPictures code={code!} current={pictureRound} /></div>
+        {/key}
       </section>
       {@render awayStrip()}
     {:else if current && questionList}
@@ -317,6 +334,16 @@
   .picture-round { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .pic-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font-size: 1.5rem; color: var(--tv-ink-2); }
   .pic-head .also { color: var(--tv-ink); }
+  .pic-head .turns { flex-shrink: 0; display: flex; gap: 0.6vw; align-items: center; align-self: center; }
+  .pic-head .dot { width: 1.1vw; height: 1.1vw; min-width: 10px; min-height: 10px; border-radius: 50%; border: 2px solid var(--tv-ink-2); opacity: 0.6; }
+  .pic-head .dot.on { background: var(--tv-ink); border-color: var(--tv-ink); opacity: 1; }
+  /* Time left in this picture round's turn on the TV, before the next kept round takes over. */
+  .turn-bar { height: 4px; margin-top: -1vh; border-radius: 2px; background: color-mix(in srgb, var(--tv-ink-2) 20%, transparent); overflow: hidden; }
+  .turn-bar > div { height: 100%; background: var(--tv-ink-2); transform-origin: left; animation: turn-fill linear forwards; }
+  @keyframes turn-fill { from { transform: scaleX(var(--from)); } to { transform: scaleX(1); } }
+  .turn { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: turn-in 0.6s ease-out; }
+  @keyframes turn-in { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
   .pic-head .late { font-size: 1.1rem; color: var(--tv-muted); }
   .asking { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; position: relative; text-align: center; }
   .round-no { font-family: var(--font-display); font-size: 7rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); line-height: 1; color: var(--tv-heading); }

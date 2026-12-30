@@ -264,6 +264,12 @@ export interface StateSync {
    * The TV shows it instead of the current round's questions; the questions still go to the phones.
    */
   pinned?: CurrentRound;
+  /**
+   * TV and admin: when two or more picture rounds are kept on the TV, they take turns. rounds is
+   * the turn order (round number), pinned is the one up now; hold: the quiz master has stopped the
+   * automatic swap; swapInMs: time until the next swap (null while held).
+   */
+  keptTv?: { rounds: { id: number; number: number; title: string }[]; hold: boolean; swapInMs: number | null };
   /** TV and admin: the divider slide, while one is up. */
   divider?: Divider;
   /** Admin only: what Next does now (absent when there's nothing left to do). */
@@ -400,6 +406,8 @@ export type AdminMessage =
   | { type: "round.lockAll" }
   /** Which picture the TV shows in "single" layout: an absolute index (0-based) or a step of ±1. Wraps. */
   | { type: "tv.picture"; index?: number; step?: number }
+  /** Kept picture rounds taking turns on the TV: show one (roundId) or the next/previous (step), or hold/release the automatic swap. */
+  | { type: "tv.kept"; roundId?: number; step?: number; hold?: boolean }
   // ---- answers phase ----
   | { type: "answers.start" }
   | { type: "answers.stop" }
@@ -520,6 +528,8 @@ export const IMAGE = {
   /** Seconds per picture when the TV auto-cycles. */
   cycleSeconds: 15,
 } as const;
+/** Picture rounds kept on the TV take turns: each is up this long before the next. */
+export const KEPT_TV = { swapSeconds: 30 } as const;
 export const IMAGE_KEY_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 export type ImageVariant = "tv" | "thumb";
 

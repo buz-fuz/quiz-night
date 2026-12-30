@@ -192,6 +192,14 @@ export const MIGRATIONS: string[] = [
      as type 'standard', with the scenario text set (NULL for every other round). */ `
   ALTER TABLE round ADD COLUMN scenario TEXT;
   `,
+  /* 22: several picture rounds kept on the TV take turns. Which one is up and since when (for the
+     automatic swap), whether the quiz master has held it there, and each round's place in its
+     pictures while another has the TV. */ `
+  ALTER TABLE quiz ADD COLUMN tv_kept_round_id INTEGER;
+  ALTER TABLE quiz ADD COLUMN tv_kept_since INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE quiz ADD COLUMN tv_kept_hold INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE round ADD COLUMN tv_picture INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** SQL for a round's RoundType ("standard", "picture", "wine" or "scenario"), for `SELECT ${roundTypeSql("r")} AS type`. */

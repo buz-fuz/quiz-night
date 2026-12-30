@@ -295,6 +295,8 @@ export class QuizRoom extends DurableObject<Env> {
       this.send(ws, this.stateFor(info));
     } else {
       this.broadcastState();
+      // Kept picture rounds may have started (or stopped) taking turns on the TV.
+      await this.scheduleAlarm();
     }
   }
 
@@ -353,6 +355,7 @@ export class QuizRoom extends DurableObject<Env> {
   async alarm(): Promise<void> {
     this.sweepDeadSockets();
     this.broadcastAway();
+    if (this.ctx.storage.transactionSync(() => asking.swapKeptIfDue(this.sql))) this.broadcastState(["tv", "admin"]);
     await this.scheduleAlarm();
   }
 
@@ -477,6 +480,8 @@ export class QuizRoom extends DurableObject<Env> {
         return asking.lockAllRounds(this.sql);
       case "tv.picture":
         return asking.setTvPicture(this.sql, msg.index, msg.step);
+      case "tv.kept":
+        return asking.setKeptTv(this.sql, msg);
       case "answers.start":
         return answers.startAnswers(this.sql);
       case "answers.stop":
@@ -606,6 +611,8 @@ export class QuizRoom extends DurableObject<Env> {
       if (tb) state.tiebreak = tb;
       const pinned = asking.pinnedRound(this.sql, true);
       if (pinned) state.pinned = pinned;
+      const turns = asking.keptTurns(this.sql);
+      if (turns) state.keptTv = turns;
     }
     if (info.role !== "team") {
       state.away = asking.awaySummary(this.sql);
@@ -676,7 +683,8 @@ export class QuizRoom extends DurableObject<Env> {
   private async scheduleAlarm(): Promise<void> {
     const away = asking.nextAwayThreshold(this.sql);
     const phones = this.ctx.getWebSockets("team").some((ws) => ws.readyState === WebSocket.OPEN);
-    const candidates = [away === null ? null : away + 50, phones ? Date.now() + HEARTBEAT.sweepMs : null].filter(
+    const swap = asking.nextKeptSwap(this.sql);
+    const candidates = [away === null ? null : away + 50, phones ? Date.now() + HEARTBEAT.sweepMs : null, swap].filter(
       (t): t is number => t !== null,
     );
     if (!candidates.length) return;

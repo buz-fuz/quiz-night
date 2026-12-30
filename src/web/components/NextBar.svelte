@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { questionTag, type AdminMessage, type StateSync } from "../../shared/protocol";
+  import { KEPT_TV, questionTag, type AdminMessage, type StateSync } from "../../shared/protocol";
   import { offlineWarning } from "../lib/offline";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
@@ -41,6 +41,22 @@
     return "Join screen";
   });
 
+  // ---- several kept picture rounds taking turns on the TV ----
+  const turns = $derived(sync.keptTv && sync.pinned ? sync.keptTv : null);
+  let swapAt = $state<number | null>(null);
+  let clock = $state(Date.now());
+  $effect(() => {
+    const ms = turns?.swapInMs;
+    swapAt = ms == null ? null : Date.now() + ms;
+  });
+  $effect(() => {
+    if (swapAt === null) return;
+    const t = setInterval(() => (clock = Date.now()), 500);
+    return () => clearInterval(t);
+  });
+  const swapIn = $derived(swapAt === null ? null : Math.max(0, Math.ceil((swapAt - clock) / 1000)));
+  const turnName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` · ${r.title}` : ""}`;
+
   /** Locking a round (not the tie-breaker) while a team's phone is offline. */
   const offline = $derived(
     sync.next?.label.startsWith("Lock ") && !sync.tiebreak ? offlineWarning(sync.teams) : null,
@@ -60,6 +76,27 @@
     <span class="muted">On the TV now</span>
     <b data-testid="on-tv">{onTv}</b>
   </div>
+  {#if turns}
+    <div class="turns" data-testid="kept-turns">
+      <span class="muted">🖼️ Picture rounds take turns on the TV, {KEPT_TV.swapSeconds} s each. Tap one to show it now:</span>
+      <div class="row">
+        {#each turns.rounds as r (r.id)}
+          {@const up = r.id === sync.pinned?.id}
+          <button class="pick" class:up onclick={() => send({ type: "tv.kept", roundId: r.id })} aria-pressed={up} data-testid="kept-{r.number}">
+            {turnName(r)}{#if up}<span class="badge">ON TV</span>{/if}
+          </button>
+        {/each}
+        <button onclick={() => send({ type: "tv.kept", step: 1 })} data-testid="kept-next">Next picture round ⏭</button>
+        {#if turns.hold}
+          <button class="primary" onclick={() => send({ type: "tv.kept", hold: false })} data-testid="kept-resume">▶ Start swapping again</button>
+          <span class="state" data-testid="kept-state">Held: stays on this one until you tap</span>
+        {:else}
+          <button onclick={() => send({ type: "tv.kept", hold: true })} data-testid="kept-hold">⏸ Hold this one</button>
+          <span class="state" data-testid="kept-state">{swapIn === null ? "" : `Swaps in ${swapIn} s`}</span>
+        {/if}
+      </div>
+    </div>
+  {/if}
   {#if sync.next}
     <button class="primary go" onclick={press} data-testid="next">
       {sync.next.label} <span aria-hidden="true">→</span>
@@ -78,6 +115,13 @@
   .now .muted { font-size: 13px; }
   .go { min-height: 64px; padding: 0 30px; font-size: 21px; }
   .done { font-size: 15px; }
+  .turns { flex-basis: 100%; order: 1; display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .turns .muted { font-size: 14px; }
+  .turns .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .turns button { min-height: 44px; font-size: 16px; }
+  .turns .pick.up { border-color: var(--accent); outline: 2px solid var(--accent); font-weight: 600; }
+  .turns .badge { margin-left: 8px; padding: 1px 6px; border-radius: 4px; font-size: 12px; background: var(--accent); color: var(--accent-ink); }
+  .turns .state { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .what { flex-basis: 100%; margin: -4px 0 0; font-size: 15px; }
   .warn { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 15px; }
 </style>
