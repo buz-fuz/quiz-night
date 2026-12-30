@@ -8,7 +8,8 @@
 //
 // Every step is also available by hand elsewhere; this only chains them.
 
-import { formatMarks, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
+import { formatMarks, questionTag, type Divider, type NextStep, type RoundStatus, type RoundType } from "../shared/protocol";
+import { roundTypeSql } from "./schema";
 import * as answers from "./answers";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
@@ -46,7 +47,7 @@ function quiz(sql: SqlStorage): QuizRow {
 function rounds(sql: SqlStorage): (RoundRow & { questions: number })[] {
   return sql
     .exec<RoundRow & { questions: number }>(
-      `SELECT r.id, r.number, r.title, r.type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.keep_on_tv, (SELECT COUNT(*) FROM question q WHERE q.round_id = r.id) AS questions
        FROM round r ORDER BY r.number`,
     )
     .toArray();
@@ -86,14 +87,20 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
   const all = rounds(sql);
   const divider = all.find((r) => r.id === q.divider_round_id);
   if (divider?.status === "pending") {
-    return { label: `Open ${roundName(divider)} on the phones`, detail: divider.type === "picture" ? "Puts the pictures on the TV and lets teams type answers on their phones." : "Lets teams type answers on their phones. The TV shows the questions as you show them.", run: () => asking.openRound(sql, divider.id, now) };
+    const detail =
+      divider.type === "picture"
+        ? "Puts the pictures on the TV and lets teams type answers on their phones."
+        : divider.type === "scenario"
+          ? "Puts the scenario on the TV and the phones, and lets teams type answers. The questions follow as you show them."
+          : "Lets teams type answers on their phones. The TV shows the questions as you show them.";
+    return { label: `Open ${roundName(divider)} on the phones`, detail, run: () => asking.openRound(sql, divider.id, now) };
   }
   // A picture round kept on the TV stays open while the rounds after it are asked, and is locked
   // last, once nothing else is left to ask.
   const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
   const open = all.find((r) => r.status === "open" && !kept(r));
   if (open) {
-    if (open.type === "standard") {
+    if (open.type !== "picture") {
       const unshown = sql
         .exec<{ id: number; number: number }>(
           "SELECT id, number FROM question WHERE round_id = ? AND shown_at IS NULL ORDER BY number LIMIT 1",
@@ -101,7 +108,8 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         )
         .toArray()[0];
       if (unshown) {
-        return { label: `Show question ${unshown.number} on screen`, detail: `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+        const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
+        return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
       }
     }
     return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
@@ -256,7 +264,7 @@ export function divider(sql: SqlStorage): Divider | undefined {
   if (q.divider_round_id === null) return undefined;
   const r = sql
     .exec<{ id: number; number: number; title: string; type: RoundType }>(
-      "SELECT id, number, title, type FROM round WHERE id = ?",
+      `SELECT id, number, title, ${roundTypeSql()} AS type FROM round WHERE id = ?`,
       q.divider_round_id,
     )
     .toArray()[0];

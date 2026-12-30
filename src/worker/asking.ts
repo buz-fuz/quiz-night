@@ -15,10 +15,11 @@ import {
   type TvLayout,
 } from "../shared/protocol";
 import { imageKeys } from "./images";
+import { roundTypeSql } from "./schema";
 
 type Result = string | null;
 
-type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus };
+type RoundRow = { id: number; number: number; title: string; type: RoundType; status: RoundStatus; scenario?: string | null };
 
 function phase(sql: SqlStorage): QuizPhase {
   return sql.exec<{ phase: QuizPhase }>("SELECT phase FROM quiz WHERE id = 1").one().phase;
@@ -27,7 +28,7 @@ function phase(sql: SqlStorage): QuizPhase {
 function roundById(sql: SqlStorage, id: unknown): RoundRow | undefined {
   if (typeof id !== "number") return undefined;
   return sql
-    .exec<RoundRow>("SELECT id, number, title, type, status FROM round WHERE id = ?", id)
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, scenario FROM round WHERE id = ?`, id)
     .toArray()[0];
 }
 
@@ -47,6 +48,7 @@ export function openRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   if (r.status !== "pending" && r.status !== "locked") return "That round can't be opened now";
   const n = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (n === 0) return "Add at least one question before opening the round";
+  if (r.type === "scenario" && !r.scenario?.trim()) return "Write the scenario (in Setup) before opening the round";
   // The TV starts a newly opened picture round at its first picture. A standard round leaves the
   // position alone, so a picture round kept on the TV doesn't jump back to picture 1.
   const restart = r.type === "picture" && tvPictureRound(sql)?.id !== r.id;
@@ -93,7 +95,8 @@ function roundView(sql: SqlStorage, r: ViewRow, withPictures: boolean): CurrentR
     tvLayout: r.tv_layout,
     tvPicture: r.tv_picture,
   };
-  if (withPictures && r.type === "standard") {
+  if (withPictures && r.type === "scenario") current.scenario = r.scenario ?? "";
+  if (withPictures && r.type !== "picture") {
     current.shown = sql
       .exec<{ id: number; number: number; text: string }>(
         "SELECT id, number, text FROM question WHERE round_id = ? AND shown_at IS NOT NULL ORDER BY number",
@@ -116,7 +119,7 @@ function roundView(sql: SqlStorage, r: ViewRow, withPictures: boolean): CurrentR
 export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
     .exec<ViewRow>(
-      "SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1",
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, r.scenario, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1`,
     )
     .toArray()[0];
   return r ? roundView(sql, r, withPictures) : null;
@@ -129,7 +132,7 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
 export function pinnedRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
     .exec<ViewRow>(
-      `SELECT r.id, r.number, r.title, r.type, r.status, r.tv_layout, q.tv_picture FROM round r, quiz q
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, r.scenario, q.tv_picture FROM round r, quiz q
        WHERE q.id = 1 AND q.phase = 'asking' AND r.type = 'picture' AND r.status = 'open' AND r.keep_on_tv = 1
        ORDER BY r.opened_at DESC, r.number DESC LIMIT 1`,
     )
@@ -175,7 +178,7 @@ export function setTvPicture(sql: SqlStorage, index: unknown, step?: unknown): R
 /** Rounds a team can see: only those that have been opened, without question text. */
 export function teamRounds(sql: SqlStorage): TeamRound[] {
   const rounds = sql
-    .exec<RoundRow>("SELECT id, number, title, type, status FROM round WHERE status != 'pending' ORDER BY number")
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, scenario FROM round WHERE status != 'pending' ORDER BY number`)
     .toArray();
   const keys = imageKeys(sql);
   const qs = sql
@@ -189,6 +192,7 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
     title: r.title,
     type: r.type,
     status: r.status,
+    ...(r.type === "scenario" ? { scenario: r.scenario ?? "" } : {}),
     questions: qs
       .filter((q) => q.round_id === r.id)
       .map((q) => {

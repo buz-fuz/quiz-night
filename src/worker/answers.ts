@@ -2,6 +2,7 @@
 // the TV, marking, docking and hiding. Pure functions over the quiz's SQLite database.
 // Each action returns null on success or a user-facing error message.
 
+import { roundTypeSql } from "./schema";
 import { cleanText, LIMITS, type AnswersView, type Deduction, type RevealCard, type RoundType } from "../shared/protocol";
 import { awaySummary } from "./asking";
 import { answerImageKey, imageKeys } from "./images";
@@ -261,9 +262,10 @@ export function answersView(sql: SqlStorage, forAdmin: boolean): AnswersView | u
       round_number: number;
       round_title: string;
       round_type: RoundType;
+      scenario: string | null;
     }>(
       `SELECT q.id, q.number, q.text, q.expected_answer, q.max_marks, q.revealed_at,
-              r.id AS round_id, r.number AS round_number, r.title AS round_title, r.type AS round_type
+              r.id AS round_id, r.number AS round_number, r.title AS round_title, ${roundTypeSql("r")} AS round_type, r.scenario
        FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?`,
       cur,
     )
@@ -275,7 +277,7 @@ export function answersView(sql: SqlStorage, forAdmin: boolean): AnswersView | u
   const view: AnswersView = {
     index,
     total: seq.length,
-    round: { id: q.round_id, number: q.round_number, title: q.round_title, type: q.round_type },
+    round: { id: q.round_id, number: q.round_number, title: q.round_title, type: q.round_type, ...(q.scenario != null ? { scenario: q.scenario } : {}) },
     question: { id: q.id, number: q.number, text: q.text, maxMarks: q.max_marks },
     revealed,
     showCorrect: show,

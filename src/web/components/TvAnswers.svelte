@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatMarks, imageUrl, type AnswersView, type RevealCard } from "../../shared/protocol";
+  import { formatMarks, imageUrl, questionTag, type AnswersView, type RevealCard } from "../../shared/protocol";
   import { celebrate } from "../lib/fireworks";
   import { fit } from "../lib/fit";
 
@@ -7,6 +7,8 @@
 
   const cards = $derived(view.cards ?? []);
   const q = $derived(view.question);
+  /** "Question 3", or "Question (c)" in a scenario round. */
+  const qName = $derived(`Question ${questionTag(view.round.type, q.number)}`);
   /** The answer picture (e.g. the wine) takes over from the question's picture once the answer is up. */
   const pic = $derived(q.answerImage ?? q.image);
   let width = $state(0);
@@ -71,7 +73,7 @@
 
 <section class="answers" data-testid="tv-answers">
   <div class="head">
-    <span class="where"><b>Round {view.round.number}</b>{view.round.title ? ` · ${view.round.title}` : ""} · Question {q.number}</span>
+    <span class="where"><b>Round {view.round.number}</b>{view.round.title ? ` · ${view.round.title}` : ""} · {qName}</span>
     <span class="progress">{view.index + 1} / {view.total}</span>
   </div>
 
@@ -85,6 +87,9 @@
     {/if}
 
     <div class="right">
+      {#if view.round.scenario}
+        <div class="scenario" class:short={view.revealed} data-testid="tv-answers-scenario">📜 {view.round.scenario.replace(/\n+/g, " ")}</div>
+      {/if}
       {#if q.text}<div class="qtext" class:big={!view.revealed}>{q.text}</div>{/if}
       {#if view.showCorrect && q.correct}
         <div class="correct" data-testid="tv-correct">Answer: <b>{q.correct}</b></div>
@@ -92,7 +97,7 @@
 
       {#if !view.revealed}
         <div class="waiting">
-          <div class="qno">Question {q.number}</div>
+          <div class="qno">{qName}</div>
           <div class="sub">Answers coming up…</div>
         </div>
       {:else}
@@ -136,6 +141,9 @@
   @keyframes unveil { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
   .right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.5vh; }
   .qtext { font-family: var(--tv-qtext-font, var(--font-body)); font-size: 2.8rem; font-weight: var(--tv-qtext-weight, 700); line-height: 1.15; color: var(--tv-ink); }
+  /* Scenario rounds: a reminder of the scenario over the question, cut short once the answers are up. */
+  .scenario { font-size: 1.4rem; line-height: 1.3; color: var(--tv-ink-3); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .scenario.short { font-size: 1.2rem; -webkit-line-clamp: 2; line-clamp: 2; }
   .qtext.big { font-size: 3.6rem; text-align: center; margin-top: 4vh; }
   .waiting { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; }
   .qno { font-family: var(--font-display); font-size: 6rem; font-weight: var(--display-weight, 800); letter-spacing: var(--display-tracking, normal); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-heading); }

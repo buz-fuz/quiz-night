@@ -181,7 +181,20 @@ export const MIGRATIONS: string[] = [
   /* 19: the 3D quiz host in the corner of the TV and phones (off until the quiz master turns it on) */ `
   ALTER TABLE quiz ADD COLUMN mascot INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 20: scenario rounds: a short story the round's questions are all about (NULL for any other round) */ `
+  ALTER TABLE round ADD COLUMN scenario TEXT;
+  `,
 ];
+
+/**
+ * The round type as the app sees it. round.type's CHECK only allows 'standard' and 'picture' (changing
+ * a CHECK means rebuilding the table, which would cascade-delete the questions), so a scenario round is
+ * stored as type 'standard' with its scenario text set. Use as `${roundTypeSql("r")} AS type`.
+ */
+export function roundTypeSql(alias?: string): string {
+  const c = (col: string) => (alias ? `${alias}.${col}` : col);
+  return `CASE WHEN ${c("scenario")} IS NOT NULL THEN 'scenario' ELSE ${c("type")} END`;
+}
 
 export function migrate(sql: SqlStorage): void {
   sql.exec("CREATE TABLE IF NOT EXISTS _schema (version INTEGER NOT NULL)");
