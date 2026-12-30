@@ -98,6 +98,12 @@ export const adminToken = {
   set: (token: string | null) => set("quiz-night:admin-token", token),
 };
 
+/** Marks this browser as the quiz master's: lets it sign in even while wrong PINs have locked others out. Kept on sign-out. */
+export const adminDevice = {
+  get: () => get("quiz-night:admin-device"),
+  set: (token: string | null) => set("quiz-night:admin-device", token),
+};
+
 export type AdminScheme = "auto" | "light" | "dark";
 
 /** Admin light/dark preference. Per device, not per quiz. */

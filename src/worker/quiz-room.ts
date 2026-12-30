@@ -245,6 +245,7 @@ export class QuizRoom extends DurableObject<Env> {
       return;
     }
     if (info.role === "team" && isTeamMessage(msg)) {
+      if (!this.teamAllowed(ws)) return;
       this.handleTeam(ws, info.teamId!, msg);
       return;
     }
@@ -327,6 +328,26 @@ export class QuizRoom extends DurableObject<Env> {
   }
 
   // ---- team actions ----
+
+  /** Per-phone message budget (token bucket), so one phone can't flood the room. In memory: resets if the object sleeps. */
+  private buckets = new WeakMap<WebSocket, { tokens: number; at: number; warned: boolean }>();
+
+  private teamAllowed(ws: WebSocket, now = Date.now()): boolean {
+    const b = this.buckets.get(ws) ?? { tokens: TEAM_RATE.burst, at: now, warned: false };
+    b.tokens = Math.min(TEAM_RATE.burst, b.tokens + ((now - b.at) / 1000) * TEAM_RATE.perSecond);
+    b.at = now;
+    this.buckets.set(ws, b);
+    if (b.tokens >= 1) {
+      b.tokens -= 1;
+      b.warned = false;
+      return true;
+    }
+    if (!b.warned) {
+      b.warned = true;
+      this.send(ws, { type: "error", code: "rejected", message: "Slow down a little" });
+    }
+    return false;
+  }
 
   private handleTeam(ws: WebSocket, teamId: string, msg: TeamMessage): void {
     switch (msg.type) {
@@ -664,6 +685,9 @@ export class QuizRoom extends DurableObject<Env> {
 function movedMessage(name: string): string {
   return `${name || "Your team"} is now playing on another phone. Carry on there.`;
 }
+
+/** A phone saves an answer at most every few hundred ms while typing, and resends its drafts on reconnect. */
+const TEAM_RATE = { burst: 40, perSecond: 10 };
 
 const TEAM_MESSAGES = new Set(["answer.save", "away.start", "away.end", "tiebreak.answer", "team.emoji"]);
 
