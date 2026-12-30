@@ -1,5 +1,6 @@
 import { DEFAULT_THEME } from "../shared/themes";
 import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "../shared/protocol";
+import { BACKUP_TAIL, backupHead, backupPicture, parseRestore, RESTORE_MAX_BYTES } from "./backup";
 import type { ImageSlot, ImageUpload } from "./images";
 import { bearerToken, issueAdminToken, issueDeviceToken, safeEqual, verifyAdminToken, verifyDeviceToken } from "./auth";
 import type { Env } from "./env";
@@ -60,7 +61,7 @@ function joinStatus(code: string): number {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
 
@@ -122,6 +123,76 @@ export default {
         if (variants.length) await target.writePicture(ref, variants);
       }
       return json({ quiz: listing }, 201);
+    }
+
+    // Backup: the whole quiz as one file for the quiz master's computer (it holds the answers, so admin only).
+    // Streamed a picture at a time. Only reads the quiz.
+    const backupMatch = path.match(/^\/api\/quizzes\/([^/]+)\/backup$/);
+    if (backupMatch && request.method === "GET") {
+      if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
+      const code = normaliseQuizCode(decodeURIComponent(backupMatch[1]!));
+      const listing = QUIZ_CODE_PATTERN.test(code) ? await registry(env).getQuiz(code) : null;
+      if (!listing) return error(404, "no_quiz", "No quiz with that code");
+      const source = room(env, code);
+      const setup = await source.readSetup();
+      const results = await source.readResults();
+      if (!setup || !results) return error(404, "no_quiz", "No quiz with that code");
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const out = writable.getWriter();
+      const enc = new TextEncoder();
+      ctx.waitUntil(
+        (async () => {
+          try {
+            await out.write(enc.encode(backupHead(listing, setup, results)));
+            let first = true;
+            for (const ref of setup.pictures) {
+              const variants = await source.readPicture(ref);
+              if (!variants.length) continue;
+              await out.write(enc.encode(backupPicture(ref, variants, first)));
+              first = false;
+            }
+            await out.write(enc.encode(BACKUP_TAIL));
+            await out.close();
+          } catch (e) {
+            // A cut-off file won't parse, so it can't be restored by mistake.
+            console.error("backup failed", e);
+            await out.abort(e).catch(() => {});
+          }
+        })(),
+      );
+      return new Response(readable, {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Disposition": `attachment; filename="quiz-${code}-backup.json"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
+    // Restore: a new quiz (own code, keys and picture keys) from a backup file's setup. The browser
+    // sends the file without its pictures, then uploads each picture through the ordinary upload.
+    if (path === "/api/quizzes/restore" && request.method === "POST") {
+      if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
+      if (Number(request.headers.get("Content-Length") ?? 0) > RESTORE_MAX_BYTES) {
+        return error(413, "too_large", "That file is too large to be a quiz backup");
+      }
+      const text = await request.text();
+      if (text.length > RESTORE_MAX_BYTES) return error(413, "too_large", "That file is too large to be a quiz backup");
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return error(400, "bad_backup", "That isn't a quiz backup file");
+      }
+      const parsed = parseRestore(body);
+      if (typeof parsed === "string") return error(400, "bad_backup", parsed);
+      const title = `${(parsed.title || "Quiz").slice(0, 69)} (restored)`;
+      const listing = await registry(env).createQuiz(title);
+      const target = room(env, listing.code);
+      await target.init(listing.code, listing.title);
+      const err = await target.writeSetup(parsed.setup);
+      if (err) return error(400, "rejected", err);
+      return json({ quiz: listing, questions: await target.questionIds() }, 201);
     }
 
     const quizMatch = path.match(/^\/api\/quizzes\/([^/]+)$/);

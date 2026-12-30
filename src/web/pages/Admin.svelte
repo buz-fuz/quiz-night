@@ -73,6 +73,105 @@
     }
   }
 
+  let backingUp = $state<string | null>(null);
+
+  /** Saves the whole quiz (setup, pictures and the night so far) as one file on this device. */
+  async function backupQuiz(q: Quiz) {
+    listError = "";
+    backingUp = q.code;
+    try {
+      const res = await fetch(`/api/quizzes/${q.code}/backup`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.status === 401) throw new Error("Your login has expired. Log in again.");
+      if (!res.ok) throw new Error(`Backup failed (${res.status})`);
+      const blob = await res.blob();
+      const slug = q.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "quiz";
+      const day = new Date().toLocaleDateString("en-CA");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${slug}-${q.code}-backup-${day}.json`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      listError = err instanceof Error ? err.message : "Backup failed";
+    } finally {
+      backingUp = null;
+    }
+  }
+
+  interface BackupPicture {
+    round: number;
+    question: number;
+    slot: "question" | "answer";
+    variants: { variant: "tv" | "thumb"; mime: string; width: number; height: number; data: string }[];
+  }
+
+  let restoring = $state("");
+  let restoreError = $state("");
+  let restoreInput = $state<HTMLInputElement | null>(null);
+
+  function decode(data: string, mime: string): Blob {
+    const bin = atob(data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+
+  /** Restores a backup file as a new quiz: the setup first, then each picture through the usual upload. */
+  async function restore(file: File) {
+    restoreError = "";
+    restoring = "Reading the file…";
+    let code: string | null = null;
+    try {
+      let backup: { format?: unknown; pictures?: unknown } & Record<string, unknown>;
+      try {
+        backup = JSON.parse(await file.text());
+      } catch {
+        throw new Error("That isn't a quiz backup file");
+      }
+      if (backup?.format !== "quiz-night-backup") throw new Error("That isn't a quiz backup file");
+      const pictures = (Array.isArray(backup.pictures) ? backup.pictures : []) as BackupPicture[];
+      const { pictures: _p, results: _r, ...rest } = backup;
+      restoring = "Making the quiz…";
+      const r = await api<{ quiz: Quiz; questions: { round: number; question: number; id: number }[] }>("/api/quizzes/restore", {
+        method: "POST",
+        token,
+        body: JSON.stringify(rest),
+      });
+      code = r.quiz.code;
+      const ids = new Map(r.questions.map((x) => [`${x.round}:${x.question}`, x.id]));
+      let done = 0;
+      for (const p of pictures) {
+        restoring = `Adding pictures (${++done} of ${pictures.length})…`;
+        const id = ids.get(`${p?.round}:${p?.question}`);
+        const tv = p?.variants?.find((v) => v.variant === "tv");
+        const thumb = p?.variants?.find((v) => v.variant === "thumb");
+        if (id === undefined || !tv || !thumb) throw new Error(`Picture ${done} in the file is damaged`);
+        const f = new FormData();
+        f.set("tv", decode(tv.data, tv.mime), "tv");
+        f.set("tvWidth", String(tv.width));
+        f.set("tvHeight", String(tv.height));
+        f.set("thumb", decode(thumb.data, thumb.mime), "thumb");
+        f.set("thumbWidth", String(thumb.width));
+        f.set("thumbHeight", String(thumb.height));
+        const kind = p.slot === "answer" ? "answer-image" : "image";
+        await api(`/api/quizzes/${code}/questions/${id}/${kind}`, { method: "PUT", token, body: f });
+      }
+      navigate(`/admin/${code}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Restore failed";
+      restoreError = code
+        ? `${msg}. The restore stopped partway: quiz ${code} has the questions but not every picture.`
+        : msg;
+      if (code) await load();
+    } finally {
+      restoring = "";
+      if (restoreInput) restoreInput.value = "";
+    }
+  }
+
   async function create(e: SubmitEvent) {
     e.preventDefault();
     createError = "";
@@ -107,6 +206,19 @@
         <button class="primary" type="submit" disabled={busy}>Create</button>
       </div>
       {#if createError}<p class="error" role="alert">{createError}</p>{/if}
+      <div class="restore">
+        {#if restoring}
+          <span class="muted">{restoring}</span>
+        {:else}
+          <button type="button" class="link" onclick={() => restoreInput?.click()}
+            title="Makes a new quiz from a backup file, with its questions, answers, pictures and settings. Teams and scores are not brought back.">
+            Restore from a backup file
+          </button>
+        {/if}
+        <input bind:this={restoreInput} type="file" accept=".json,application/json" hidden
+          onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) restore(f); }} />
+      </div>
+      {#if restoreError}<p class="error" role="alert">{restoreError}</p>{/if}
     </form>
 
     <section class="stack">
@@ -131,6 +243,10 @@
                 title="Makes a new quiz with the same questions, pictures and settings, and no teams or scores. Use it for a test run.">
                 {duplicating === q.code ? "Copying…" : "Duplicate"}
               </button>
+              <button class="link" disabled={backingUp !== null} onclick={() => backupQuiz(q)}
+                title="Saves the whole quiz to this device as one file: questions, answers, pictures, settings, and any teams and scores.">
+                {backingUp === q.code ? "Saving…" : "Back up"}
+              </button>
               <a href={`/admin/${q.code}`}>Manage</a>
             </div>
           </div>
@@ -152,5 +268,6 @@
   .spacer { flex: 1; }
   .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--link); font: inherit; text-decoration: underline; cursor: pointer; }
   .link:disabled { opacity: 0.6; cursor: default; }
+  .restore { font-size: 14px; }
   .logout { min-height: 36px; font-size: 14px; padding: 0 14px; }
 </style>
