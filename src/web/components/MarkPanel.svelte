@@ -34,6 +34,18 @@
 
   /** Wine rounds: the five details, and per team which ones match (a hint; the quiz master decides). */
   const wine = $derived(view.round.type === "wine");
+
+  // Phones: when the question changes and the quiz master has scrolled down the team cards, bring
+  // the new question back to the top so it is in view without scrolling.
+  let mainEl = $state<HTMLElement | null>(null);
+  let lastQuestion: number | undefined;
+  $effect(() => {
+    const id = q.id;
+    if (lastQuestion !== undefined && id !== lastQuestion && mainEl && window.matchMedia("(max-width: 600px)").matches) {
+      if (mainEl.getBoundingClientRect().top < 0) mainEl.scrollIntoView({ block: "start", behavior: "smooth" });
+    }
+    lastQuestion = id;
+  });
   const wineCorrect = $derived(wine ? parseWine(q.correct) : []);
   function wineMatches(text: string | null): boolean[] {
     const given = parseWine(text);
@@ -119,7 +131,7 @@
     </div>
   </aside>
 
-  <section class="main">
+  <section class="main" bind:this={mainEl}>
     <div class="bar">
       <button onclick={() => send({ type: "answers.step", step: -1 })} disabled={view.index === 0} aria-label="Previous question">◀</button>
       <div class="pos">
@@ -245,7 +257,7 @@
         <p class="muted">No teams.</p>
       {/each}
     </div>
-    <NextBar {sync} {send} />
+    <div class="bottom-next"><NextBar {sync} {send} /></div>
   </section>
 </div>
 
@@ -280,6 +292,11 @@
   .jq button.cur { outline: 3px solid var(--accent); outline-offset: 1px; font-weight: 700; }
   .key { font-size: 12px; margin: 0; }
   .back { font-size: 13px; min-height: 36px; color: var(--muted); }
+  /* Phones: the Next bar is pinned to the bottom of the screen instead (see NextBar dock). */
+  @media (max-width: 600px) {
+    .bottom-next { display: none; }
+    .main { padding-bottom: 120px; scroll-margin-top: 8px; }
+  }
   .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .pos { display: flex; flex-direction: column; line-height: 1.2; }

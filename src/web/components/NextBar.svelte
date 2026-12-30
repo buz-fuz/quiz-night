@@ -2,7 +2,16 @@
   import { KEPT_TV, questionTag, type AdminMessage, type StateSync } from "../../shared/protocol";
   import { offlineWarning } from "../lib/offline";
 
-  const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
+  const {
+    sync,
+    send,
+    dock = false,
+  }: {
+    sync: StateSync;
+    send: (m: AdminMessage) => void;
+    /** On phones, pin a slim Next bar to the bottom of the screen (used while marking answers). */
+    dock?: boolean;
+  } = $props();
 
   /** A plain description of what the TV is showing right now. */
   const onTv = $derived.by(() => {
@@ -95,7 +104,7 @@
   }
 </script>
 
-<div class="boxes">
+<div class="boxes" class:dock>
   <div class="next" data-testid="next-bar">
     <div class="now">
       <span class="muted">Your round now</span>
@@ -172,5 +181,20 @@
     .go { flex: 1 1 100%; min-height: 56px; font-size: 19px; }
     .what { font-size: 13px; margin: 0; }
     .tv { padding: 8px 12px; font-size: 14px; }
+  }
+  /* Marking on a phone: the answers fill the screen and Next sits in a slim bar along the bottom. */
+  @media (max-width: 600px) {
+    .dock .tv { display: none; }
+    .dock .next {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); gap: 6px 10px;
+      border-radius: 0; border-width: 1px 0 0; border-top: 2px solid var(--line-strong);
+      flex-wrap: wrap;
+    }
+    .dock .now .muted, .dock .round, .dock .what { display: none; }
+    .dock .now { flex: 1 1 0; }
+    .dock .status { font-size: 13px; font-weight: 600; }
+    .dock .go { flex: 0 1 auto; min-height: 52px; padding: 0 18px; font-size: 18px; }
+    .dock .warn { order: -1; padding: 6px 10px; font-size: 13px; max-height: 5.5em; overflow-y: auto; }
   }
 </style>
