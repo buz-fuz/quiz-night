@@ -316,7 +316,7 @@
 <style>
   .scenario { margin: 0; font-size: 14px; white-space: pre-line; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); }
   .run { display: grid; grid-template-columns: 280px 1fr; gap: 24px; align-items: start; }
-  @media (max-width: 800px) { .run { grid-template-columns: 1fr; } }
+  @media (max-width: 800px) { .run { grid-template-columns: minmax(0, 1fr); } }
   h3 { font-size: 16px; }
   .round { display: flex; gap: 6px; align-items: center; }
   .round .pick { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: var(--card); }

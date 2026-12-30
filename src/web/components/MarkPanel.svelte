@@ -25,6 +25,9 @@
   const unmarked = $derived(cards.filter((c) => c.marks === null).length);
   const blanksUnmarked = $derived(cards.filter((c) => c.marks === null && !(c.text ?? "").trim()));
 
+  /** Phones: the question list folds away so the team answers get the screen. Desktop always shows it. */
+  let jumpOpen = $state(false);
+
   let dockFor = $state<string | null>(null);
   let dockPoints = $state("1");
   let dockReason = $state("");
@@ -85,7 +88,12 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mark">
-  <aside class="jump" aria-label="Questions">
+  <aside class="jump" class:open={jumpOpen} aria-label="Questions">
+    <button class="jump-toggle" aria-expanded={jumpOpen} onclick={() => (jumpOpen = !jumpOpen)} data-testid="jump-toggle">
+      <span>{jumpOpen ? "Hide question list" : "Jump to another question"}</span>
+      <span aria-hidden="true">{jumpOpen ? "▲" : "▼"}</span>
+    </button>
+    <div class="jump-list">
     {#each asked as r (r.id)}
       <div class="jr">
         <div class="jr-title">{roundLabel(r)}</div>
@@ -97,7 +105,10 @@
               class:rev={revealedSet.has(qq.id)}
               class:done
               title={`${revealedSet.has(qq.id) ? "Revealed" : "Not revealed"}${done ? " · all marked" : ""}`}
-              onclick={() => send({ type: "answers.goto", questionId: qq.id })}>{questionTag(r.type, qq.number)}</button
+              onclick={() => {
+                send({ type: "answers.goto", questionId: qq.id });
+                jumpOpen = false;
+              }}>{questionTag(r.type, qq.number)}</button
             >
           {/each}
         </div>
@@ -105,6 +116,7 @@
     {/each}
     <p class="muted key">Grey: not revealed · blue: revealed · green: all marked. Keys: ← → move, R reveal.</p>
     <button class="back" onclick={stop}>Back to asking questions</button>
+    </div>
   </aside>
 
   <section class="main">
@@ -248,8 +260,18 @@
   .to-mark { padding: 4px 10px; border-radius: 6px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-weight: 700; }
   .all-marked { color: var(--good, inherit); font-weight: 700; }
   .mark { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
-  @media (max-width: 800px) { .mark { grid-template-columns: 1fr; } }
-  .jump { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 12px; }
+  .jump { position: sticky; top: 12px; }
+  .jump-list { display: flex; flex-direction: column; gap: 10px; }
+  .jump-toggle { display: none; }
+  /* Phones: the list sits in the page (not stuck over the answers) and folds away behind one big button. */
+  @media (max-width: 800px) {
+    .mark { grid-template-columns: 1fr; gap: 12px; }
+    .jump { position: static; }
+    .jump-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 48px; font-size: 16px; font-weight: 600; }
+    .jump:not(.open) .jump-list { display: none; }
+    .jump.open .jump-list { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+    .jq button { min-height: 40px; min-width: 44px; font-size: 15px; }
+  }
   .jr-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   .jq { display: flex; flex-wrap: wrap; gap: 4px; }
   .jq button { min-height: 30px; min-width: 32px; padding: 0 6px; font-size: 13px; background: var(--fill); }
