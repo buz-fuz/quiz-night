@@ -300,7 +300,7 @@
   .text { font-size: 18px; overflow-wrap: anywhere; min-height: 1.4em; }
   .text.blank { color: var(--muted); }
   .text.hidden-text { text-decoration: line-through; color: var(--muted); }
-  .marks { display: flex; gap: 6px; align-items: center; }
+  .marks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .marks.wrap { flex-wrap: wrap; }
   .m { min-width: 48px; min-height: 44px; padding: 0 10px; font-size: 18px; font-weight: 600; }
   .m.chip { min-width: 42px; font-size: 15px; }

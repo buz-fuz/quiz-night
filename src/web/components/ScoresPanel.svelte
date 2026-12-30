@@ -10,6 +10,9 @@
 
   const standings = $derived(sync.standings ?? []);
   const asked = $derived((sync.setup?.rounds ?? []).filter((r) => r.status === "locked"));
+  /** Docked and Adjust columns only when some team has one, so 10 rounds fit without scrolling. */
+  const anyDocked = $derived(standings.some((s) => s.docked));
+  const anyAdjusted = $derived(standings.some((s) => s.adjusted));
   const phase = $derived(sync.quiz.phase);
   const board = $derived(sync.scoreboard);
   const inAnswers = $derived(phase === "answers");
@@ -112,9 +115,9 @@
               <th>Team</th>
               {#each asked as r (r.id)}<th class="num" title={r.title}>R{r.number}</th>{/each}
               <th class="num">Marks</th>
-              <th class="num">Docked</th>
-              <th class="num">Adjust</th>
-              <th class="num">Total</th>
+              {#if anyDocked}<th class="num">Docked</th>{/if}
+              {#if anyAdjusted}<th class="num">Adjust</th>{/if}
+              <th class="num total">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -124,8 +127,8 @@
                 <th class="team">{s.name}</th>
                 {#each asked as r (r.id)}<td class="num">{formatMarks(s.byRound[r.id] ?? 0)}</td>{/each}
                 <td class="num">{formatMarks(s.marks)}</td>
-                <td class="num">{s.docked ? `−${formatMarks(s.docked)}` : "—"}</td>
-                <td class="num">{s.adjusted ? signed(s.adjusted) : "—"}</td>
+                {#if anyDocked}<td class="num">{s.docked ? `−${formatMarks(s.docked)}` : "—"}</td>{/if}
+                {#if anyAdjusted}<td class="num">{s.adjusted ? signed(s.adjusted) : "—"}</td>{/if}
                 <td class="num total">{formatMarks(s.total)}</td>
               </tr>
             {/each}
@@ -209,8 +212,8 @@
 </div>
 
 <style>
-  .scores { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
-  /* minmax(0, 1fr): the wide score table scrolls inside its box instead of pushing the whole page off a phone screen. */
+  /* minmax(0, ...): a wide score table scrolls inside its own box instead of stretching the page. */
+  .scores { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
   @media (max-width: 900px) { .scores { grid-template-columns: minmax(0, 1fr); } }
   .scores > section { min-width: 0; }
   h3 { font-size: 16px; }
@@ -222,10 +225,15 @@
   .warn { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 14px; }
   .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
-  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th:first-child, td:first-child { padding-left: 10px; }
+  /* Long team names wrap rather than widen the table. */
+  th.team { white-space: normal; min-width: 110px; overflow-wrap: anywhere; }
+  /* Total stays in view at the right edge even when the table has to scroll (phones). */
+  .total { position: sticky; right: 0; background: var(--card); padding-right: 10px; padding-left: 10px; box-shadow: -1px 0 0 var(--line); }
   thead th { font-size: 13px; color: var(--muted); }
   .num { text-align: right; }
-  .total { font-weight: 700; }
+  td.total { font-weight: 700; }
   .adj { flex-wrap: wrap; }
   .adj select, .adj input { min-height: 40px; border: 1px solid var(--line); border-radius: 6px; font: inherit; padding: 0 8px; background: var(--card); }
   .adj input[type="number"] { width: 90px; }
@@ -235,7 +243,7 @@
   .neg { color: var(--bad); font-weight: 700; }
   .tvbox { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); gap: 10px; }
   .tvbox p { margin: 0; }
-  .tvbox select { min-height: 40px; flex: 1; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .tvbox select { min-height: 40px; flex: 1 1 100%; min-width: 0; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
   .tvbox button.on { background: var(--ink); color: var(--on-ink); }
   .big { min-height: 52px; font-size: 17px; }
   hr { border: none; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
