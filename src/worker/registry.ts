@@ -10,8 +10,8 @@ export interface QuizListing {
 
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 /** Wrong PINs allowed per address in the window, and from everywhere together. */
-const LOGIN_MAX_FAILURES = 5;
-const LOGIN_MAX_FAILURES_ALL = 30;
+const LOGIN_MAX_FAILURES = 3;
+const LOGIN_MAX_FAILURES_ALL = 10;
 /**
  * Wrong quiz codes allowed per address in the window. Generous, because a whole pub can share one
  * Wi-Fi address, and a guessed code now only gets a stranger onto the waiting list.
@@ -86,11 +86,18 @@ export class Registry extends DurableObject<Env> {
     return quiz;
   }
 
-  /** True if another PIN attempt is allowed right now from this address. */
-  loginAllowed(ip = "", now = Date.now()): boolean {
+  /**
+   * True if another PIN attempt is allowed right now from this address. A trusted device (signed in
+   * here before) is counted on its own and ignores the everyone-together limit, so others' wrong
+   * guesses can't lock it out.
+   */
+  loginAllowed(ip = "", now = Date.now(), trusted = false): boolean {
     this.sql.exec("DELETE FROM login_failure_ip WHERE at < ?", now - LOGIN_WINDOW_MS);
     const mine = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure_ip WHERE ip = ?", ip).one().n;
-    const all = this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure_ip").one().n;
+    if (trusted) return mine < LOGIN_MAX_FAILURES;
+    const all = this.sql
+      .exec<{ n: number }>("SELECT COUNT(*) AS n FROM login_failure_ip WHERE ip NOT LIKE 'device:%'")
+      .one().n;
     return mine < LOGIN_MAX_FAILURES && all < LOGIN_MAX_FAILURES_ALL;
   }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, ApiError } from "../lib/api";
-  import { adminToken } from "../lib/storage";
+  import { adminDevice, adminToken } from "../lib/storage";
   import SchemeToggle from "../components/SchemeToggle.svelte";
   import { useAdminScheme } from "../lib/scheme.svelte";
 
@@ -34,8 +34,12 @@
     loginError = "";
     busy = true;
     try {
-      const r = await api<{ token: string }>("/api/admin/login", { method: "POST", body: JSON.stringify({ pin }) });
+      const r = await api<{ token: string; device?: string }>("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({ pin, device: adminDevice.get() ?? undefined }),
+      });
       adminToken.set(r.token);
+      if (r.device) adminDevice.set(r.device);
       token = r.token;
       pin = "";
     } catch (err) {

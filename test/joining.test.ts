@@ -126,7 +126,7 @@ describe("guessing codes", () => {
   });
 
   it("wrong PINs from one address don't lock out the quiz master elsewhere", async () => {
-    for (let i = 0; i < 5; i++) expect((await postFrom("192.0.2.60", "/api/admin/login", { pin: "nope" })).status).toBe(401);
+    for (let i = 0; i < 3; i++) expect((await postFrom("192.0.2.60", "/api/admin/login", { pin: "nope" })).status).toBe(401);
     expect((await postFrom("192.0.2.60", "/api/admin/login", { pin: "x" })).status).toBe(429);
     expect(await login()).toMatch(/^\d+\./);
   });

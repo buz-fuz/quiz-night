@@ -63,6 +63,27 @@ export async function verifyAdminToken(
   return crypto.subtle.verify("HMAC", await hmacKey(pin), sigBytes, encoder.encode(expiry));
 }
 
+// Trusted devices: a browser that has signed in before keeps a long-lived "device" token. It is not
+// a login (the PIN is still needed) but it lets that browser try the PIN even while the wrong-PIN
+// lockout is on, so a guest spamming guesses can't lock the quiz master out. Signed separately from
+// admin tokens, so one can never stand in for the other.
+const DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+
+export async function issueDeviceToken(pin: string, now = Date.now()): Promise<string> {
+  const expiry = String(now + DEVICE_TTL_MS);
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey(pin), encoder.encode(`device:${expiry}`));
+  return `${expiry}.${toBase64Url(sig)}`;
+}
+
+export async function verifyDeviceToken(pin: string, token: unknown, now = Date.now()): Promise<boolean> {
+  if (typeof token !== "string") return false;
+  const [expiry, sig] = token.split(".");
+  if (!expiry || !sig || !/^\d+$/.test(expiry) || Number(expiry) < now) return false;
+  const sigBytes = fromBase64Url(sig);
+  if (!sigBytes) return false;
+  return crypto.subtle.verify("HMAC", await hmacKey(pin), sigBytes, encoder.encode(`device:${expiry}`));
+}
+
 export function bearerToken(request: Request): string | null {
   const h = request.headers.get("Authorization");
   return h?.startsWith("Bearer ") ? h.slice(7) : null;

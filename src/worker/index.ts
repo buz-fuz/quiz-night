@@ -1,7 +1,7 @@
 import { DEFAULT_THEME } from "../shared/themes";
 import { IMAGE, normaliseQuizCode, QUIZ_CODE_PATTERN, type ImageVariant } from "../shared/protocol";
 import type { ImageSlot, ImageUpload } from "./images";
-import { bearerToken, issueAdminToken, safeEqual, verifyAdminToken } from "./auth";
+import { bearerToken, issueAdminToken, issueDeviceToken, safeEqual, verifyAdminToken, verifyDeviceToken } from "./auth";
 import type { Env } from "./env";
 import { ROLE_HEADER, TEAM_TOKEN_HEADER, TV_AUTH_HEADER, TV_KEY_HEADER } from "./quiz-room";
 import type { QuizListing } from "./registry";
@@ -68,18 +68,20 @@ export default {
     if (path === "/api/admin/login" && request.method === "POST") {
       if (!env.ADMIN_PIN) return error(503, "no_pin", "ADMIN_PIN is not configured on the server");
       const reg = registry(env);
-      const ip = clientIp(request);
-      if (!(await reg.loginAllowed(ip))) {
+      const body = await readJson<{ pin?: unknown; device?: unknown }>(request);
+      // A browser that has signed in before is throttled on its own, so others' guesses can't lock it out.
+      const trusted = await verifyDeviceToken(env.ADMIN_PIN, body?.device);
+      const ip = trusted ? `device:${String(body!.device).slice(-16)}` : clientIp(request);
+      if (!(await reg.loginAllowed(ip, undefined, trusted))) {
         return error(429, "too_many_attempts", "Too many wrong PINs. Try again in 10 minutes.");
       }
-      const body = await readJson<{ pin?: unknown }>(request);
       const pin = typeof body?.pin === "string" ? body.pin : "";
       if (!(await safeEqual(pin, env.ADMIN_PIN))) {
         await reg.recordLoginFailure(ip);
         return error(401, "wrong_pin", "Wrong PIN");
       }
       await reg.clearLoginFailures(ip);
-      return json({ token: await issueAdminToken(env.ADMIN_PIN) });
+      return json({ token: await issueAdminToken(env.ADMIN_PIN), device: await issueDeviceToken(env.ADMIN_PIN) });
     }
 
     // ---- quizzes ----

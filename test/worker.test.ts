@@ -11,9 +11,31 @@ describe("admin login", () => {
     expect(await login()).toMatch(/^\d+\./);
   });
 
-  it("locks out after five wrong PINs", async () => {
-    for (let i = 0; i < 5; i++) expect((await post("/api/admin/login", { pin: "nope" })).status).toBe(401);
+  it("locks out after three wrong PINs", async () => {
+    for (let i = 0; i < 3; i++) expect((await post("/api/admin/login", { pin: "nope" })).status).toBe(401);
     expect((await post("/api/admin/login", { pin: PIN })).status).toBe(429);
+  });
+
+  it("lets a browser that signed in before through the lockout, and only with the right PIN", async () => {
+    const first = (await (await post("/api/admin/login", { pin: PIN })).json()) as { device: string };
+    expect(first.device).toMatch(/^\d+\./);
+    // Someone else spams wrong PINs from many addresses until everyone is locked out.
+    for (let i = 0; i < 10; i++) {
+      const res = await call("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": `203.0.113.${i}` },
+        body: JSON.stringify({ pin: "guess" }),
+      });
+      expect([401, 429]).toContain(res.status);
+    }
+    expect((await post("/api/admin/login", { pin: PIN })).status).toBe(429);
+    expect((await post("/api/admin/login", { pin: "nope", device: first.device })).status).toBe(401);
+    const ok = await post("/api/admin/login", { pin: PIN, device: first.device });
+    expect(ok.status).toBe(200);
+    // A made-up or admin token doesn't count as a trusted device.
+    const admin = ((await ok.json()) as { token: string }).token;
+    expect((await post("/api/admin/login", { pin: PIN, device: admin })).status).toBe(429);
+    expect((await post("/api/admin/login", { pin: PIN, device: "123.abc" })).status).toBe(429);
   });
 });
 
