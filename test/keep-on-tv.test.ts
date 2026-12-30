@@ -63,17 +63,15 @@ describe("a picture round kept on the TV", () => {
       "Open Round 2 (News) on the phones",
       "Show question 1 on screen",
       "Show question 2 on screen",
-      "Lock Round 2 (News)",
       "Introduce Round 3 (Trivia)",
       "Open Round 3 (Trivia) on the phones",
       "Show question 1 on screen",
-      "Lock Round 3 (Trivia)",
-      "Lock Round 1 (Faces)",
+      "Lock all 3 open rounds",
       "Start the answers",
     ]);
     // Once it's locked, the TV says the picture round is locked (not round 3's questions).
-    expect(tvStates[11]!.pinned).toBeUndefined();
-    expect(tvStates[11]!.current).toMatchObject({ number: 1, type: "picture", status: "locked" });
+    expect(tvStates[9]!.pinned).toBeUndefined();
+    expect(tvStates[9]!.current).toMatchObject({ number: 1, type: "picture", status: "locked" });
     expect(s.quiz.phase).toBe("answers");
     expect(s.pinned).toBeUndefined();
   });
@@ -117,7 +115,16 @@ describe("a picture round kept on the TV", () => {
     await tv.drain();
 
     await next(); // show Q2
-    t = await next(); // lock R2: the picture round stays open
+    t = await next(); // divider R3: rounds 1 and 2 both stay open
+    expect(s.setup!.rounds.map((r) => r.status)).toEqual(["open", "open", "pending"]);
+    phone.send({ type: "answer.save", questionId: news!.questions[1]!.id, text: "Biden" });
+    expect((await phone.nextOf("answer.saved")).text).toBe("Biden");
+    await admin.drain();
+    await tv.drain();
+    // Locked by hand: the picture round stays open.
+    admin.send({ type: "round.lock", roundId: news!.id });
+    s = await admin.nextState();
+    t = await tv.nextState();
     expect(s.setup!.rounds.map((r) => r.status)).toEqual(["open", "locked", "pending"]);
     expect(t.pinned?.id).toBe(pic!.id);
     phone.send({ type: "answer.save", questionId: news!.questions[1]!.id, text: "too late" });
@@ -170,8 +177,8 @@ describe("a picture round kept on the TV", () => {
     expect(labels.slice(0, 4)).toEqual([
       "Introduce Round 1 (Faces)",
       "Open Round 1 (Faces) on the phones",
-      "Lock Round 1 (Faces)",
       "Introduce Round 2 (News)",
+      "Open Round 2 (News) on the phones",
     ]);
     expect(labels.at(-1)).toBe("Start the answers");
     expect(tvStates.every((t) => t.pinned === undefined)).toBe(true);

@@ -52,12 +52,20 @@ describe("running the night with Next", () => {
     await admin.drain();
     await next(); // show Q2
     expect(tvState!.current!.shown!.map((q) => q.text)).toEqual(["Who won?", "Which president?"]);
-    await next(); // lock R1
-    expect(s.setup!.rounds[0]!.status).toBe("locked");
+    // Moving on doesn't lock Round 1: teams can still change those answers.
     await next(); // divider R2
+    expect(s.setup!.rounds[0]!.status).toBe("open");
     await next(); // open R2
     await next(); // show its question
-    await next(); // lock R2
+    expect(s.setup!.rounds[0]!.status).toBe("open");
+    phone.send({ type: "answer.save", questionId: r1!.questions[0]!.id, text: "England" });
+    await phone.nextOf("answer.saved");
+    await admin.drain();
+    await tv.drain();
+    // Nothing left to ask: one press locks both rounds, before any answers.
+    expect(s.next?.label).toBe("Lock all 2 open rounds");
+    await next(); // lock both
+    expect(s.setup!.rounds.map((r) => r.status)).toEqual(["locked", "locked"]);
     await next(); // start answers
     expect(s.quiz.phase).toBe("answers");
     expect(tvState!.divider).toMatchObject({ round: { id: r1!.id }, answers: true });
@@ -100,11 +108,10 @@ describe("running the night with Next", () => {
       "Open Round 1 (News) on the phones",
       "Show question 1 on screen",
       "Show question 2 on screen",
-      "Lock Round 1 (News)",
       "Introduce Round 2 (Trivia)",
       "Open Round 2 (Trivia) on the phones",
       "Show question 1 on screen",
-      "Lock Round 2 (Trivia)",
+      "Lock all 2 open rounds",
       "Start the answers",
       "Show question 1",
       "Reveal the answers",

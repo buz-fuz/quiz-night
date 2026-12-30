@@ -189,7 +189,7 @@
             disabled={selected.status === "locked" || sync.quiz.phase === "answers" || sync.quiz.phase === "finished"}
             onchange={(e) => send({ type: "round.update", roundId: selected.id, keepOnTv: e.currentTarget.checked })}
           />
-          Keep on the TV for the rest of the quiz: stays open on the phones while the other rounds are asked, and Next locks it last
+          Keep on the TV for the rest of the quiz: the pictures stay up while the other rounds are asked
         </label>
         {#if missingPictures > 0}
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
