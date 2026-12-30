@@ -221,7 +221,7 @@ function stepKept(sql: SqlStorage, step: number, now: number): boolean {
 
 /**
  * The quiz master's controls for kept rounds taking turns: show a given round (roundId) or the
- * next/previous (step), each of which restarts the 30 s turn; or hold the TV on the round that's up
+ * next/previous (step), each of which restarts its turn; or hold the TV on the round that's up
  * (hold true) and let it swap again (hold false).
  */
 export function setKeptTv(sql: SqlStorage, msg: { roundId?: unknown; step?: unknown; hold?: unknown }, now = Date.now()): Result {

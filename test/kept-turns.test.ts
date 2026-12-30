@@ -33,7 +33,7 @@ async function setup(keptRounds: 1 | 2 = 2) {
   return { code, admin, tv, faces: faces!, news: news!, logos: logos! };
 }
 
-/** Makes the current turn overdue and fires the room's alarm, as Cloudflare would after 30 s. */
+/** Makes the current turn overdue and fires the room's alarm, as Cloudflare would when the turn ends. */
 async function overdue(code: string) {
   await runInDurableObject(stub(code), async (room, state) => {
     state.storage.sql.exec("UPDATE quiz SET tv_kept_since = ? WHERE id = 1", Date.now() - KEPT_TV.swapSeconds * 1000 - 1);
