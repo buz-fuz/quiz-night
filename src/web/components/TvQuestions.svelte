@@ -20,6 +20,7 @@
     <span><b>Round {current.number}</b>{current.title ? ` · ${current.title}` : ""}</span>
     <span class="state">{current.status === "open" ? "Answer on your phones" : "Locked — answers are in"}</span>
   </div>
+<<<<<<< HEAD
   <div class="fitbox" use:fit={{ key: fitKey, minPx: 12, variable: { name: "--size", maxPx: (size * viewportWidth) / 100 } }}>
     {#if scenario}
       <div class="scenario" class:alone={!shown.length} data-testid="tv-scenario">
@@ -36,6 +37,16 @@
       {/each}
     </ol>
   </div>
+=======
+  <ol class="list" use:fit={{ key: fitKey, minPx: 12, variable: { name: "--size", maxPx: (size * viewportWidth) / 100 } }}>
+    {#each shown as q, i (q.questionId)}
+      <li class:latest={i === shown.length - 1}>
+        {#if current.type !== "wine"}<span class="n">{q.number}</span>{/if}
+        <span class="t">{q.text || "…"}</span>
+      </li>
+    {/each}
+  </ol>
+>>>>>>> origin/main
 </section>
 
 <style>

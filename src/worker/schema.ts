@@ -188,6 +188,7 @@ export const MIGRATIONS: string[] = [
      wine = 1. Read it with roundTypeSql(). */ `
   ALTER TABLE round ADD COLUMN wine INTEGER NOT NULL DEFAULT 0;
   `,
+<<<<<<< HEAD
   /* 21: scenario rounds: a short story the round's questions are all about. Stored, like a wine round,
      as type 'standard', with the scenario text set (NULL for every other round). */ `
   ALTER TABLE round ADD COLUMN scenario TEXT;
@@ -208,6 +209,19 @@ export function roundTypeColumns(type: RoundType): { type: string; wine: number;
   if (type === "wine") return { type: "standard", wine: 1, scenario: false };
   if (type === "scenario") return { type: "standard", wine: 0, scenario: true };
   return { type, wine: 0, scenario: false };
+=======
+];
+
+/** SQL for a round's RoundType ("standard", "picture" or "wine"), for `SELECT ${roundTypeSql("r")} AS type`. */
+export function roundTypeSql(alias?: string): string {
+  const p = alias ? `${alias}.` : "";
+  return `CASE WHEN ${p}wine = 1 THEN 'wine' ELSE ${p}type END`;
+}
+
+/** Column values that store a RoundType (see migration 20). */
+export function roundTypeColumns(type: "standard" | "picture" | "wine"): { type: string; wine: number } {
+  return type === "wine" ? { type: "standard", wine: 1 } : { type, wine: 0 };
+>>>>>>> origin/main
 }
 
 export function migrate(sql: SqlStorage): void {

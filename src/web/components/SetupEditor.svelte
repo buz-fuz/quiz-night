@@ -1,7 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { IMPORT_EXAMPLE, parseImport } from "../../shared/importText";
+<<<<<<< HEAD
   import { formatMarks, LIMITS, questionTag, type AdminMessage, type RoundAdmin, type TiebreakAdmin, type RoundType, roundLabel } from "../../shared/protocol";
+=======
+  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, type TiebreakAdmin, type RoundType, roundLabel } from "../../shared/protocol";
+>>>>>>> origin/main
   import EditableText from "./EditableText.svelte";
   import PictureCell from "./PictureCell.svelte";
   import WineAnswerEditor from "./WineAnswerEditor.svelte";
@@ -26,7 +30,10 @@
   const selected = $derived(rounds.find((r) => r.id === selectedId) ?? rounds[0] ?? null);
   const locked = $derived(selected ? selected.status !== "pending" : false);
   const isPicture = $derived(selected?.type === "picture");
+<<<<<<< HEAD
   const isScenario = $derived(selected?.type === "scenario");
+=======
+>>>>>>> origin/main
   const isWine = $derived(selected?.type === "wine");
   const missingLabels = $derived(isWine ? selected!.questions.filter((q) => !q.answerImage).length : 0);
   const missingPictures = $derived(isPicture ? selected!.questions.filter((q) => !q.image).length : 0);
@@ -92,14 +99,21 @@
       <button class="round" class:active={!importing && !tiebreaking && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false), (tiebreaking = false))}>
         <span>{roundLabel(r, "Round ")}</span>
         <span class="meta">
+<<<<<<< HEAD
           {r.type === "picture" ? "Pictures · " : r.type === "wine" ? "Wine · " : r.type === "scenario" ? "Scenario · " : ""}{r.questions.length} {r.type === "wine" ? (r.questions.length === 1 ? "wine" : "wines") : "Qs"} · {statusLabel[r.status]}
+=======
+          {r.type === "picture" ? "Pictures · " : r.type === "wine" ? "Wine · " : ""}{r.questions.length} {r.type === "wine" ? (r.questions.length === 1 ? "wine" : "wines") : "Qs"} · {statusLabel[r.status]}
+>>>>>>> origin/main
         </span>
       </button>
     {/each}
     <button class="add" onclick={() => addRound("standard")}>+ Add round</button>
     <button class="add" onclick={() => addRound("picture")}>+ Add picture round</button>
     <button class="add" onclick={() => addRound("wine")} data-testid="add-wine-round">+ Add wine round</button>
+<<<<<<< HEAD
     <button class="add" onclick={() => addRound("scenario")} data-testid="add-scenario-round">+ Add scenario round</button>
+=======
+>>>>>>> origin/main
     <button class="add" class:active={importing} onclick={() => ((importing = true), (tiebreaking = false))} data-testid="import-open">Import questions…</button>
     <button class="round tb" class:active={tiebreaking} onclick={() => ((tiebreaking = true), (importing = false))} data-testid="tiebreak-open">
       <span>Tie-breaker</span>
@@ -152,8 +166,12 @@
         <p class="muted">
           Start each round with <code>Round: title</code> (or <code>Picture round: title</code>), then one question per line as
           <code>question | answer | marks</code>. Marks can be left off (1) or written as ½. A <code>Wine round: title</code> takes one wine per
+<<<<<<< HEAD
           line as <code>colour | grape | country | year | region | marks</code> (marks can be left off: 5). A <code>Scenario round: title</code>
           takes a <code>Scenario: …</code> line before its questions. The rounds are added after the existing ones.
+=======
+          line as <code>colour | grape | country | year | region | marks</code> (marks can be left off: 5). The rounds are added after the existing ones.
+>>>>>>> origin/main
         </p>
         <textarea bind:value={importText} rows="16" placeholder={IMPORT_EXAMPLE} spellcheck="false" aria-label="Questions to import"></textarea>
         {#if importText.trim()}
@@ -168,7 +186,11 @@
             <ul class="summary" data-testid="import-summary">
               {#each parsed.rounds as r, i (i)}
                 <li>
+<<<<<<< HEAD
                   <b>Round {rounds.length + i + 1}{r.title ? ` · ${r.title}` : ""}</b>{r.roundType === "picture" ? " (pictures)" : r.roundType === "wine" ? " (wine)" : r.roundType === "scenario" ? " (scenario)" : ""}:
+=======
+                  <b>Round {rounds.length + i + 1}{r.title ? ` · ${r.title}` : ""}</b>{r.roundType === "picture" ? " (pictures)" : r.roundType === "wine" ? " (wine)" : ""}:
+>>>>>>> origin/main
                   {r.questions.length} {r.roundType === "wine" ? "wines" : "questions"}, {formatMarks(r.questions.reduce((m, q) => m + q.maxMarks, 0))} marks
                 </li>
               {/each}
@@ -217,12 +239,15 @@
             disabled={locked}
             onclick={() => send({ type: "round.update", roundId: selected.id, roundType: "wine" })}>Wine</button
           >
+<<<<<<< HEAD
           <button
             class:on={selected.type === "scenario"}
             disabled={locked}
             data-testid="type-scenario"
             onclick={() => send({ type: "round.update", roundId: selected.id, roundType: "scenario" })}>Scenario</button
           >
+=======
+>>>>>>> origin/main
         </div>
       </div>
 

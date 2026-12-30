@@ -19,7 +19,11 @@ export const COLUMNS = {
     ],
   },
   round: {
+<<<<<<< HEAD
     copy: ["number", "title", "type", "wine", "tv_layout", "keep_on_tv", "scenario"],
+=======
+    copy: ["number", "title", "type", "wine", "tv_layout", "keep_on_tv"],
+>>>>>>> origin/main
     skip: ["id", "status", "opened_at"],
   },
   question: {

@@ -55,7 +55,10 @@ describe("duplicating a quiz", () => {
     const { ws } = await admin(code);
     ws.send({ type: "round.add", roundType: "picture", title: "Faces" });
     ws.send({ type: "round.add", roundType: "wine", title: "Wine" });
+<<<<<<< HEAD
     ws.send({ type: "round.add", roundType: "scenario", title: "Champagne", scenario: "A tower of coupes." });
+=======
+>>>>>>> origin/main
     await ws.drain(200);
     const [pic, wine] = (await admin(code)).state.setup!.rounds;
     ws.send({ type: "round.update", roundId: pic!.id, keepOnTv: true });

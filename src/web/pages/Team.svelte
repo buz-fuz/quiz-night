@@ -1,6 +1,10 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from "svelte";
+<<<<<<< HEAD
   import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, questionLabel, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+=======
+  import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
+>>>>>>> origin/main
   import { api, ApiError } from "../lib/api";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -548,7 +552,11 @@
       <section class="stack round-body">
         <div>
           <div class="round-head">
+<<<<<<< HEAD
             <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type !== "standard" ? ` · ${roundName(selected)}` : ""}</h2>
+=======
+            <h2 style="font-size: 18px">{roundIcon(selected.type) ? `${roundIcon(selected.type)} ` : ""}Round {selected.number}{selected.title ? ` · ${selected.title}` : selected.type === "picture" ? " · Pictures" : selected.type === "wine" ? " · Wine" : ""}</h2>
+>>>>>>> origin/main
             {#if selected.status === "locked"}
               <span class="locked-badge" data-testid="locked-note"><span aria-hidden="true">🔒</span> Answers are final</span>
             {/if}
@@ -590,7 +598,11 @@
               {#if selected.type === "wine"}
                 <b>{q.text || `Wine ${q.number}`}</b>
               {:else}
+<<<<<<< HEAD
                 <label for="answer-{q.id}"><b>{questionLabel(selected.type, q.number)}</b></label>
+=======
+                <label for="answer-{q.id}"><b>Q{q.number}</b></label>
+>>>>>>> origin/main
               {/if}
               <span class="muted">{formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span>
               {#if selected.status === "open" && (drafts[q.id] ?? "") !== (saved[q.id] ?? "")}

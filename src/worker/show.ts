@@ -108,11 +108,15 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
         )
         .toArray()[0];
       if (unshown) {
+<<<<<<< HEAD
         const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
         if (open.type === "wine") {
           return { label: `Show Wine ${unshown.number} on screen`, detail: `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
         }
         return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+=======
+        return { label: open.type === "wine" ? `Show Wine ${unshown.number} on screen` : `Show question ${unshown.number} on screen`, detail: open.type === "wine" ? `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.` : `Adds question ${unshown.number} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
+>>>>>>> origin/main
       }
     }
     return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
@@ -222,12 +226,21 @@ function answersStep(sql: SqlStorage, q: QuizRow): Step | null {
   const i = seq.findIndex((s) => s.questionId === q.current_question_id);
   const cur = seq[i];
   if (!cur) return null;
+<<<<<<< HEAD
   /** "question 3", "question (c)" in a scenario round, or "Wine 3" in a wine round. */
   const qName = (id: number) => {
     const r = sql
       .exec<{ n: number; type: RoundType }>(`SELECT q.number AS n, ${roundTypeSql("r")} AS type FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?`, id)
       .one();
     return r.type === "wine" ? `Wine ${r.n}` : `question ${questionTag(r.type, r.n)}`;
+=======
+  /** "question 3", or "Wine 3" in a wine round. */
+  const qName = (id: number) => {
+    const r = sql
+      .exec<{ n: number; wine: number }>("SELECT q.number AS n, r.wine FROM question q JOIN round r ON r.id = q.round_id WHERE q.id = ?", id)
+      .one();
+    return r.wine === 1 ? `Wine ${r.n}` : `question ${r.n}`;
+>>>>>>> origin/main
   };
   if (q.divider_round_id !== null) {
     return {

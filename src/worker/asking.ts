@@ -28,7 +28,11 @@ function phase(sql: SqlStorage): QuizPhase {
 function roundById(sql: SqlStorage, id: unknown): RoundRow | undefined {
   if (typeof id !== "number") return undefined;
   return sql
+<<<<<<< HEAD
     .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, scenario FROM round WHERE id = ?`, id)
+=======
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status FROM round WHERE id = ?`, id)
+>>>>>>> origin/main
     .toArray()[0];
 }
 
@@ -95,7 +99,10 @@ function roundView(sql: SqlStorage, r: ViewRow, withPictures: boolean): CurrentR
     tvLayout: r.tv_layout,
     tvPicture: r.tv_picture,
   };
+<<<<<<< HEAD
   if (withPictures && r.type === "scenario") current.scenario = r.scenario ?? "";
+=======
+>>>>>>> origin/main
   if (withPictures && r.type !== "picture") {
     current.shown = sql
       .exec<{ id: number; number: number; text: string }>(
@@ -119,7 +126,11 @@ function roundView(sql: SqlStorage, r: ViewRow, withPictures: boolean): CurrentR
 export function currentRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
     .exec<ViewRow>(
+<<<<<<< HEAD
       `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, r.scenario, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1`,
+=======
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, q.tv_picture FROM round r JOIN quiz q ON q.current_round_id = r.id WHERE q.id = 1`,
+>>>>>>> origin/main
     )
     .toArray()[0];
   return r ? roundView(sql, r, withPictures) : null;
@@ -132,7 +143,11 @@ export function currentRound(sql: SqlStorage, withPictures = false): CurrentRoun
 export function pinnedRound(sql: SqlStorage, withPictures = false): CurrentRound | null {
   const r = sql
     .exec<ViewRow>(
+<<<<<<< HEAD
       `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, r.scenario, q.tv_picture FROM round r, quiz q
+=======
+      `SELECT r.id, r.number, r.title, ${roundTypeSql("r")} AS type, r.status, r.tv_layout, q.tv_picture FROM round r, quiz q
+>>>>>>> origin/main
        WHERE q.id = 1 AND q.phase = 'asking' AND r.type = 'picture' AND r.status = 'open' AND r.keep_on_tv = 1
        ORDER BY r.opened_at DESC, r.number DESC LIMIT 1`,
     )
@@ -178,7 +193,11 @@ export function setTvPicture(sql: SqlStorage, index: unknown, step?: unknown): R
 /** Rounds a team can see: only those that have been opened, without question text. */
 export function teamRounds(sql: SqlStorage): TeamRound[] {
   const rounds = sql
+<<<<<<< HEAD
     .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, scenario FROM round WHERE status != 'pending' ORDER BY number`)
+=======
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status FROM round WHERE status != 'pending' ORDER BY number`)
+>>>>>>> origin/main
     .toArray();
   const keys = imageKeys(sql);
   const qs = sql
