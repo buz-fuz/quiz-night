@@ -242,15 +242,29 @@ function setRoundType(sql: SqlStorage, roundId: number, type: RoundType, scenari
   );
 }
 
-export function moveRound(sql: SqlStorage, roundId: unknown, direction: unknown): Result {
+/**
+ * Moves a round one place ("up"/"down") or straight to position `to` (1-based, drag and drop),
+ * shifting the rounds in between along by one.
+ */
+export function moveRound(sql: SqlStorage, roundId: unknown, direction: unknown, to?: unknown): Result {
   const r = round(sql, roundId);
   if (!r) return "That round no longer exists";
-  if (direction !== "up" && direction !== "down") return "Bad direction";
-  const target = direction === "up" ? r.number - 1 : r.number + 1;
-  const other = sql.exec<{ id: number }>("SELECT id FROM round WHERE number = ?", target).toArray()[0];
-  if (!other) return null; // already at the end
-  sql.exec("UPDATE round SET number = -1 WHERE id = ?", r.id);
-  sql.exec("UPDATE round SET number = ? WHERE id = ?", r.number, other.id);
+  const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
+  let target: number;
+  if (to !== undefined) {
+    if (typeof to !== "number" || !Number.isInteger(to) || to < 1 || to > count) return "Bad position";
+    target = to;
+  } else if (direction === "up" || direction === "down") {
+    target = direction === "up" ? r.number - 1 : r.number + 1;
+    if (target < 1 || target > count) return null; // already at the end
+  } else return "Bad direction";
+  const from = r.number;
+  if (target === from) return null;
+  // number is UNIQUE, so park the moving round at 0 and shift the others through negatives.
+  sql.exec("UPDATE round SET number = 0 WHERE id = ?", r.id);
+  if (target < from) sql.exec("UPDATE round SET number = -(number + 1) WHERE number >= ? AND number < ?", target, from);
+  else sql.exec("UPDATE round SET number = -(number - 1) WHERE number > ? AND number <= ?", from, target);
+  sql.exec("UPDATE round SET number = -number WHERE number < 0");
   sql.exec("UPDATE round SET number = ? WHERE id = ?", target, r.id);
   return null;
 }

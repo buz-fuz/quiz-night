@@ -377,7 +377,7 @@ export type AdminMessage =
       scenario?: string;
     }
   | { type: "round.update"; roundId: number; title?: string; roundType?: RoundType; tvLayout?: TvLayout; keepOnTv?: boolean; scenario?: string }
-  | { type: "round.move"; roundId: number; direction: "up" | "down" }
+  | { type: "round.move"; roundId: number; direction?: "up" | "down"; to?: number }
   | { type: "round.delete"; roundId: number }
   | { type: "question.add"; roundId: number }
   | { type: "question.update"; questionId: number; text?: string; expectedAnswer?: string; maxMarks?: number }

@@ -77,6 +77,59 @@
     send({ type: "question.update", questionId, maxMarks: n });
   }
 
+  // Drag and drop to reorder rounds. Pointer events so it works with a mouse (drag the whole row)
+  // and on touch screens (drag the ⠿ handle; the rest of the row still scrolls).
+  let dragId = $state<number | null>(null);
+  /** Where the dragged round would land, 1-based, or null when it would stay put. */
+  let dropAt = $state<number | null>(null);
+  let dragStart: { id: number; y: number; pointer: number; mids: number[]; moved: boolean } | null = null;
+  let suppressClick = false;
+  let rowEls: Record<number, HTMLElement> = {};
+
+  function dragBegin(e: PointerEvent, r: RoundAdmin, fromHandle: boolean) {
+    if (e.button !== 0 || (!fromHandle && e.pointerType !== "mouse")) return;
+    const mids = rounds.map((x) => {
+      const b = rowEls[x.id]?.getBoundingClientRect();
+      return b ? b.top + b.height / 2 : 0;
+    });
+    dragStart = { id: r.id, y: e.clientY, pointer: e.pointerId, mids, moved: false };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if (fromHandle) e.preventDefault();
+  }
+  function dragMove(e: PointerEvent) {
+    const d = dragStart;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (!d.moved && Math.abs(e.clientY - d.y) < 5) return;
+    d.moved = true;
+    dragId = d.id;
+    const from = rounds.findIndex((x) => x.id === d.id);
+    // Position among the other rounds: how many of their midpoints are above the pointer.
+    let k = 0;
+    d.mids.forEach((m, i) => {
+      if (i !== from && m < e.clientY) k++;
+    });
+    dropAt = k === from ? null : k + 1;
+  }
+  function dragEnd(e: PointerEvent, cancelled = false) {
+    const d = dragStart;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (d.moved) {
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 0);
+      if (!cancelled && dropAt !== null) send({ type: "round.move", roundId: d.id, to: dropAt });
+    }
+    dragStart = null;
+    dragId = null;
+    dropAt = null;
+  }
+  /** Index in `rounds` that the drop line sits above (rounds.length = after the last). */
+  const dropLine = $derived.by(() => {
+    if (dragId === null || dropAt === null) return null;
+    const from = rounds.findIndex((x) => x.id === dragId);
+    const others = rounds.map((_, i) => i).filter((i) => i !== from);
+    return dropAt - 1 < others.length ? others[dropAt - 1]! : rounds.length;
+  });
+
   const statusLabel: Record<string, string> = {
     pending: "not started",
     open: "open",
@@ -88,14 +141,38 @@
 
 <div class="editor">
   <nav class="rounds" aria-label="Rounds">
-    {#each rounds as r (r.id)}
-      <button class="round" class:active={!importing && !tiebreaking && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false), (tiebreaking = false))}>
+    {#each rounds as r, i (r.id)}
+      <div class="drop" class:show={dropLine === i}></div>
+      <button
+        class="round"
+        class:active={!importing && !tiebreaking && selected?.id === r.id}
+        class:dragging={dragId === r.id}
+        bind:this={rowEls[r.id]}
+        data-testid="round-row"
+        onclick={() => {
+          if (suppressClick) return;
+          selectedId = r.id;
+          importing = false;
+          tiebreaking = false;
+        }}
+        onpointerdown={(e) => dragBegin(e, r, false)}
+        onpointermove={dragMove}
+        onpointerup={(e) => dragEnd(e)}
+        onpointercancel={(e) => dragEnd(e, true)}
+      >
+        <span
+          class="grip"
+          title="Drag to reorder"
+          aria-hidden="true"
+          onpointerdown={(e) => (e.stopPropagation(), dragBegin(e, r, true))}>⠿</span
+        >
         <span>{roundLabel(r, "Round ")}</span>
         <span class="meta">
           {r.type === "picture" ? "Pictures · " : r.type === "wine" ? "Wine · " : r.type === "scenario" ? "Scenario · " : ""}{r.questions.length} {r.type === "wine" ? (r.questions.length === 1 ? "wine" : "wines") : "Qs"} · {statusLabel[r.status]}
         </span>
       </button>
     {/each}
+    <div class="drop" class:show={dropLine === rounds.length}></div>
     <button class="add" onclick={() => addRound("standard")}>+ Add round</button>
     <button class="add" onclick={() => addRound("picture")}>+ Add picture round</button>
     <button class="add" onclick={() => addRound("wine")} data-testid="add-wine-round">+ Add wine round</button>
@@ -387,6 +464,12 @@
   .round { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; height: auto; }
   .round.active { background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .round .meta { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .round { position: relative; padding-left: 28px; user-select: none; }
+  .round.dragging { opacity: 0.45; }
+  .grip { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); padding: 6px 4px; font-size: 16px; line-height: 1; color: var(--muted); cursor: grab; touch-action: none; }
+  .round.dragging .grip { cursor: grabbing; }
+  .drop { height: 3px; margin: -4.5px 0; border-radius: 2px; background: transparent; pointer-events: none; }
+  .drop.show { background: var(--accent-deep); }
   .add { border-style: dashed; }
   .tb { margin-top: 10px; }
   .field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
