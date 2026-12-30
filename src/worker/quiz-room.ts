@@ -619,6 +619,8 @@ export class QuizRoom extends DurableObject<Env> {
       const k = joining.keys(this.sql)!;
       state.joining = { open: k.joiningOpen, key: k.joinKey, showQr: k.showQr };
       if (joining.tvExplainer(this.sql)) state.explainer = true;
+      const all = asking.allLockedCount(this.sql);
+      if (all) state.allLocked = all;
       if (isAdmin) {
         state.tvKey = k.tvKey;
         state.joinRequests = joining.pendingRequests(this.sql);

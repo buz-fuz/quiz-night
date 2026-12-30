@@ -92,6 +92,22 @@ export function lockRound(sql: SqlStorage, roundId: unknown, now = Date.now()): 
   return null;
 }
 
+/**
+ * Asking is done: no round open, none left to ask, and two or more locked. How many are locked
+ * (so the TV can say all of them are, not just the last one); 0 otherwise.
+ */
+export function allLockedCount(sql: SqlStorage): number {
+  const r = sql
+    .exec<{ phase: string; open: number; todo: number; locked: number }>(
+      `SELECT (SELECT phase FROM quiz WHERE id = 1) AS phase,
+              (SELECT COUNT(*) FROM round WHERE status = 'open') AS open,
+              (SELECT COUNT(*) FROM round r WHERE r.status = 'pending' AND EXISTS (SELECT 1 FROM question q WHERE q.round_id = r.id)) AS todo,
+              (SELECT COUNT(*) FROM round WHERE status = 'locked') AS locked`,
+    )
+    .one();
+  return r.phase === "asking" && r.open === 0 && r.todo === 0 && r.locked >= 2 ? r.locked : 0;
+}
+
 export function lockAllRounds(sql: SqlStorage, now = Date.now()): Result {
   sql.exec("UPDATE round SET status = 'locked' WHERE status = 'open'");
   closeAllAbsences(sql, now);

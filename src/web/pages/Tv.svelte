@@ -214,7 +214,7 @@
     <header>
       <h1>Quiz Night</h1>
       <div class="sub">
-        {sync?.quiz.title ?? ""} · {current ? `Round ${current.number}` : "Lobby"}
+        {sync?.quiz.title ?? ""} · {sync?.allLocked ? "All rounds locked" : current ? `Round ${current.number}` : "Lobby"}
         <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
         <button class="fs" onclick={fullscreen}>Full screen</button>
       </div>
@@ -267,6 +267,13 @@
             </aside>
           {/if}
         </div>
+      </section>
+      {@render awayStrip()}
+    {:else if current && sync?.allLocked}
+      <section class="asking" data-testid="tv-all-locked">
+        <div class="round-no">Answers are in</div>
+        <div class="round-title">All {sync.allLocked} rounds are locked</div>
+        <div class="round-state" data-testid="tv-round-state">🔒 No more changes · the answers are next</div>
       </section>
       {@render awayStrip()}
     {:else if current && questionList}
