@@ -7,7 +7,9 @@ export type TeamResult =
   | { ok: false; code: string; message: string };
 
 const REJOIN_WINDOW_MS = 10 * 60 * 1000;
-const REJOIN_MAX_FAILURES = 20;
+// Per quiz, not per address (a home shares one). High enough that a player spamming wrong codes
+// can't lock everyone out of rejoining; a 6-digit code that lasts 15 minutes still can't be guessed.
+const REJOIN_MAX_FAILURES = 100;
 
 export function randomToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
@@ -38,6 +40,9 @@ export function joinTeam(sql: SqlStorage, rawName: unknown): TeamResult {
   const name = validName(rawName);
   if (typeof name !== "string") return { ok: false, code: "bad_name", message: name.error };
   if (nameTaken(sql, name)) return { ok: false, code: "name_taken", message: "That name is taken. Pick another." };
+  if (sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM team").one().n >= LIMITS.maxTeams) {
+    return { ok: false, code: "quiz_full", message: "This quiz is full. Ask the quiz master." };
+  }
   const teamId = crypto.randomUUID();
   const token = randomToken();
   sql.exec(

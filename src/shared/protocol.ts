@@ -454,6 +454,8 @@ export const LIMITS = {
   questionText: 500,
   expectedAnswer: 200,
   teamName: 30,
+  /** Most teams one quiz takes, so a phone with the QR code can't flood the TV with fake teams. */
+  maxTeams: 30,
   answer: 200,
   maxMarks: 20,
   maxRounds: 20,

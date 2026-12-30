@@ -53,7 +53,7 @@ async function readJson<T>(request: Request): Promise<T | null> {
 
 function joinStatus(code: string): number {
   if (code === "name_taken") return 409;
-  if (code === "bad_key" || code === "joining_closed" || code === "finished") return 403;
+  if (code === "bad_key" || code === "joining_closed" || code === "finished" || code === "quiz_full") return 403;
   if (code === "too_many_requests") return 429;
   if (code === "no_quiz") return 404;
   return 400;

@@ -221,3 +221,22 @@ describe("TV screen", () => {
     expect(await phone.nextOf("error")).toMatchObject({ code: "rejected" });
   });
 });
+
+describe("hardening", () => {
+  it("stops taking teams once the quiz is full", async () => {
+    const code = await createQuiz();
+    for (let i = 0; i < 30; i++) expect((await joinTeam(code, `Team ${i}`)).status).toBe(201);
+    const res = await joinTeam(code, "One too many");
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("quiz_full");
+  });
+
+  it("drops a phone's messages past its budget and says so once", async () => {
+    const code = await createQuiz();
+    const { token } = (await (await joinTeam(code, "Spammer")).json()) as { token: string };
+    const team = await openSocket(code, `role=team&token=${token}`);
+    await team.nextState();
+    for (let i = 0; i < 100; i++) team.send({ type: "team.emoji", emoji: TEAM_EMOJI[i % TEAM_EMOJI.length] });
+    expect((await team.nextOf("error")).message).toBe("Slow down a little");
+  });
+});
