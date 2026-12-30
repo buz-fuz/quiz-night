@@ -99,6 +99,31 @@ export default {
       return error(405, "method", "Method not allowed");
     }
 
+    // Duplicate: a new quiz with this one's setup (e.g. for a test run), and no teams, answers or scores.
+    const duplicateMatch = path.match(/^\/api\/quizzes\/([^/]+)\/duplicate$/);
+    if (duplicateMatch && request.method === "POST") {
+      if (!(await isAdmin(request, env))) return error(401, "unauthorised", "Admin login required");
+      const code = normaliseQuizCode(decodeURIComponent(duplicateMatch[1]!));
+      const original = QUIZ_CODE_PATTERN.test(code) ? await registry(env).getQuiz(code) : null;
+      if (!original) return error(404, "no_quiz", "No quiz with that code");
+      const source = room(env, code);
+      const setup = await source.readSetup();
+      if (!setup) return error(404, "no_quiz", "No quiz with that code");
+      const body = await readJson<{ title?: unknown }>(request);
+      const asked = typeof body?.title === "string" ? body.title.trim() : "";
+      const title = (asked || `TEST – ${original.title}`).slice(0, 80);
+      const listing = await registry(env).createQuiz(title);
+      const target = room(env, listing.code);
+      await target.init(listing.code, listing.title);
+      const err = await target.writeSetup(setup);
+      if (err) return error(400, "rejected", err);
+      for (const ref of setup.pictures) {
+        const variants = await source.readPicture(ref);
+        if (variants.length) await target.writePicture(ref, variants);
+      }
+      return json({ quiz: listing }, 201);
+    }
+
     const quizMatch = path.match(/^\/api\/quizzes\/([^/]+)$/);
     if (quizMatch && request.method === "GET") {
       // Public: lets the join page check a code exists before asking for a team name.

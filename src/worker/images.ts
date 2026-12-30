@@ -19,7 +19,7 @@ const TABLE: Record<ImageSlot, string> = { question: "image", answer: "answer_im
 
 export type ImageResult = { ok: true; key: string } | { ok: false; error: string };
 
-function newKey(): string {
+export function newKey(): string {
   const b = crypto.getRandomValues(new Uint8Array(16));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
