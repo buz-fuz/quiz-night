@@ -54,11 +54,11 @@ describe("duplicating a quiz", () => {
     const code = await createQuiz("New Year Quiz");
     const { ws } = await admin(code);
     ws.send({ type: "round.add", roundType: "picture", title: "Faces" });
-    ws.send({ type: "round.add", roundType: "standard", title: "Wine" });
+    ws.send({ type: "round.add", roundType: "wine", title: "Wine" });
     await ws.drain(200);
     const [pic, wine] = (await admin(code)).state.setup!.rounds;
     ws.send({ type: "round.update", roundId: pic!.id, keepOnTv: true });
-    ws.send({ type: "question.update", questionId: wine!.questions[0]!.id, text: "Which grape?", expectedAnswer: "Merlot", maxMarks: 2 });
+    ws.send({ type: "question.update", questionId: wine!.questions[0]!.id, expectedAnswer: "Red | Merlot | France | 2019 | Bordeaux", maxMarks: 4 });
     ws.send({ type: "tiebreak.update", text: "How many bubbles?", answer: 42 });
     ws.send({ type: "quiz.theme", theme: "snow" });
     await ws.drain(200);
@@ -86,6 +86,7 @@ describe("duplicating a quiz", () => {
         questions: x.questions.map((q) => ({ number: q.number, text: q.text, expectedAnswer: q.expectedAnswer, maxMarks: q.maxMarks, pic: !!q.image, ans: !!q.answerImage })),
       }));
     expect(strip(copy.setup)).toEqual(strip(original.setup));
+    expect(copy.setup!.rounds[1]).toMatchObject({ type: "wine", questions: [{ text: "Wine 1", expectedAnswer: "Red | Merlot | France | 2019 | Bordeaux" }] });
     const copyPic = copy.setup!.rounds[0]!.questions[0]!.image!;
     expect(copyPic).not.toBe(original.setup!.rounds[0]!.questions[0]!.image);
     expect((await call(`/api/quizzes/${quiz.code}/images/${copyPic}/tv`)).status).toBe(200);

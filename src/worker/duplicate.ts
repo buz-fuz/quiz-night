@@ -19,7 +19,7 @@ export const COLUMNS = {
     ],
   },
   round: {
-    copy: ["number", "title", "type", "tv_layout", "keep_on_tv"],
+    copy: ["number", "title", "type", "wine", "tv_layout", "keep_on_tv"],
     skip: ["id", "status", "opened_at"],
   },
   question: {

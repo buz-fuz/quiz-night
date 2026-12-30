@@ -195,7 +195,7 @@
           <p class="warn">{missingPictures} question{missingPictures === 1 ? " has" : "s have"} no picture. Add them on the Questions tab.</p>
         {/if}
       {/if}
-      {#if selected.type === "standard" && selected.questions.length}
+      {#if selected.type !== "picture" && selected.questions.length}
         <h3>Round {selected.number}{selected.title ? ` · ${selected.title}` : ""} — questions on screen</h3>
         {#if !isCurrent || selected.status === "pending"}
           <p class="muted" style="margin: 0; font-size: 14px">Open this round to put its questions on the TV and phones.</p>

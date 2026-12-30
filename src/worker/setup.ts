@@ -3,6 +3,7 @@
 
 import { isMotionId, isThemeId } from "../shared/themes";
 import { imageKeys } from "./images";
+import { roundTypeColumns, roundTypeSql } from "./schema";
 import {
   cleanText,
   isValidMaxMarks,
@@ -12,11 +13,12 @@ import {
   type RoundStatus,
   type RoundType,
   type TvLayout,
+  WINE_DEFAULT_MARKS,
 } from "../shared/protocol";
 
 type Result = string | null;
 
-const ROUND_TYPES: RoundType[] = ["standard", "picture"];
+const ROUND_TYPES: RoundType[] = ["standard", "picture", "wine"];
 const TV_LAYOUTS: TvLayout[] = ["grid", "single", "cycle"];
 
 type RoundRow = {
@@ -32,7 +34,7 @@ type RoundRow = {
 
 export function loadRounds(sql: SqlStorage): RoundAdmin[] {
   const rounds = sql
-    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout, keep_on_tv, opened_at FROM round ORDER BY number")
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, tv_layout, keep_on_tv, opened_at FROM round ORDER BY number`)
     .toArray();
   const questions = sql
     .exec<{ id: number; round_id: number; number: number; text: string; expected_answer: string; max_marks: number }>(
@@ -68,7 +70,7 @@ export function loadRounds(sql: SqlStorage): RoundAdmin[] {
 function round(sql: SqlStorage, id: unknown): RoundRow | undefined {
   if (typeof id !== "number") return undefined;
   return sql
-    .exec<RoundRow>("SELECT id, number, title, type, status, tv_layout FROM round WHERE id = ?", id)
+    .exec<RoundRow>(`SELECT id, number, title, ${roundTypeSql()} AS type, status, tv_layout FROM round WHERE id = ?`, id)
     .toArray()[0];
 }
 
@@ -127,15 +129,25 @@ export function setMascot(sql: SqlStorage, on: unknown): Result {
   return null;
 }
 
+/** A new blank question. In a wine round it's "Wine N", worth a mark per detail. */
+function insertQuestion(sql: SqlStorage, roundId: number, number: number, type: RoundType): void {
+  if (type === "wine") {
+    sql.exec("INSERT INTO question (round_id, number, text, max_marks) VALUES (?, ?, ?, ?)", roundId, number, `Wine ${number}`, WINE_DEFAULT_MARKS);
+  } else {
+    sql.exec("INSERT INTO question (round_id, number) VALUES (?, ?)", roundId, number);
+  }
+}
+
 export function addRound(sql: SqlStorage, type: unknown, title: unknown): Result {
   if (!ROUND_TYPES.includes(type as RoundType)) return "Unknown round type";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM round").one().n;
   if (count >= LIMITS.maxRounds) return `A quiz can have at most ${LIMITS.maxRounds} rounds`;
   const t = cleanText(title ?? "", LIMITS.roundTitle) ?? "";
-  sql.exec("INSERT INTO round (number, title, type) VALUES (?, ?, ?)", count + 1, t, type as string);
+  const cols = roundTypeColumns(type as RoundType);
+  sql.exec("INSERT INTO round (number, title, type, wine) VALUES (?, ?, ?, ?)", count + 1, t, cols.type, cols.wine);
   const id = sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id;
   // Start every round with one empty question so there's something to fill in.
-  sql.exec("INSERT INTO question (round_id, number) VALUES (?, 1)", id);
+  insertQuestion(sql, id, 1, type as RoundType);
   return null;
 }
 
@@ -187,7 +199,12 @@ export function updateRound(
   if (changes.roundType !== undefined) {
     if (!ROUND_TYPES.includes(changes.roundType as RoundType)) return "Unknown round type";
     if (r.status !== "pending") return "A round's type can't be changed once it has been opened";
-    sql.exec("UPDATE round SET type = ? WHERE id = ?", changes.roundType as string, r.id);
+    const cols = roundTypeColumns(changes.roundType as RoundType);
+    sql.exec("UPDATE round SET type = ?, wine = ? WHERE id = ?", cols.type, cols.wine, r.id);
+    // Wines are named "Wine 1", "Wine 2"...: fill in any question left blank.
+    if (changes.roundType === "wine") {
+      sql.exec("UPDATE question SET text = 'Wine ' || number WHERE round_id = ? AND text = ''", r.id);
+    }
   }
   if (changes.tvLayout !== undefined) {
     if (!TV_LAYOUTS.includes(changes.tvLayout as TvLayout)) return "Unknown TV layout";
@@ -231,7 +248,7 @@ export function addQuestion(sql: SqlStorage, roundId: unknown): Result {
   if (r.status !== "pending") return "Questions can only be added before the round is opened";
   const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
   if (count >= LIMITS.maxQuestionsPerRound) return `A round can have at most ${LIMITS.maxQuestionsPerRound} questions`;
-  sql.exec("INSERT INTO question (round_id, number) VALUES (?, ?)", r.id, count + 1);
+  insertQuestion(sql, r.id, count + 1, r.type);
   return null;
 }
 

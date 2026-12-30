@@ -181,7 +181,23 @@ export const MIGRATIONS: string[] = [
   /* 19: the 3D quiz host in the corner of the TV and phones (off until the quiz master turns it on) */ `
   ALTER TABLE quiz ADD COLUMN mascot INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 20: wine rounds. round.type's CHECK predates them and SQLite can't change it in place (rebuilding
+     the table would cascade-delete the questions), so a wine round is stored as type 'standard' with
+     wine = 1. Read it with roundTypeSql(). */ `
+  ALTER TABLE round ADD COLUMN wine INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
+
+/** SQL for a round's RoundType ("standard", "picture" or "wine"), for `SELECT ${roundTypeSql("r")} AS type`. */
+export function roundTypeSql(alias?: string): string {
+  const p = alias ? `${alias}.` : "";
+  return `CASE WHEN ${p}wine = 1 THEN 'wine' ELSE ${p}type END`;
+}
+
+/** Column values that store a RoundType (see migration 20). */
+export function roundTypeColumns(type: "standard" | "picture" | "wine"): { type: string; wine: number } {
+  return type === "wine" ? { type: "standard", wine: 1 } : { type, wine: 0 };
+}
 
 export function migrate(sql: SqlStorage): void {
   sql.exec("CREATE TABLE IF NOT EXISTS _schema (version INTEGER NOT NULL)");

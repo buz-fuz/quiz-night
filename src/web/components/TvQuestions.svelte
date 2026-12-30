@@ -21,7 +21,7 @@
   <ol class="list" use:fit={{ key: fitKey, minPx: 12, variable: { name: "--size", maxPx: (size * viewportWidth) / 100 } }}>
     {#each shown as q, i (q.questionId)}
       <li class:latest={i === shown.length - 1}>
-        <span class="n">{q.number}</span>
+        {#if current.type !== "wine"}<span class="n">{q.number}</span>{/if}
         <span class="t">{q.text || "…"}</span>
       </li>
     {/each}

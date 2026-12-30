@@ -1,9 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { IMPORT_EXAMPLE, parseImport } from "../../shared/importText";
-  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, type TiebreakAdmin, roundLabel } from "../../shared/protocol";
+  import { formatMarks, LIMITS, type AdminMessage, type RoundAdmin, type TiebreakAdmin, type RoundType, roundLabel } from "../../shared/protocol";
   import EditableText from "./EditableText.svelte";
   import PictureCell from "./PictureCell.svelte";
+  import WineAnswerEditor from "./WineAnswerEditor.svelte";
 
   let {
     rounds,
@@ -25,11 +26,13 @@
   const selected = $derived(rounds.find((r) => r.id === selectedId) ?? rounds[0] ?? null);
   const locked = $derived(selected ? selected.status !== "pending" : false);
   const isPicture = $derived(selected?.type === "picture");
+  const isWine = $derived(selected?.type === "wine");
+  const missingLabels = $derived(isWine ? selected!.questions.filter((q) => !q.answerImage).length : 0);
   const missingPictures = $derived(isPicture ? selected!.questions.filter((q) => !q.image).length : 0);
   const totalMarks = $derived(selected ? selected.questions.reduce((a, q) => a + q.maxMarks, 0) : 0);
 
   let pendingAddCount = untrack(() => rounds.length);
-  function addRound(roundType: "standard" | "picture") {
+  function addRound(roundType: RoundType) {
     pendingAddCount = rounds.length;
     send({ type: "round.add", roundType });
   }
@@ -88,12 +91,13 @@
       <button class="round" class:active={!importing && !tiebreaking && selected?.id === r.id} onclick={() => ((selectedId = r.id), (importing = false), (tiebreaking = false))}>
         <span>{roundLabel(r, "Round ")}</span>
         <span class="meta">
-          {r.type === "picture" ? "Pictures · " : ""}{r.questions.length} Qs · {statusLabel[r.status]}
+          {r.type === "picture" ? "Pictures · " : r.type === "wine" ? "Wine · " : ""}{r.questions.length} {r.type === "wine" ? (r.questions.length === 1 ? "wine" : "wines") : "Qs"} · {statusLabel[r.status]}
         </span>
       </button>
     {/each}
     <button class="add" onclick={() => addRound("standard")}>+ Add round</button>
     <button class="add" onclick={() => addRound("picture")}>+ Add picture round</button>
+    <button class="add" onclick={() => addRound("wine")} data-testid="add-wine-round">+ Add wine round</button>
     <button class="add" class:active={importing} onclick={() => ((importing = true), (tiebreaking = false))} data-testid="import-open">Import questions…</button>
     <button class="round tb" class:active={tiebreaking} onclick={() => ((tiebreaking = true), (importing = false))} data-testid="tiebreak-open">
       <span>Tie-breaker</span>
@@ -145,7 +149,8 @@
         <h2>Import questions</h2>
         <p class="muted">
           Start each round with <code>Round: title</code> (or <code>Picture round: title</code>), then one question per line as
-          <code>question | answer | marks</code>. Marks can be left off (1) or written as ½. The rounds are added after the existing ones.
+          <code>question | answer | marks</code>. Marks can be left off (1) or written as ½. A <code>Wine round: title</code> takes one wine per
+          line as <code>colour | grape | country | year | region | marks</code> (marks can be left off: 5). The rounds are added after the existing ones.
         </p>
         <textarea bind:value={importText} rows="16" placeholder={IMPORT_EXAMPLE} spellcheck="false" aria-label="Questions to import"></textarea>
         {#if importText.trim()}
@@ -160,8 +165,8 @@
             <ul class="summary" data-testid="import-summary">
               {#each parsed.rounds as r, i (i)}
                 <li>
-                  <b>Round {rounds.length + i + 1}{r.title ? ` · ${r.title}` : ""}</b>{r.roundType === "picture" ? " (pictures)" : ""}:
-                  {r.questions.length} questions, {formatMarks(r.questions.reduce((m, q) => m + q.maxMarks, 0))} marks
+                  <b>Round {rounds.length + i + 1}{r.title ? ` · ${r.title}` : ""}</b>{r.roundType === "picture" ? " (pictures)" : r.roundType === "wine" ? " (wine)" : ""}:
+                  {r.questions.length} {r.roundType === "wine" ? "wines" : "questions"}, {formatMarks(r.questions.reduce((m, q) => m + q.maxMarks, 0))} marks
                 </li>
               {/each}
             </ul>
@@ -204,6 +209,11 @@
             disabled={locked}
             onclick={() => send({ type: "round.update", roundId: selected.id, roundType: "picture" })}>Picture</button
           >
+          <button
+            class:on={selected.type === "wine"}
+            disabled={locked}
+            onclick={() => send({ type: "round.update", roundId: selected.id, roundType: "wine" })}>Wine</button
+          >
         </div>
       </div>
 
@@ -229,8 +239,13 @@
           <tr>
             <th class="num">#</th>
             {#if isPicture}<th class="pic">Picture</th>{/if}
-            <th>Question (optional; shown on the TV at the answers stage)</th>
-            <th class="ans">Correct answer (admin only)</th>
+            {#if isWine}
+              <th class="wine-name">Wine</th>
+              <th>Correct answer and label picture (admin only until revealed)</th>
+            {:else}
+              <th>Question (optional; shown on the TV at the answers stage)</th>
+              <th class="ans">Correct answer (admin only)</th>
+            {/if}
             <th class="marks">Marks</th>
             <th class="del"><span class="sr">Delete</span></th>
           </tr>
@@ -242,6 +257,24 @@
               {#if isPicture}
                 <td class="pic"><PictureCell {code} {token} question={q} {onerror} /></td>
               {/if}
+              {#if isWine}
+                <td class="wine-name">
+                  <EditableText
+                    label={`Wine ${q.number} name`}
+                    value={q.text}
+                    maxlength={LIMITS.questionText}
+                    onsave={(v) => send({ type: "question.update", questionId: q.id, text: v })}
+                  />
+                </td>
+                <td>
+                  <WineAnswerEditor
+                    value={q.expectedAnswer}
+                    number={q.number}
+                    onsave={(v) => send({ type: "question.update", questionId: q.id, expectedAnswer: v })}
+                  />
+                  <div class="answer-pic"><PictureCell {code} {token} question={q} {onerror} slot="answer" /></div>
+                </td>
+              {:else}
               <td>
                 <EditableText
                   label={`Question ${q.number}`}
@@ -260,6 +293,7 @@
                 />
                 <div class="answer-pic"><PictureCell {code} {token} question={q} {onerror} slot="answer" /></div>
               </td>
+              {/if}
               <td class="marks">
                 <select
                   aria-label={`Marks for question ${q.number}`}
@@ -284,8 +318,8 @@
       </table>
 
       <div class="row">
-        <button disabled={locked} onclick={() => send({ type: "question.add", roundId: selected.id })}>+ Add question</button>
-        <span class="muted">{selected.questions.length} questions · {formatMarks(totalMarks)} marks</span>
+        <button disabled={locked} onclick={() => send({ type: "question.add", roundId: selected.id })}>{isWine ? "+ Add wine" : "+ Add question"}</button>
+        <span class="muted">{selected.questions.length} {isWine ? (selected.questions.length === 1 ? "wine" : "wines") : "questions"} · {formatMarks(totalMarks)} marks</span>
         <span class="spacer"></span>
         <button disabled={selected.number === 1} onclick={() => send({ type: "round.move", roundId: selected.id, direction: "up" })}>Move up</button>
         <button
@@ -295,7 +329,15 @@
         <button class="danger" disabled={locked} onclick={() => deleteRound(selected)}>Delete round</button>
       </div>
 
-      {#if selected.questions.some((q) => q.answerImage)}
+      {#if isWine}
+        <div class="note" data-testid="wine-note">
+          <b>Wine round.</b> Each wine is one question: its name (Wine 1, Wine 2...) goes on the TV as you show it, and
+          each team fills in five boxes on their phone: colour, grape, country, year and region. When you reveal it, the
+          TV shows all five details as bullet points beside the label picture. Marks default to one per detail; you give
+          0 to 5 when marking, and the marking screen highlights the details that match.
+          {#if missingLabels > 0}<br /><b class="warn">{missingLabels} wine{missingLabels === 1 ? " has" : "s have"} no label picture yet.</b> Upload it under the answer.{/if}
+        </div>
+      {:else if selected.questions.some((q) => q.answerImage)}
         <div class="note">
           <b>Answer pictures</b> go up on the TV with the correct answer, never before, and never on the phones. If several
           questions are about the same thing (grape, country and year of one wine), put the picture on the last of them.
@@ -345,6 +387,7 @@
   th { font-size: 13px; color: var(--muted); font-weight: 600; }
   .num { width: 36px; padding-top: 14px; }
   .ans { width: 30%; }
+  .wine-name { width: 140px; }
   .marks { width: 84px; }
   .pic { width: 140px; }
   .answer-pic { margin-top: 4px; }

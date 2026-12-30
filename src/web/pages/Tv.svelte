@@ -94,7 +94,7 @@
   const theme = $derived(sync?.quiz.theme);
   const motion = $derived(sync?.quiz.motion ?? "off");
   /** Questions on screen as they're read out (standard rounds). */
-  const questionList = $derived(!!current && current.type === "standard" && !!current.shown?.length);
+  const questionList = $derived(!!current && current.type !== "picture" && !!current.shown?.length);
   /** While answers, pictures or questions are up the backdrop drops to Calm; holding screens get the full show. */
   const busy = $derived(!sync?.divider && !sync?.scoreboard && (pictureMode || questionList || !!sync?.answersView));
   const background = $derived(motion === "off" ? "off" : motion === "calm" || busy ? "calm" : "full");

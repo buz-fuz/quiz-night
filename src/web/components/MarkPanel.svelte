@@ -1,7 +1,7 @@
 <script lang="ts">
   import { isTyping } from "../lib/keys";
   import NextBar from "./NextBar.svelte";
-  import { formatMarks, imageUrl, LIMITS, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
+  import { formatMarks, imageUrl, LIMITS, parseWine, WINE_FIELDS, wineFieldMatches, type AdminMessage, type RevealCard, type StateSync, roundLabel } from "../../shared/protocol";
 
   const { sync, send }: { sync: StateSync; send: (m: AdminMessage) => void } = $props();
 
@@ -28,6 +28,19 @@
   let dockFor = $state<string | null>(null);
   let dockPoints = $state("1");
   let dockReason = $state("");
+
+  /** Wine rounds: the five details, and per team which ones match (a hint; the quiz master decides). */
+  const wine = $derived(view.round.type === "wine");
+  const wineCorrect = $derived(wine ? parseWine(q.correct) : []);
+  function wineMatches(text: string | null): boolean[] {
+    const given = parseWine(text);
+    return WINE_FIELDS.map((_, i) => wineFieldMatches(given[i] ?? "", wineCorrect[i] ?? ""));
+  }
+  /** Marks for the matching details, at an equal share of the question's marks each, rounded down to a half. */
+  function suggested(text: string | null): number {
+    const n = wineMatches(text).filter(Boolean).length;
+    return Math.floor(((n * q.maxMarks) / WINE_FIELDS.length) * 2) / 2;
+  }
 
   const halfSteps = $derived(Array.from({ length: q.maxMarks * 2 + 1 }, (_, i) => i / 2));
 
@@ -98,7 +111,7 @@
     <div class="bar">
       <button onclick={() => send({ type: "answers.step", step: -1 })} disabled={view.index === 0} aria-label="Previous question">◀</button>
       <div class="pos">
-        <b>Round {view.round.number} · Question {q.number}</b>
+        <b>Round {view.round.number} · {wine ? q.text || `Wine ${q.number}` : `Question ${q.number}`}</b>
         <span class="muted">{view.index + 1} of {view.total}</span>
       </div>
       <button onclick={() => send({ type: "answers.step", step: 1 })} disabled={view.index === view.total - 1} aria-label="Next question">▶</button>
@@ -115,7 +128,14 @@
       {#if q.answerImage}<img class="qimg" src={imageUrl(sync.quiz.code, q.answerImage, "thumb")} alt="" title="Answer: goes up on the TV with the answer" />{/if}
       <div class="stack" style="gap: 4px">
         <div>{q.text || "(no question text)"}</div>
+        {#if wine}
+          <div class="wine-key" data-testid="mark-wine-correct">
+            {#each WINE_FIELDS as f, i (f.key)}<span><span class="muted">{f.label}:</span> <b>{wineCorrect[i] || "—"}</b></span>{/each}
+          </div>
+          <div class="muted">{formatMarks(q.maxMarks)} marks. Green details match the answer; check the rest yourself (spellings, near misses).</div>
+        {:else}
         <div><span class="muted">Correct answer:</span> <b>{q.correct || "—"}</b> <span class="muted">· {formatMarks(q.maxMarks)} mark{q.maxMarks === 1 ? "" : "s"}</span></div>
+        {/if}
       </div>
     </div>
 
@@ -146,7 +166,23 @@
               >{c.hidden ? "Hidden" : "Hide"}</button
             >
           </div>
+          {#if wine}
+            {@const given = parseWine(c.text)}
+            {@const hits = wineMatches(c.text)}
+            <dl class="wine-given" class:hidden-text={c.hidden} data-testid="mark-wine-{c.teamName}">
+              {#each WINE_FIELDS as f, i (f.key)}
+                <dt>{f.label}</dt>
+                <dd class:hit={hits[i]} class:blank={!given[i]}>{given[i] || "—"}{hits[i] ? " ✓" : ""}</dd>
+              {/each}
+            </dl>
+            {#if (c.text ?? "").trim() && c.marks !== suggested(c.text)}
+              <button class="small" onclick={() => mark(c.teamId, suggested(c.text))} data-testid="mark-suggest-{c.teamName}"
+                >Give {formatMarks(suggested(c.text))} for {hits.filter(Boolean).length} matching</button
+              >
+            {/if}
+          {:else}
           <div class="text" class:blank={!(c.text ?? "").trim()} class:hidden-text={c.hidden}>{(c.text ?? "").trim() || "—"}</div>
+          {/if}
 
           {#if q.maxMarks === 1}
             <div class="marks">
@@ -202,6 +238,12 @@
 </div>
 
 <style>
+  .wine-key { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .wine-given { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 15px; }
+  .wine-given dt { color: var(--muted); font-size: 13px; align-self: center; }
+  .wine-given dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .wine-given dd.hit { color: var(--good); }
+  .wine-given dd.blank { color: var(--muted); font-weight: 400; }
   .hidden-tv { color: var(--muted); font-weight: 600; }
   .to-mark { padding: 4px 10px; border-radius: 6px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-weight: 700; }
   .all-marked { color: var(--good, inherit); font-weight: 700; }
