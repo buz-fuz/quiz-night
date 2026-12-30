@@ -1,7 +1,7 @@
 // Running the night with one button. Works out the next step from where the quiz is, and takes it:
 //
-// Asking, for each round in order:   divider → open round → show each question → lock
-//                                    (a picture round kept on the TV stays open; it's locked after the last round)
+// Asking, for each round in order:   divider → open round → show each question
+//                                    (rounds stay open so teams can change answers; all are locked after the last round)
 // Then:                               start the answers
 // Answers, for each round as asked:  divider → each question (show, then reveal answers) → running scores
 // Then:                               final scoreboard, one place at a time
@@ -95,42 +95,55 @@ function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
           : "Lets teams type answers on their phones. The TV shows the questions as you show them.";
     return { label: `Open ${roundName(divider)} on the phones`, detail, run: () => asking.openRound(sql, divider.id, now) };
   }
-  // A picture round kept on the TV stays open while the rounds after it are asked, and is locked
-  // last, once nothing else is left to ask.
-  const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
-  const open = all.find((r) => r.status === "open" && !kept(r));
-  if (open) {
-    if (open.type !== "picture") {
-      const unshown = sql
-        .exec<{ id: number; number: number }>(
-          "SELECT id, number FROM question WHERE round_id = ? AND shown_at IS NULL ORDER BY number LIMIT 1",
-          open.id,
-        )
-        .toArray()[0];
-      if (unshown) {
-        const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
-        if (open.type === "wine") {
-          return { label: `Show Wine ${unshown.number} on screen`, detail: `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
-        }
-        return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
-      }
+  // Rounds stay open as the quiz moves on, so teams can go back and change answers to earlier
+  // rounds. Next only locks once nothing is left to ask, and then locks every open round at once,
+  // before any answers are shown. A single round can still be locked by hand on the Run tab.
+  const openRounds = all.filter((r) => r.status === "open");
+  for (const open of openRounds) {
+    if (open.type === "picture") continue;
+    const unshown = sql
+      .exec<{ id: number; number: number }>(
+        "SELECT id, number FROM question WHERE round_id = ? AND shown_at IS NULL ORDER BY number LIMIT 1",
+        open.id,
+      )
+      .toArray()[0];
+    if (!unshown) continue;
+    const which = open.type === "scenario" ? `question ${questionTag(open.type, unshown.number)}` : `question ${unshown.number}`;
+    if (open.type === "wine") {
+      return { label: `Show Wine ${unshown.number} on screen`, detail: `Puts Wine ${unshown.number} on the TV and gives every phone its five boxes.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
     }
-    return { label: `Lock ${roundName(open)}`, detail: "Stops teams changing their answers to this round. Phones flash the locked ring.", run: () => asking.lockRound(sql, open.id, now) };
+    return { label: `Show ${which} on screen`, detail: `Adds ${which} to the TV and to every phone.`, run: () => asking.showQuestion(sql, unshown.id, true, now) };
   }
   const pending = all.find((r) => r.status === "pending" && r.questions > 0);
   if (pending) {
+    const stillOpen = openRounds.length
+      ? ` ${openRounds.length === 1 ? `${roundName(openRounds[0]!)} stays` : "Earlier rounds stay"} open, so teams can still change those answers.`
+      : "";
     return {
       label: `Introduce ${roundName(pending)}`,
-      detail: "Puts this round's title card on the TV. Phones don't change until you open it.",
+      detail: `Puts this round's title card on the TV. Phones don't change until you open it.${stillOpen}`,
       run: () => {
         setDivider(sql, pending.id);
         return null;
       },
     };
   }
-  const keptOpen = all.find((r) => r.status === "open");
-  if (keptOpen) {
-    return { label: `Lock ${roundName(keptOpen)}`, detail: "Every other round is asked. This locks the picture round too, ready for the answers.", run: () => asking.lockRound(sql, keptOpen.id, now) };
+  if (openRounds.length) {
+    // Kept picture rounds last, so the TV ends on the locked picture round as before.
+    const kept = (r: RoundRow) => r.type === "picture" && r.keep_on_tv === 1;
+    const order = [...openRounds.filter((r) => !kept(r)), ...openRounds.filter(kept)];
+    const label = order.length === 1 ? `Lock ${roundName(order[0]!)}` : `Lock all ${order.length} open rounds`;
+    return {
+      label,
+      detail: "Every round is asked. Stops teams changing any answers, ready for the answers. Phones flash the locked ring.",
+      run: () => {
+        for (const r of order) {
+          const err = asking.lockRound(sql, r.id, now);
+          if (err) return err;
+        }
+        return null;
+      },
+    };
   }
   if (all.some((r) => r.status === "locked")) {
     return {
