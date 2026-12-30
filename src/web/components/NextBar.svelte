@@ -164,4 +164,13 @@
   .turns .state { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .what { flex-basis: 100%; margin: -4px 0 0; font-size: 15px; }
   .warn { flex-basis: 100%; margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-faint); border: 1px solid var(--warn-line); color: var(--warn-deep); font-size: 15px; }
+  /* Phones: keep this box short so the answers below come into view without scrolling. */
+  @media (max-width: 600px) {
+    .next { padding: 10px 12px; gap: 8px 12px; }
+    .round { font-size: 17px; }
+    .status { font-size: 14px; }
+    .go { flex: 1 1 100%; min-height: 56px; font-size: 19px; }
+    .what { font-size: 13px; margin: 0; }
+    .tv { padding: 8px 12px; font-size: 14px; }
+  }
 </style>
