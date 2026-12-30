@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PhoneScenario from "../components/PhoneScenario.svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { LIMITS, WINE_FIELD_MAX, WINE_FIELDS, formatMarks, formatWine, imageUrl, ordinal, parseWine, questionLabel, roundIcon, roundName, type StateSync, type TeamRound } from "../../shared/protocol";
   import { api, ApiError } from "../lib/api";
@@ -591,10 +592,7 @@
           <p class="muted" style="font-size: 14px">Look at the TV for the full-size pictures.</p>
         {/if}
         {#if selected.type === "scenario" && selected.scenario}
-          <div class="scenario card" data-testid="phone-scenario">
-            <span class="scenario-kicker">📜 Scenario</span>
-            {#each selected.scenario.split("\n\n") as para, i (i)}<p>{para}</p>{/each}
-          </div>
+          {#key selected.id}<PhoneScenario scenario={selected.scenario} />{/key}
         {/if}
         {#each selected.questions as q (q.id)}
           <div class="answer">
@@ -1006,9 +1004,5 @@
   .away-note {
     font-size: 13px;
   }
-  .scenario { padding: 12px 14px; font-size: 15px; line-height: 1.4; white-space: pre-line; }
-  .scenario p { margin: 0; }
-  .scenario p + p { margin-top: 8px; }
-  .scenario-kicker { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
   .qtext { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
 </style>
