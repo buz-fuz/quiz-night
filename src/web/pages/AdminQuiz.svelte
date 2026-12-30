@@ -196,7 +196,7 @@
   {:else if tab === "run" && sync.quiz.phase === "finished"}
     <p class="muted">The quiz has finished. To change marks, use <b>Reopen marking</b> on the Scores tab.</p>
   {:else if tab === "run" && sync.quiz.phase === "answers" && sync.answersView}
-    <NextBar {sync} {send} />
+    <NextBar {sync} {send} dock />
     <MarkPanel {sync} {send} />
   {:else if tab === "run"}
     <NextBar {sync} {send} />
