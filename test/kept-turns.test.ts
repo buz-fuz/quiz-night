@@ -117,7 +117,7 @@ describe("several picture rounds kept on the TV", () => {
     expect(s.pinned?.id).toBe(logos.id);
     admin.send({ type: "round.lock", roundId: news.id });
     s = await admin.nextState();
-    expect(s.next?.label).toBe("Lock Round 1 (Faces)");
+    expect(s.next?.label).toBe("Lock all 2 open rounds");
     admin.send({ type: "round.lock", roundId: logos.id });
     s = await admin.nextState();
     expect(s.pinned?.id).toBe(faces.id);
