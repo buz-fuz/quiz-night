@@ -130,6 +130,76 @@
     return dropAt - 1 < others.length ? others[dropAt - 1]! : rounds.length;
   });
 
+  // Drag and drop to reorder questions in a round, by the ⠿ grip in the # column (the rest of the row is inputs).
+  let qDragId = $state<number | null>(null);
+  let qDropAt = $state<number | null>(null);
+  let qDrag: { id: number; y: number; pointer: number; mids: number[]; moved: boolean } | null = null;
+  let qRowEls: Record<number, HTMLElement> = {};
+
+  function qDragBegin(e: PointerEvent, id: number) {
+    if (e.button !== 0 || !selected) return;
+    const mids = selected.questions.map((x) => {
+      const b = qRowEls[x.id]?.getBoundingClientRect();
+      return b ? b.top + window.scrollY + b.height / 2 : 0;
+    });
+    qDrag = { id, y: e.clientY, pointer: e.pointerId, mids, moved: false };
+    qLastY = e.clientY;
+    requestAnimationFrame(qAutoScroll);
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  let qLastY = 0;
+  /** Wine rows are tall, so scroll the page while a dragged row is held near the top or bottom edge. */
+  function qAutoScroll() {
+    const d = qDrag;
+    if (!d) return;
+    if (d.moved) {
+      const edge = 80;
+      const dy = qLastY < edge ? -(edge - qLastY) / 4 : qLastY > window.innerHeight - edge ? (qLastY - (window.innerHeight - edge)) / 4 : 0;
+      if (dy) {
+        window.scrollBy(0, dy);
+        qPlace(qLastY);
+      }
+    }
+    requestAnimationFrame(qAutoScroll);
+  }
+  function qDragMove(e: PointerEvent) {
+    const d = qDrag;
+    if (!d || e.pointerId !== d.pointer || !selected) return;
+    qLastY = e.clientY;
+    if (!d.moved && Math.abs(e.clientY - d.y) < 5) return;
+    d.moved = true;
+    qPlace(e.clientY);
+  }
+  function qPlace(clientY: number) {
+    const d = qDrag;
+    if (!d || !selected) return;
+    const y = clientY + window.scrollY;
+    qDragId = d.id;
+    const from = selected.questions.findIndex((x) => x.id === d.id);
+    let k = 0;
+    d.mids.forEach((m, i) => {
+      if (i !== from && m < y) k++;
+    });
+    qDropAt = k === from ? null : k + 1;
+  }
+  function qDragEnd(e: PointerEvent, cancelled = false) {
+    const d = qDrag;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (d.moved && !cancelled && qDropAt !== null) send({ type: "question.move", questionId: d.id, to: qDropAt });
+    qDrag = null;
+    qDragId = null;
+    qDropAt = null;
+  }
+  /** Row the drop line sits above (index into the round's questions), or questions.length for after the last. */
+  const qDropLine = $derived.by(() => {
+    if (qDragId === null || qDropAt === null || !selected) return null;
+    const qs = selected.questions;
+    const from = qs.findIndex((x) => x.id === qDragId);
+    const others = qs.map((_, i) => i).filter((i) => i !== from);
+    return qDropAt - 1 < others.length ? others[qDropAt - 1]! : qs.length;
+  });
+
   const statusLabel: Record<string, string> = {
     pending: "not started",
     open: "open",
@@ -353,9 +423,25 @@
           </tr>
         </thead>
         <tbody>
-          {#each selected.questions as q (q.id)}
-            <tr>
-              <td class="num">{isScenario ? questionTag("scenario", q.number) : q.number}</td>
+          {#each selected.questions as q, qi (q.id)}
+            <tr
+              bind:this={qRowEls[q.id]}
+              class:qdragging={qDragId === q.id}
+              class:drop-above={qDropLine === qi}
+              class:drop-below={qDropLine === selected.questions.length && qi === selected.questions.length - 1}
+              data-testid="question-row"
+            >
+              <td class="num">
+                {#if !locked && selected.questions.length > 1}<span
+                    class="qgrip"
+                    title={isWine ? "Drag to reorder wines" : "Drag to reorder questions"}
+                    aria-hidden="true"
+                    onpointerdown={(e) => qDragBegin(e, q.id)}
+                    onpointermove={qDragMove}
+                    onpointerup={(e) => qDragEnd(e)}
+                    onpointercancel={(e) => qDragEnd(e, true)}>⠿</span
+                  >{/if}{isScenario ? questionTag("scenario", q.number) : q.number}
+              </td>
               {#if isPicture}
                 <td class="pic"><PictureCell {code} {token} question={q} {onerror} /></td>
               {/if}
@@ -464,6 +550,10 @@
   .round { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; height: auto; }
   .round.active { background: var(--accent-soft); border-color: var(--accent-line-strong); color: var(--accent-deep); font-weight: 600; }
   .round .meta { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .qgrip { display: inline-block; padding: 4px 6px 4px 0; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+  tr.qdragging { opacity: 0.45; }
+  tr.drop-above td { box-shadow: inset 0 3px 0 var(--accent-deep); }
+  tr.drop-below td { box-shadow: inset 0 -3px 0 var(--accent-deep); }
   .round { position: relative; padding-left: 28px; user-select: none; }
   .round.dragging { opacity: 0.45; }
   .grip { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); padding: 6px 4px; font-size: 16px; line-height: 1; color: var(--muted); cursor: grab; touch-action: none; }
@@ -493,7 +583,7 @@
   table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
   th, td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
   th { font-size: 13px; color: var(--muted); font-weight: 600; }
-  .num { width: 36px; padding-top: 14px; }
+  .num { width: 52px; padding-top: 14px; white-space: nowrap; }
   .ans { width: 30%; }
   .wine-name { width: 140px; }
   .marks { width: 84px; }

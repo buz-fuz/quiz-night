@@ -82,6 +82,42 @@ describe("quiz setup", () => {
     expect(s!.setup!.rounds.map((r) => r.title)).toEqual(["Three", "One"]);
   });
 
+  it("reorders questions in a round; answers and default wine names follow", async () => {
+    const code = await createQuiz();
+    const admin = await adminSocket(code);
+    admin.send({
+      type: "round.import",
+      roundType: "standard",
+      title: "Q",
+      questions: ["a", "b", "c"].map((t) => ({ text: t.toUpperCase(), expectedAnswer: t, maxMarks: 1 })),
+    });
+    let s = await admin.nextState();
+    let qs = s.setup!.rounds[0]!.questions;
+    admin.send({ type: "question.move", questionId: qs[2]!.id, to: 1 });
+    s = await admin.nextState();
+    qs = s.setup!.rounds[0]!.questions;
+    expect(qs.map((q) => `${q.number}${q.text}${q.expectedAnswer}`)).toEqual(["1Cc", "2Aa", "3Bb"]);
+    admin.send({ type: "question.move", questionId: qs[0]!.id, to: 3 });
+    s = await admin.nextState();
+    expect(s.setup!.rounds[0]!.questions.map((q) => q.text)).toEqual(["A", "B", "C"]);
+
+    admin.send({ type: "round.add", roundType: "wine" });
+    s = await admin.nextState();
+    let wine = s.setup!.rounds[1]!;
+    admin.send({ type: "question.add", roundId: wine.id });
+    s = await admin.nextState();
+    wine = s.setup!.rounds[1]!;
+    admin.send({ type: "question.update", questionId: wine.questions[1]!.id, text: "Mystery red", expectedAnswer: "x" });
+    s = await admin.nextState();
+    wine = s.setup!.rounds[1]!;
+    admin.send({ type: "question.move", questionId: wine.questions[1]!.id, to: 1 });
+    s = await admin.nextState();
+    expect(s.setup!.rounds[1]!.questions.map((q) => `${q.number}:${q.text}:${q.expectedAnswer}`)).toEqual(["1:Mystery red:x", "2:Wine 2:"]);
+
+    admin.send({ type: "question.move", questionId: wine.questions[0]!.id, to: 9 });
+    expect(await admin.nextOf("error")).toMatchObject({ message: "Bad position" });
+  });
+
   it("moves a round straight to any position (drag and drop)", async () => {
     const code = await createQuiz();
     const admin = await adminSocket(code);
