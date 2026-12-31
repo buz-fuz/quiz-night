@@ -485,6 +485,8 @@ export class QuizRoom extends DurableObject<Env> {
         return setup.updateQuestion(this.sql, msg.questionId, msg);
       case "question.delete":
         return setup.deleteQuestion(this.sql, msg.questionId);
+      case "question.move":
+        return setup.moveQuestion(this.sql, msg.questionId, msg.to);
       case "team.rename":
         return teams.renameTeam(this.sql, msg.teamId, msg.name);
       case "team.remove": {

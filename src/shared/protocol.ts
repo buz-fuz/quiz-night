@@ -413,6 +413,7 @@ export type AdminMessage =
   | { type: "question.add"; roundId: number }
   | { type: "question.update"; questionId: number; text?: string; expectedAnswer?: string; maxMarks?: number }
   | { type: "question.delete"; questionId: number }
+  | { type: "question.move"; questionId: number; to: number }
   | { type: "team.rename"; teamId: string; name: string }
   | { type: "team.remove"; teamId: string }
   | { type: "team.rejoinCode"; teamId: string }

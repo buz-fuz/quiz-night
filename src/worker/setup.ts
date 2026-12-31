@@ -324,5 +324,33 @@ export function deleteQuestion(sql: SqlStorage, questionId: unknown): Result {
   if (r.status !== "pending") return "Questions can only be removed before the round is opened";
   purgeQuestion(sql, q.id);
   closeQuestionGap(sql, q.round_id, q.number);
+  renumberWineNames(sql, r);
+  return null;
+}
+
+/** Wines still called by their default "Wine N" follow their new position. */
+function renumberWineNames(sql: SqlStorage, r: RoundRow): void {
+  if (r.type !== "wine") return;
+  for (const q of sql.exec<{ id: number; number: number; text: string }>("SELECT id, number, text FROM question WHERE round_id = ?", r.id).toArray()) {
+    if (/^Wine \d+$/.test(q.text) && q.text !== `Wine ${q.number}`) sql.exec("UPDATE question SET text = ? WHERE id = ?", `Wine ${q.number}`, q.id);
+  }
+}
+
+/** Moves a question to position `to` (1-based) in its round. Answers, pictures and marks go with it. */
+export function moveQuestion(sql: SqlStorage, questionId: unknown, to: unknown): Result {
+  const q = question(sql, questionId);
+  if (!q) return "That question no longer exists";
+  const r = round(sql, q.round_id)!;
+  if (r.status !== "pending") return "Questions can only be reordered before the round is opened";
+  const count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM question WHERE round_id = ?", r.id).one().n;
+  if (typeof to !== "number" || !Number.isInteger(to) || to < 1 || to > count) return "Bad position";
+  const from = q.number;
+  if (to === from) return null;
+  sql.exec("UPDATE question SET number = 0 WHERE id = ?", q.id);
+  if (to < from) sql.exec("UPDATE question SET number = -(number + 1) WHERE round_id = ? AND number >= ? AND number < ?", r.id, to, from);
+  else sql.exec("UPDATE question SET number = -(number - 1) WHERE round_id = ? AND number > ? AND number <= ?", r.id, from, to);
+  sql.exec("UPDATE question SET number = -number WHERE round_id = ? AND number < 0", r.id);
+  sql.exec("UPDATE question SET number = ? WHERE id = ?", to, q.id);
+  renumberWineNames(sql, r);
   return null;
 }
