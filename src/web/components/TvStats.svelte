@@ -12,7 +12,7 @@
   <section class="stats" data-testid="tv-stats" data-page={stats.index}>
     <div class="kicker">Quiz stats · {stats.index + 1} of {stats.total}</div>
     <h2>{stats.page.title}</h2>
-    <ul class="awards" style:--n={stats.page.awards.length}>
+    <ul class="awards" style:--n={stats.page.awards.length} style:--cols={stats.page.awards.length === 4 ? 2 : Math.min(stats.page.awards.length, 3)}>
       {#each stats.page.awards as a, i (a.title)}
         <li class="award" style:animation-delay={`${0.35 + i * 0.6}s`} data-testid="tv-stat">
           <span class="title">{a.title}</span>
@@ -34,7 +34,7 @@
   .stats { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 2vh; text-align: center; }
   .kicker { font-size: 1.4rem; color: var(--tv-muted); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   h2 { font-size: clamp(2.4rem, 7vh, 4rem); color: var(--tv-heading); margin: 0; animation: fade 0.5s ease-out both; }
-  .awards { list-style: none; margin: 1vh 0 0; padding: 0; width: 100%; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(min(var(--n), 3), minmax(0, 1fr)); gap: 2vw; align-content: center; }
+  .awards { list-style: none; margin: 1vh 0 0; padding: 0; width: 100%; flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2vw; align-content: center; }
   .award { display: flex; flex-direction: column; justify-content: center; gap: 1.4vh; padding: 3.5vh 1.6vw; border-radius: 14px; background: var(--tv-panel); border: 2px solid var(--tv-line); min-width: 0; animation: rise 0.6s ease-out both; }
   .title { font-size: clamp(1.2rem, 3.2vh, 2rem); color: var(--tv-gold-text); font-weight: 700; text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .who { font-size: clamp(1.6rem, 5vh, 3rem); font-weight: var(--tv-name-weight, 600); color: var(--tv-ink); line-height: 1.15; overflow-wrap: anywhere; }

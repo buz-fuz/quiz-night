@@ -6,7 +6,7 @@
 // "Edits" count changes to an answer already typed, except carrying on typing it (so a pause
 // mid-word doesn't count). A wine answer's five details are compared one by one.
 
-import { formatMarks, parseWine, questionTag, type RoundType, type StatAward, type StatsPage, type StatsView } from "../shared/protocol";
+import { formatMarks, parseWine, questionTag, wineFieldMatches, type RoundType, type StatAward, type StatsPage, type StatsView } from "../shared/protocol";
 import { awaySummary } from "./asking";
 import { roundTypeSql } from "./schema";
 
@@ -190,6 +190,21 @@ export function pages(sql: SqlStorage): StatsPage[] {
         detail: "Typical time to a right answer",
       });
     }
+    const slow = best(speeds, (s) => s.ms, false);
+    if (speeds.length > 1 && slow[0]!.ms > top[0]!.ms) {
+      speed.push({
+        title: "Slowest correct answer",
+        teams: [...new Set(slow.map((s) => name.get(s.teamId)!))],
+        value: seconds(slow[0]!.ms),
+        detail: `${qName(slow[0]!.q)}: “${short(slow[0]!.text, 60)}”`,
+      });
+    }
+    if (perTeam.length > 1) {
+      const slowest = best(perTeam, (x) => x.m, false);
+      if (slowest.length < perTeam.length) {
+        speed.push({ title: "Slowest team", teams: slowest.map((x) => x.t.name), value: seconds(slowest[0]!.m), detail: "Typical time to a right answer" });
+      }
+    }
   }
   if (speed.length) out.push({ title: "Quick on the draw", awards: speed });
 
@@ -259,10 +274,25 @@ export function pages(sql: SqlStorage): StatsPage[] {
         value: n === 0 ? "Nobody got it" : `Only ${n} of ${teams.length}`,
         detail: `${qName(hard)}${hard.text ? `: ${short(hard.text)}` : ""}${hard.expected ? ` Answer: ${short(hard.expected, 50)}` : ""}`,
       });
-      const all = nonWine.filter((q) => right(q) === teams.length).length;
-      if (teams.length > 1 && all > 0) {
-        awards.push({ title: "Everyone got it", teams: [], value: plural(all, "question"), detail: `Every team got full marks on ${all === 1 ? "it" : "them"}` });
+    }
+    // Everyone got it: questions every team got full marks on, plus wine details (grape, country,
+    // year, region) every team matched. A wine's colour is too easy to count.
+    const all = nonWine.filter((q) => right(q) === teams.length).length;
+    let wineAll = 0;
+    for (const q of qs.filter((x) => x.type === "wine")) {
+      const correct = parseWine(q.expected);
+      for (let f = 1; f < correct.length; f++) {
+        if (correct[f] && teams.every((t) => wineFieldMatches(parseWine(answerOf.get(`${t.id}:${q.id}`)?.text)[f]!, correct[f]!))) wineAll++;
       }
+    }
+    if (teams.length > 1 && all + wineAll > 0) {
+      const what = [all ? plural(all, "question") : "", wineAll ? plural(wineAll, "wine detail") : ""].filter(Boolean).join(" + ");
+      awards.push({
+        title: "Everyone got it",
+        teams: [],
+        value: what,
+        detail: `Every team got ${all + wineAll === 1 ? "it" : "them"} right${wineAll ? " (wine colours not counted)" : ""}`,
+      });
     }
     // Best round: the highest share of a round's marks by any team.
     const rounds = [...new Set(qs.map((q) => q.roundId))];
