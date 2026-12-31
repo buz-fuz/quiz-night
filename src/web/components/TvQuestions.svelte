@@ -59,7 +59,7 @@
   /* Fade only: a moving item would overflow the list mid-animation, and fit would shrink the type to its minimum. */
   @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
   li.latest { color: var(--tv-ink); background: var(--tv-panel); border: 1px solid var(--tv-line); font-size: calc(var(--size) * 1.2); }
-  .n { flex: 0 0 auto; min-width: 1.6em; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-muted); }
+  .n { flex: 0 0 auto; min-width: 1.6em; font-family: var(--font-figures, var(--font-display)); font-weight: var(--figures-weight, var(--display-weight, 800)); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-muted); }
   li.latest .n { color: var(--tv-heading); }
-  .t { overflow-wrap: anywhere; font-weight: var(--tv-answer-weight, 600); }
+  .t { overflow-wrap: anywhere; font-family: var(--tv-qtext-font, inherit); font-weight: var(--tv-qtext-weight, var(--tv-answer-weight, 600)); }
 </style>

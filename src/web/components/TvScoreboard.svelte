@@ -170,7 +170,7 @@
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
   .row.first { border-color: var(--tv-gold); background: var(--tv-leader-bg); }
   .placeholder { animation: none; opacity: 0.35; border-style: dashed; }
-  .pos { flex: 0 0 4.2em; font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-ink-3); z-index: 1; }
+  .pos { flex: 0 0 4.2em; font-family: var(--font-figures, var(--font-display)); font-weight: var(--figures-weight, var(--display-weight, 800)); font-variant-numeric: var(--display-numerals, normal); color: var(--tv-ink-3); z-index: 1; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--tv-name-weight, 600); z-index: 1; }
   .cols { display: flex; justify-content: flex-end; gap: 1.5vw; padding: 0 calc(1.5vw + 2px); margin-bottom: -1vh; font-size: 1.1rem; color: var(--tv-muted); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .cols span { text-align: right; }

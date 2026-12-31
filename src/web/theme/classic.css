@@ -22,8 +22,12 @@
      --tv-label-strong-weight              bold text inside those labels
      --team-name-font, --team-name-weight  team name at the top of the phone (default: display font, bold)
      --display-numerals                    font-variant-numeric for display text (e.g. lining-nums)
+     --font-figures, --figures-weight      question numbers, positions, stats and tie-break numbers
+                                           (default: display font and weight)
      --tv-answer-weight, --tv-name-weight, --tv-score-weight  TV answer text, scoreboard names and points
-     --tv-qtext-font, --tv-qtext-weight    question and correct answer on the TV answers screen
+     --qtext-font, --qtext-size            question text on phones (default body font, 15px)
+     --tv-qtext-font, --tv-qtext-weight    question text on the TV (question list, answers screen,
+                                           tie-break) and the correct answer
                                            (default body font, 700; the font needs a real italic) */
 
   /* Screen: surfaces and text */

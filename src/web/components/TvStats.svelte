@@ -40,7 +40,7 @@
   .who { font-size: clamp(1.6rem, 5vh, 3rem); font-weight: var(--tv-name-weight, 600); color: var(--tv-ink); line-height: 1.15; overflow-wrap: anywhere; }
   .and { color: var(--tv-muted); font-weight: 400; }
   .emoji { margin-right: 0.25em; }
-  .value { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(2rem, 7vh, 4.2rem); color: var(--tv-ink); line-height: 1.1; }
+  .value { font-family: var(--font-figures, var(--font-display)); font-weight: var(--figures-weight, var(--display-weight, 800)); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(2rem, 7vh, 4.2rem); color: var(--tv-ink); line-height: 1.1; }
   .detail { font-size: clamp(1.1rem, 2.8vh, 1.7rem); color: var(--tv-muted); line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
