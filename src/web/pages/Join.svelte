@@ -146,7 +146,7 @@
 
 <main class="page">
   <div class="stack" style="gap: 4px">
-    <h1>Quiz Night</h1>
+    <h1>Joshy’s New Year’s Quiz 2026</h1>
     <p class="muted">{title ?? ""}{title ? " · " : ""}Quiz code {code}</p>
   </div>
 

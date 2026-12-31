@@ -17,7 +17,7 @@
 </script>
 
 <main class="page">
-  <h1>Quiz Night</h1>
+  <h1>Joshy’s New Year’s Quiz 2026</h1>
   <form class="card stack" onsubmit={submit}>
     <label for="code">Quiz code</label>
     <input id="code" type="text" bind:value={code} autocomplete="off" autocapitalize="characters" maxlength="4" placeholder="ABCD" />
