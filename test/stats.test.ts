@@ -36,8 +36,16 @@ describe("stats after the final scores", () => {
         { text: "Capital of Peru?", expectedAnswer: "Lima", maxMarks: 1 },
       ],
     });
+    await admin.nextState();
+    admin.send({
+      type: "round.import",
+      roundType: "wine",
+      title: "Tasting",
+      questions: [{ text: "Wine 1", expectedAnswer: "Red | Merlot | France | 2019 | Bordeaux", maxMarks: 5 }],
+    });
     let s = await admin.nextState();
     const [q1, q2] = s.setup!.rounds[0]!.questions;
+    const [w1] = s.setup!.rounds[1]!.questions;
     const phones = [];
     for (const name of ["Alpha", "Bravo"]) {
       const { token } = (await (await joinTeam(code, name)).json()) as { token: string };
@@ -71,13 +79,19 @@ describe("stats after the final scores", () => {
     await next(); // show Q2
     await save(alpha, q2!.id, "Quito");
     await save(bravo, q2!.id, "Bogota");
+    await next(); // divider R2
+    await next(); // open R2
+    await next(); // show Wine 1
+    // Both get the colour and the grape; only the grape counts towards "Everyone got it".
+    await save(alpha, w1!.id, "Red | Merlot | Spain | 2018 | Rioja");
+    await save(bravo, w1!.id, "red | merlot | Chile |  | ");
     await admin.drain();
     await tv.drain();
     while (s.quiz.phase !== "answers") await next(); // lock, start answers
     const teams = s.teams;
     for (const t of teams) {
-      for (const q of [q1!, q2!]) {
-        const marks = q === q1 ? 1 : 0;
+      for (const q of [q1!, q2!, w1!]) {
+        const marks = q === q1 ? 1 : q === w1 ? 2 : 0;
         admin.send({ type: "mark.set", teamId: t.id, questionId: q.id, marks });
         s = await admin.nextState();
         await tv.drain();
@@ -104,7 +118,9 @@ describe("stats after the final scores", () => {
     expect(awards.get("Most rewritten answer")!.detail).toContain("got it right");
     expect(awards.get("Hardest question")).toMatchObject({ value: "Nobody got it" });
     expect(awards.get("Hardest question")!.detail).toContain("Capital of Peru?");
-    expect(awards.get("Everyone got it")).toMatchObject({ value: "1 question" });
+    expect(awards.get("Everyone got it")).toMatchObject({ value: "1 question + 1 wine detail" });
+    expect(awards.get("Everyone got it")!.detail).toContain("wine colours not counted");
+    expect(awards.get("Slowest correct answer")!.teams).toEqual(["Bravo"]);
 
     // Reopening marking takes the stats off.
     admin.send({ type: "quiz.reopen" });
