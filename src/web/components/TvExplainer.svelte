@@ -135,6 +135,10 @@
       </g>
     {/each}
 
+    <!-- What each part is built with, in code type so it reads as "the tech" -->
+    <text x="40" y="156" class="tech">Web app: Svelte 5 · TypeScript · Vite</text>
+    <text x="990" y="400" text-anchor="middle" class="tech small">WebSockets</text>
+
     <!-- Devices -->
     {#each DEVICE_Y as y, d (d)}
       {@const top = y - 65}
@@ -166,12 +170,13 @@
 
     <!-- Front door: the Worker -->
     <g>
-      <rect x="600" y="290" width="320" height="260" rx="22" class="card door" />
+      <rect x="600" y="290" width="320" height="300" rx="22" class="card door" />
       <text x="760" y="342" text-anchor="middle" class="box-title">Front door</text>
       <text x="760" y="376" text-anchor="middle" class="box-sub">Cloudflare Worker</text>
       <text x="760" y="434" text-anchor="middle" class="box-line">Serves the pages</text>
       <text x="760" y="472" text-anchor="middle" class="box-line">Checks who you are</text>
       <text x="760" y="510" text-anchor="middle" class="box-line">Puts you through to your quiz</text>
+      <text x="760" y="562" text-anchor="middle" class="tech">Written in TypeScript</text>
     </g>
 
     <!-- Quiz engine: the Durable Object -->
@@ -186,8 +191,8 @@
         <text x="1120" y={ROW_Y[r]! + 31} class="row-text">{label}</text>
         <text x="1500" y={ROW_Y[r]! + 31} text-anchor="end" class="row-saved" style="opacity: {rowGlow[r]}">Saved ✓</text>
       {/each}
-      <text x="1310" y="610" text-anchor="middle" class="box-line">Takes changes one at a time, in order</text>
-      <text x="1310" y="648" text-anchor="middle" class="box-line">Remembers everything, even after a restart</text>
+      <text x="1310" y="600" text-anchor="middle" class="box-line">One change at a time · remembers everything</text>
+      <text x="1310" y="646" text-anchor="middle" class="tech">TypeScript · SQLite database, in SQL</text>
     </g>
 
     <!-- Message labels ride above everything so they never slip behind a card. -->
@@ -203,7 +208,7 @@
       <text x="800" y="742" text-anchor="middle" class="caption" class:on={reduced ? i === 0 : scene === i}>{s.text}</text>
     {/each}
 
-    {#each [["Runs free", "on Cloudflare's free plan"], ["Locked down", "PIN for admin, private TV link"], ["Tested every time", "every change checked on GitHub"], ["Live in a minute", "after each change is approved"]] as [head, line], i (i)}
+    {#each [["Runs free", "Cloudflare Workers free plan"], ["Locked down", "PIN for admin, private TV link"], ["Tested every time", "Vitest on GitHub Actions"], ["Live in a minute", "Wrangler deploys each change"]] as [head, line], i (i)}
       <g>
         <rect x={40 + i * 385} y="785" width="365" height="86" rx="16" class="chip" />
         <text x={40 + i * 385 + 182} y="822" text-anchor="middle" class="chip-head">{head}</text>
@@ -271,6 +276,9 @@
 
   .caption { font-size: 32px; fill: var(--tv-ink); opacity: 0; transition: opacity 0.6s ease; }
   .caption.on { opacity: 1; }
+
+  .tech { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; font-size: 20px; font-weight: 600; fill: var(--tv-good-text); }
+  .tech.small { font-size: 18px; }
 
   .chip { fill: var(--tv-panel); stroke: var(--tv-line); stroke-width: 1.5; }
   .chip-head { font-family: var(--font-display); font-size: 27px; fill: var(--tv-heading); }
