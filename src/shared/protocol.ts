@@ -158,6 +158,27 @@ export interface Scoreboard {
   complete?: boolean;
 }
 
+/** One award on a stats page, e.g. "Fastest correct answer". teams is empty for awards about a question. */
+export interface StatAward {
+  title: string;
+  teams: string[];
+  /** The headline figure, e.g. "4.2 s" or "0 edits". */
+  value: string;
+  detail?: string;
+}
+
+export interface StatsPage {
+  title: string;
+  awards: StatAward[];
+}
+
+/** The stats page on the TV after the final scores. */
+export interface StatsView {
+  index: number;
+  total: number;
+  page: StatsPage;
+}
+
 /** One team's card for the question on screen in the answers phase. */
 export interface RevealCard {
   teamId: string;
@@ -296,6 +317,8 @@ export interface StateSync {
   myPosition?: { position: number; joint: boolean; of: number };
   /** TV and admin: the scoreboard on the TV, if one is showing. */
   scoreboard?: Scoreboard;
+  /** TV and admin: the end-of-night stats page on the TV, if one is up (over the final scores). */
+  stats?: StatsView;
   /** Admin only: full standings and adjustments. */
   standings?: Standing[];
   adjustments?: Adjustment[];

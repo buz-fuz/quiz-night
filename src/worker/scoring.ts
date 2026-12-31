@@ -189,7 +189,7 @@ export function reopen(sql: SqlStorage): Result {
   const p = phase(sql);
   if (p !== "finished" && boardRow(sql).tv_scoreboard !== "final") return null;
   tiebreak.leaveFinal(sql);
-  sql.exec("UPDATE quiz SET phase = 'answers', tv_scoreboard = NULL, final_revealed = 0 WHERE id = 1");
+  sql.exec("UPDATE quiz SET phase = 'answers', tv_scoreboard = NULL, final_revealed = 0, tv_stats = NULL WHERE id = 1");
   return null;
 }
 

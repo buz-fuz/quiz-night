@@ -16,7 +16,7 @@ export const COLUMNS = {
       "id", "code", "title", "phase", "current_round_id", "current_question_id", "created_at", "tv_picture",
       "show_correct", "tv_scoreboard", "scoreboard_round_id", "final_revealed", "divider_round_id", "join_key",
       "tv_key", "joining_open", "tv_qr", "tiebreak_status", "tv_explainer", "tv_kept_round_id", "tv_kept_since",
-      "tv_kept_hold",
+      "tv_kept_hold", "tv_stats",
     ],
   },
   round: {
@@ -25,7 +25,7 @@ export const COLUMNS = {
   },
   question: {
     copy: ["number", "text", "expected_answer", "max_marks"],
-    skip: ["id", "round_id", "revealed_at", "shown_at"],
+    skip: ["id", "round_id", "revealed_at", "shown_at", "first_shown_at"],
   },
 } as const;
 

@@ -27,6 +27,7 @@ import * as joining from "./joining";
 import * as scoring from "./scoring";
 import * as setup from "./setup";
 import * as show from "./show";
+import * as stats from "./stats";
 import * as teams from "./teams";
 import * as tiebreak from "./tiebreak";
 
@@ -624,6 +625,15 @@ export class QuizRoom extends DurableObject<Env> {
       if (view) state.answersView = view;
       const board = scoring.scoreboard(this.sql);
       if (board) state.scoreboard = board;
+      if (quiz.phase === "finished") {
+        // The stats are a bonus: a bug in them must never stop the TV or admin getting state.
+        try {
+          const st = stats.view(this.sql);
+          if (st) state.stats = st;
+        } catch (e) {
+          console.error("stats failed", e);
+        }
+      }
       const divider = show.divider(this.sql);
       if (divider) state.divider = divider;
       const tb = tiebreak.view(this.sql, isAdmin);

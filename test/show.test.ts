@@ -103,7 +103,16 @@ describe("running the night with Next", () => {
     expect(tvState!.scoreboard).toMatchObject({ mode: "final", complete: false });
     await next(); // reveal the only place
     expect(s.quiz.phase).toBe("finished");
-    expect(s.next).toBeUndefined();
+    // Then the stats pages, one press each, and back to the final scores.
+    expect(s.next?.label).toBe("Show the quiz stats");
+    while (s.next && s.next.label !== "Back to the final scores") {
+      await next();
+      expect(tvState!.stats).toBeDefined();
+    }
+    await next();
+    expect(tvState!.stats).toBeUndefined();
+    expect(tvState!.scoreboard).toMatchObject({ mode: "final", complete: true });
+    labels.splice(labels.indexOf("Show the quiz stats"));
 
     expect(labels).toEqual([
       "Introduce Round 1 (News)",
