@@ -106,6 +106,10 @@
       .sort((a, b) => b.count - a.count || b.totalMs - a.totalMs),
   );
 
+  /** The waiting screen with the big QR code, before Round 1: the quiz host stands bottom right here even when "Quiz host" is off. */
+  const lobby = $derived(
+    !!sync && !sync.stats && !sync.tiebreak && !sync.scoreboard && !sync.divider && !sync.answersView && !pictureMode && !current,
+  );
   const theme = $derived(sync?.quiz.theme);
   const motion = $derived(sync?.quiz.motion ?? "off");
   /** Questions on screen as they're read out (standard rounds); a scenario round's scenario is up from the start. */
@@ -189,7 +193,7 @@
       <Snowfall {background} />
       <Fireworks background="off" celebrations={motion === "full"} {theme} only="winner" />
     {/if}
-    {#if sync?.quiz.mascot}
+    {#if sync?.quiz.mascot || lobby}
       <QuizHost level={motion} place="tv" tucked={busy} />
     {/if}
     {#if sync?.explainer}
@@ -208,7 +212,7 @@
       </div>
     {/if}
     <header>
-      <h1>Quiz Night</h1>
+      <h1>Joshy’s New Year’s Quiz 2026</h1>
       <div class="sub">
         {sync?.quiz.title ?? ""} · {sync?.allLocked ? "All rounds locked" : current ? `Round ${current.number}` : "Lobby"}
         <span class="status-dot" class:on={socket?.status === "open"} title={socket?.status}></span>
@@ -337,10 +341,10 @@
     flex-direction: column;
     gap: 3vh;
   }
-  header { display: flex; justify-content: space-between; align-items: baseline; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1vh 3vw; }
   /* Theme frame and corner ornaments; sits behind all content. */
   .tv::before { content: ""; position: fixed; inset: 1vh; z-index: -1; pointer-events: none; border: var(--tv-frame); background: var(--tv-corners); }
-  header h1 { font-size: 3.2rem; color: var(--tv-heading); }
+  header h1 { font-size: clamp(3.2rem, 4.6vw, 6rem); line-height: 1.05; color: var(--tv-heading); }
   .sub { font-size: 1.4rem; color: var(--tv-ink-3); display: flex; gap: 12px; align-items: center; text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .fs { min-height: 36px; font-size: 0.9rem; background: transparent; color: var(--tv-muted); border-color: var(--tv-line); }
   .body { display: flex; gap: 5vw; flex: 1; }

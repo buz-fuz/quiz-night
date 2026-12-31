@@ -96,7 +96,7 @@
   --tv-scrim: rgba(17, 24, 39, 0.85);
   --tv-on-solid: #fff;
   --tv-qr-bg: #fff; /* keep light: phones must be able to scan the code */
-  --tv-heading: var(--tv-ink); /* "Quiz Night", round and question numbers, scoreboard title */
+  --tv-heading: var(--tv-ink); /* the quiz name, round and question numbers, scoreboard title */
   --tv-rule: var(--tv-line); /* footer rule */
   --tv-pattern: none; /* background-image layers over --tv-bg */
   --tv-pattern-size: auto; /* background-size for those layers */
