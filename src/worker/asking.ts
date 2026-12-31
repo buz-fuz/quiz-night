@@ -277,6 +277,7 @@ export function showQuestion(sql: SqlStorage, questionId: unknown, shown: unknow
   if (!q) return "That question no longer exists";
   if (q.status === "pending") return "Open the round first";
   sql.exec("UPDATE question SET shown_at = ? WHERE id = ?", shown ? now : null, questionId);
+  if (shown) sql.exec("UPDATE question SET first_shown_at = COALESCE(first_shown_at, ?) WHERE id = ?", now, questionId);
   return null;
 }
 
@@ -329,6 +330,15 @@ export function teamRounds(sql: SqlStorage): TeamRound[] {
 
 export type SaveResult = { ok: true; answer: AnswerAdmin } | { ok: false; error: string };
 
+/** Logs a change to an answer, for the end-of-night stats. Never stops the answer itself saving. */
+function logEdit(sql: SqlStorage, teamId: string, questionId: number, text: string, now: number): void {
+  try {
+    sql.exec("INSERT INTO answer_edit (team_id, question_id, text, at) VALUES (?, ?, ?, ?)", teamId, questionId, text, now);
+  } catch (e) {
+    console.error("answer edit log failed", e);
+  }
+}
+
 export function saveAnswer(sql: SqlStorage, teamId: string, questionId: unknown, text: unknown, now = Date.now()): SaveResult {
   if (typeof questionId !== "number" || typeof text !== "string") return { ok: false, error: "Bad answer" };
   const q = sql
@@ -340,6 +350,9 @@ export function saveAnswer(sql: SqlStorage, teamId: string, questionId: unknown,
   if (!q) return { ok: false, error: "That question no longer exists" };
   if (q.status !== "open") return { ok: false, error: "This round is locked, so answers can't be changed" };
   const clean = text.slice(0, LIMITS.answer);
+  const before = sql
+    .exec<{ text: string }>("SELECT text FROM answer WHERE team_id = ? AND question_id = ?", teamId, questionId)
+    .toArray()[0]?.text;
   sql.exec(
     `INSERT INTO answer (team_id, question_id, text, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT (team_id, question_id) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at`,
@@ -348,6 +361,7 @@ export function saveAnswer(sql: SqlStorage, teamId: string, questionId: unknown,
     clean,
     now,
   );
+  if (clean !== (before ?? "")) logEdit(sql, teamId, questionId, clean, now);
   const row = sql
     .exec<{ marks: number | null; hidden: number }>(
       "SELECT marks_awarded AS marks, hidden_on_tv AS hidden FROM answer WHERE team_id = ? AND question_id = ?",

@@ -200,6 +200,21 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE quiz ADD COLUMN tv_kept_hold INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE round ADD COLUMN tv_picture INTEGER NOT NULL DEFAULT 0;
   `,
+  /* 23: stats for the end of the night. Every change to a team's answer is logged (the answer table
+     keeps only the latest text), questions remember when they first went on screen (shown_at is
+     cleared if one is taken off), and which stats page is on the TV (NULL = none). */ `
+  CREATE TABLE answer_edit (
+    id INTEGER PRIMARY KEY,
+    team_id TEXT NOT NULL,
+    question_id INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX answer_edit_answer ON answer_edit (team_id, question_id, id);
+  ALTER TABLE question ADD COLUMN first_shown_at INTEGER;
+  UPDATE question SET first_shown_at = shown_at;
+  ALTER TABLE quiz ADD COLUMN tv_stats INTEGER;
+  `,
 ];
 
 /** SQL for a round's RoundType ("standard", "picture", "wine" or "scenario"), for `SELECT ${roundTypeSql("r")} AS type`. */

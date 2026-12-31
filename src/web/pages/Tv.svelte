@@ -15,6 +15,7 @@
   import TvQuestions from "../components/TvQuestions.svelte";
   import TvPictures from "../components/TvPictures.svelte";
   import TvScoreboard from "../components/TvScoreboard.svelte";
+  import TvStats from "../components/TvStats.svelte";
   import TvTiebreak from "../components/TvTiebreak.svelte";
   import { navigate } from "../lib/router.svelte";
   import { QuizSocket } from "../lib/socket.svelte";
@@ -180,7 +181,7 @@
       {/if}
     </footer>
   {/snippet}
-  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider || !!sync?.tiebreak}>
+  <main class="tv" class:pictures={pictureMode || questionList || !!sync?.answersView || !!sync?.scoreboard || !!sync?.divider || !!sync?.tiebreak || !!sync?.stats}>
     {#if theme && animationOf(theme) === "fireworks"}
       <Fireworks {background} celebrations={motion === "full"} {theme} />
     {:else if theme && animationOf(theme) === "flakes"}
@@ -215,7 +216,9 @@
       </div>
     </header>
 
-    {#if sync?.tiebreak}
+    {#if sync?.stats}
+      <TvStats stats={sync.stats} emojis={Object.fromEntries((sync.teams ?? []).filter((t) => t.emoji).map((t) => [t.name, t.emoji]))} />
+    {:else if sync?.tiebreak}
       <TvTiebreak tb={sync.tiebreak} />
     {:else if sync?.scoreboard}
       <TvScoreboard board={sync.scoreboard} {emojis} />

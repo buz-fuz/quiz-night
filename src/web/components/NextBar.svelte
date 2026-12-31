@@ -16,6 +16,7 @@
   /** A plain description of what the TV is showing right now. */
   const onTv = $derived.by(() => {
     const roundName = (r: { number: number; title: string }) => `Round ${r.number}${r.title ? ` · ${r.title}` : ""}`;
+    if (sync.stats) return `Quiz stats, page ${sync.stats.index + 1} of ${sync.stats.total}: ${sync.stats.page.title}`;
     const tb = sync.tiebreak;
     if (tb) {
       const n = tb.teams.filter((t) => t.answered).length;

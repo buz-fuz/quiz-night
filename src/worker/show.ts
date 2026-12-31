@@ -13,6 +13,7 @@ import * as answers from "./answers";
 import { roundTypeSql } from "./schema";
 import * as asking from "./asking";
 import * as scoring from "./scoring";
+import * as stats from "./stats";
 import * as tiebreak from "./tiebreak";
 
 type Result = string | null;
@@ -79,8 +80,32 @@ function setDivider(sql: SqlStorage, roundId: number | null): void {
 
 export function nextStep(sql: SqlStorage, now = Date.now()): Step | null {
   const q = quiz(sql);
-  if (q.phase === "finished") return null;
+  if (q.phase === "finished") return statsStep(sql);
   return q.phase === "answers" ? answersStep(sql, q) : askingStep(sql, q, now);
+}
+
+/** After the winner: the stats pages on the TV one at a time, then back to the final scores. */
+function statsStep(sql: SqlStorage): Step | null {
+  let s: ReturnType<typeof stats.current>;
+  try {
+    s = stats.current(sql);
+  } catch (e) {
+    console.error("stats failed", e);
+    return null;
+  }
+  if (!s.total) return null;
+  if (s.index === null) {
+    return {
+      label: "Show the quiz stats",
+      detail: `Puts ${s.total === 1 ? "a page" : `${s.total} pages`} of fun stats from the night on the TV, over the final scores: ${s.titles.join(", ")}.`,
+      run: () => stats.show(sql, 0),
+    };
+  }
+  const i = Math.min(s.index, s.total - 1);
+  if (i < s.total - 1) {
+    return { label: `Next stats page: ${s.titles[i + 1]}`, detail: `Page ${i + 2} of ${s.total} on the TV.`, run: () => stats.show(sql, i + 1) };
+  }
+  return { label: "Back to the final scores", detail: "Takes the stats off the TV and shows the final scores again.", run: () => stats.show(sql, null) };
 }
 
 function askingStep(sql: SqlStorage, q: QuizRow, now: number): Step | null {
