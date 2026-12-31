@@ -10,15 +10,20 @@
 @import "@fontsource/dm-serif-display/400-italic.css";
 
 [data-theme="snow"] {
-  /* Type: DM Serif Display for headings (one weight, so no faux bold); body stays Inter. */
+  /* Type: DM Serif Display for headings and question text (one weight, so no faux bold).
+     Everything else is Inter, numbers included: question numbers, positions, stats. */
   --font-display: "DM Serif Display", Georgia, "Times New Roman", serif;
+  --font-figures: var(--font-body);
+  --figures-weight: 700;
   --display-weight: 400;
   --team-name-weight: 400; /* DM Serif Display has one weight and is already heavy; avoid faux bold */
   --display-tracking: 0.005em;
   --display-numerals: lining-nums;
   --tv-subtitle-style: italic;
-  /* TV answers screen: question and answer in DM Serif (one weight, real italic imported above); team answers stay Inter. */
+  /* TV question text and correct answer in DM Serif (one weight, real italic imported above); team answers stay Inter. */
   --tv-qtext-font: var(--font-display);
+  --qtext-font: var(--font-display);
+  --qtext-size: 17px;
   --tv-qtext-weight: 400;
 
   /* Screen (phones, join page) */

@@ -45,7 +45,7 @@
   .sub { font-size: 1.6rem; color: var(--tv-muted); text-transform: var(--tv-label-case, none); letter-spacing: var(--tv-label-tracking, normal); }
   .sub b { color: var(--tv-ink); font-weight: var(--tv-label-strong-weight, 700); }
   .q { margin: 1vh 0; max-width: 80vw; font-family: var(--tv-qtext-font, var(--font-display)); font-weight: var(--tv-qtext-weight, 700); font-size: clamp(2rem, 6vh, 4rem); line-height: 1.2; color: var(--tv-ink); }
-  .answer { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(2.4rem, 8vh, 5rem); color: var(--tv-gold-text); animation: rise 0.5s ease-out both; }
+  .answer { font-family: var(--font-figures, var(--font-display)); font-weight: var(--figures-weight, var(--display-weight, 800)); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(2.4rem, 8vh, 5rem); color: var(--tv-gold-text); animation: rise 0.5s ease-out both; }
   .answer span { font-size: 0.45em; color: var(--tv-muted); margin-right: 0.4em; vertical-align: middle; }
   .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(min(var(--n), 4), minmax(0, 22vw)); gap: 2vw; justify-content: center; }
   .card { display: flex; flex-direction: column; gap: 1vh; padding: 2.4vh 1.5vw; border-radius: 12px; background: var(--tv-panel); border: 2px solid var(--tv-line); animation: rise 0.5s ease-out both; }
@@ -53,7 +53,7 @@
   .name { font-size: clamp(1.3rem, 4vh, 2.4rem); font-weight: var(--tv-name-weight, 600); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state { font-size: 1.4rem; color: var(--tv-muted); }
   .card.in .state { color: var(--tv-good-text); }
-  .guess { font-family: var(--font-display); font-weight: var(--display-weight, 800); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(1.8rem, 6vh, 3.6rem); }
+  .guess { font-family: var(--font-figures, var(--font-display)); font-weight: var(--figures-weight, var(--display-weight, 800)); font-variant-numeric: var(--display-numerals, normal); font-size: clamp(1.8rem, 6vh, 3.6rem); }
   .off { font-size: 1.4rem; color: var(--tv-muted); min-height: 1.4em; }
   .card.best .off { color: var(--tv-gold-text); font-weight: 700; }
   .hint { font-size: 1.4rem; color: var(--tv-muted); }

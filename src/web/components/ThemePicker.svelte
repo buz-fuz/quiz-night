@@ -54,7 +54,7 @@
   select { flex: none; min-height: 32px; border: 1px solid var(--line); border-radius: 6px; font: inherit; background: var(--card); color: var(--ink); padding: 0 6px; }
   .previews { display: inline-flex; gap: 6px; align-items: flex-end; }
   .tv-tile { width: 64px; height: 36px; border-radius: 4px; background: var(--tv-bg); border: 1px solid var(--tv-line); padding: 3px 4px; display: flex; flex-direction: column; justify-content: space-between; }
-  .q { font-family: var(--font-display); font-size: 9px; font-weight: 700; line-height: 1; color: var(--tv-gold-text); }
+  .q { font-family: var(--font-figures, var(--font-display)); font-size: 9px; font-weight: 700; line-height: 1; color: var(--tv-gold-text); }
   .cards { display: flex; gap: 3px; }
   .cards i { flex: 1; height: 12px; border-radius: 2px; border: 1px solid; }
   .cards .right { background: var(--tv-good-bg); border-color: var(--tv-good-edge); }

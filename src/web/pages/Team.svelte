@@ -859,7 +859,7 @@
   }
   .tiebreak { border: 2px solid var(--accent-line-strong); gap: 10px; }
   .tb-title { font-weight: 700; font-size: 18px; }
-  .tb-q { margin: 0; font-size: 20px; line-height: 1.3; }
+  .tb-q { margin: 0; font-family: var(--qtext-font, inherit); font-size: 20px; line-height: 1.3; }
   .tb-form { display: flex; gap: 8px; }
   .tb-form input { flex: 1; min-width: 0; font-size: 20px; }
   .tb-result { font-size: 18px; }
@@ -870,9 +870,9 @@
     gap: 4px;
   }
   .final .place {
-    font-family: var(--font-display);
+    font-family: var(--font-figures, var(--font-display));
     font-size: 40px;
-    font-weight: var(--display-weight, 800);
+    font-weight: var(--figures-weight, var(--display-weight, 800));
     font-variant-numeric: var(--display-numerals, normal);
   }
   .trophy {
@@ -1010,5 +1010,5 @@
   .away-note {
     font-size: 13px;
   }
-  .qtext { margin: 0; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
+  .qtext { margin: 0; font-family: var(--qtext-font, inherit); font-size: var(--qtext-size, 15px); line-height: 1.35; color: var(--ink-2); }
 </style>
