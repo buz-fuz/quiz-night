@@ -13,8 +13,9 @@ async function setup(keep: boolean) {
   await admin.nextState();
   admin.send({ type: "question.add", roundId: pic.id });
   await admin.nextState();
-  if (keep) {
-    admin.send({ type: "round.update", roundId: pic.id, keepOnTv: true });
+  expect(s.setup!.rounds[0]!.keepOnTv).toBe(true); // the default for a new picture round
+  if (!keep) {
+    admin.send({ type: "round.update", roundId: pic.id, keepOnTv: false });
     await admin.nextState();
   }
   admin.send({
@@ -182,6 +183,16 @@ describe("a picture round kept on the TV", () => {
     ]);
     expect(labels.at(-1)).toBe("Start the answers");
     expect(tvStates.every((t) => t.pinned === undefined)).toBe(true);
+  });
+
+  it("is ticked when a round is turned into a picture round", async () => {
+    const admin = await adminSocket(await createQuiz());
+    admin.send({ type: "round.add", roundType: "standard", title: "Later pictures" });
+    let s = await admin.nextState();
+    expect(s.setup!.rounds[0]!.keepOnTv).toBe(false);
+    admin.send({ type: "round.update", roundId: s.setup!.rounds[0]!.id, roundType: "picture" });
+    s = await admin.nextState();
+    expect(s.setup!.rounds[0]!.keepOnTv).toBe(true);
   });
 
   it("can only be set with a true or false", async () => {

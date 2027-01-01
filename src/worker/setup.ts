@@ -153,6 +153,8 @@ export function addRound(sql: SqlStorage, type: unknown, title: unknown, scenari
   sql.exec("INSERT INTO round (number, title) VALUES (?, ?)", count + 1, t);
   const id = sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id;
   setRoundType(sql, id, type as RoundType, s);
+  // Picture rounds stay on the TV for the rest of the quiz unless the quiz master unticks it.
+  if (type === "picture") sql.exec("UPDATE round SET keep_on_tv = 1 WHERE id = ?", id);
   // Start every round with one empty question so there's something to fill in.
   insertQuestion(sql, id, 1, type as RoundType);
   return null;
@@ -207,6 +209,7 @@ export function updateRound(
     if (!ROUND_TYPES.includes(changes.roundType as RoundType)) return "Unknown round type";
     if (r.status !== "pending") return "A round's type can't be changed once it has been opened";
     setRoundType(sql, r.id, changes.roundType as RoundType);
+    if (changes.roundType === "picture" && r.type !== "picture") sql.exec("UPDATE round SET keep_on_tv = 1 WHERE id = ?", r.id);
     // Wines are named "Wine 1", "Wine 2"...: fill in any question left blank.
     if (changes.roundType === "wine") {
       sql.exec("UPDATE question SET text = 'Wine ' || number WHERE round_id = ? AND text = ''", r.id);
